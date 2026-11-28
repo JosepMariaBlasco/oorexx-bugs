@@ -14,15 +14,11 @@ on:
       group:
         description: test group to run first (path under test/trunk)
         default: ooRexx/API/oo/ProcessInvocation.testGroup
-      bldlvl:
-        description: "how to give CMake the build level: sed (edit CMakeLists.txt) or flag (-DORX_BLD_LVL, bug #2194)"
-        default: sed
 
 env:
   REV: ${{ inputs.rev || '13419' }}
   PATCHSET: ${{ inputs.patchset || 'bug-2079' }}
   GROUP: ${{ inputs.group || 'ooRexx/API/oo/ProcessInvocation.testGroup' }}
-  BLDLVL: ${{ inputs.bldlvl || 'sed' }}
 
 jobs:
   source:
@@ -40,17 +36,17 @@ jobs:
           svn --version --quiet
           # an export has no working copy, so CMake would set the build level
           # to 0 (the Rexx Parser refuses to load on r0): give it the revision
-          # a checkout would report, as windows-installer.yml does; with
-          # bldlvl=flag, CMakeLists.txt is left alone and the build passes
-          # -DORX_BLD_LVL instead (which works only with bug #2194 fixed)
+          # a checkout would report, as windows-installer.yml does. The build
+          # passes it with -DORX_BLD_LVL (bldlvl.txt), which CMake honours since
+          # r13703 (bug #2194); before that, -D was ignored, so older revisions
+          # still get it written into CMakeLists.txt
           lvl=$(svn info -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk --show-item last-changed-revision)
           echo "build level $lvl"
           for variant in clean patched; do
             svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk src-$variant/main
             svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/test/trunk src-$variant/test
-            if [ "$BLDLVL" = flag ]; then
-              echo $lvl > src-$variant/bldlvl.txt
-            else
+            echo $lvl > src-$variant/bldlvl.txt
+            if grep -q "^set (ORX_BLD_LVL 0)" src-$variant/main/CMakeLists.txt; then
               sed -i "s/^set (ORX_BLD_LVL 0)/set (ORX_BLD_LVL $lvl)/" src-$variant/main/CMakeLists.txt
               grep -n "^set (ORX_BLD_LVL" src-$variant/main/CMakeLists.txt
             fi

@@ -52,8 +52,13 @@ jobs:
           # to 0: give it the revision a checkout would report
           lvl=$(svn info -r $REV $base/main/trunk --show-item last-changed-revision)
           echo "build level $lvl"
-          sed -i "s/^set (ORX_BLD_LVL 0)/set (ORX_BLD_LVL $lvl)/" src/main/CMakeLists.txt
-          grep -n "^set (ORX_BLD_LVL" src/main/CMakeLists.txt
+          # passed with -DORX_BLD_LVL (bldlvl.txt), honoured since r13703 (bug
+          # #2194); older revisions ignore -D, so it is written in for them
+          echo $lvl > src/bldlvl.txt
+          if grep -q "^set (ORX_BLD_LVL 0)" src/main/CMakeLists.txt; then
+            sed -i "s/^set (ORX_BLD_LVL 0)/set (ORX_BLD_LVL $lvl)/" src/main/CMakeLists.txt
+            grep -n "^set (ORX_BLD_LVL" src/main/CMakeLists.txt
+          fi
           tar czf src.tgz src
       - uses: actions/upload-artifact@v4
         with:
@@ -104,7 +109,8 @@ jobs:
         run: |
           mkdir build
           cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DDOC_SOURCE_DIR="%DOCDIR%" -DNSIS_EXECUTABLE="%MAKENSIS%" ..\src\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          set /p lvl=<..\src\bldlvl.txt
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% -DDOC_SOURCE_DIR="%DOCDIR%" -DNSIS_EXECUTABLE="%MAKENSIS%" ..\src\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
           findstr /c:"Revision Number" /c:"NSIS" ..\cmake.log
           ninja > ..\ninja.log 2>&1
           set rc=%errorlevel%
