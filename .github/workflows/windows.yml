@@ -14,11 +14,15 @@ on:
       group:
         description: test group to run first (path under test/trunk)
         default: ooRexx/API/oo/ProcessInvocation.testGroup
+      bldlvl:
+        description: "how to give CMake the build level: sed (edit CMakeLists.txt) or flag (-DORX_BLD_LVL, bug #2194)"
+        default: sed
 
 env:
   REV: ${{ inputs.rev || '13419' }}
   PATCHSET: ${{ inputs.patchset || 'bug-2079' }}
   GROUP: ${{ inputs.group || 'ooRexx/API/oo/ProcessInvocation.testGroup' }}
+  BLDLVL: ${{ inputs.bldlvl || 'sed' }}
 
 jobs:
   source:
@@ -36,14 +40,20 @@ jobs:
           svn --version --quiet
           # an export has no working copy, so CMake would set the build level
           # to 0 (the Rexx Parser refuses to load on r0): give it the revision
-          # a checkout would report, as windows-installer.yml does
+          # a checkout would report, as windows-installer.yml does; with
+          # bldlvl=flag, CMakeLists.txt is left alone and the build passes
+          # -DORX_BLD_LVL instead (which works only with bug #2194 fixed)
           lvl=$(svn info -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk --show-item last-changed-revision)
           echo "build level $lvl"
           for variant in clean patched; do
             svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk src-$variant/main
             svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/test/trunk src-$variant/test
-            sed -i "s/^set (ORX_BLD_LVL 0)/set (ORX_BLD_LVL $lvl)/" src-$variant/main/CMakeLists.txt
-            grep -n "^set (ORX_BLD_LVL" src-$variant/main/CMakeLists.txt
+            if [ "$BLDLVL" = flag ]; then
+              echo $lvl > src-$variant/bldlvl.txt
+            else
+              sed -i "s/^set (ORX_BLD_LVL 0)/set (ORX_BLD_LVL $lvl)/" src-$variant/main/CMakeLists.txt
+              grep -n "^set (ORX_BLD_LVL" src-$variant/main/CMakeLists.txt
+            fi
           done
           if [ -f patches/$PATCHSET/main.patch ]; then (cd src-patched/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
           if [ -f patches/$PATCHSET/test.patch ]; then (cd src-patched/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
@@ -76,7 +86,11 @@ jobs:
         run: |
           mkdir build
           cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..\src-${{ matrix.variant }}\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          set lvlflag=
+          if exist ..\src-${{ matrix.variant }}\bldlvl.txt set /p lvl=<..\src-${{ matrix.variant }}\bldlvl.txt
+          if exist ..\src-${{ matrix.variant }}\bldlvl.txt set lvlflag=-DORX_BLD_LVL=%lvl%
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release %lvlflag% ..\src-${{ matrix.variant }}\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          findstr /c:"Revision Number" ..\cmake.log
           ninja > ..\ninja.log 2>&1
           set rc=%errorlevel%
           findstr /i /c:"error" /c:"warning C4" ..\ninja.log
