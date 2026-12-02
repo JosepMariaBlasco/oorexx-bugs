@@ -1,0 +1,62 @@
+Index: ooRexx/base/keyword/FINALLY.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/FINALLY.testGroup	(revision 13753)
++++ b/ooRexx/base/keyword/FINALLY.testGroup	(working copy)
+@@ -1882,6 +1882,57 @@
+   self~assertEquals(3, finallys)
+   self~assertEquals(5, ends)
+ 
++-- RETURN, EXIT, SIGNAL and RAISE typed at a pause inside a block with a
++-- FINALLY clause: the pause is over, and the clause is traced and run as when
++-- the instruction is in the program.  The FINALLY line was not traced; after
++-- EXIT and RAISE nothing else was, and a command in the clause did not set RC.
++::method test_trace_pause_return_leaves
++  output = self~leaveAtTracePause("return", 0)
++  self~assertFalse(output~hasItem("after"), output~makeString)
++
++::method test_trace_pause_exit_leaves
++  output = self~leaveAtTracePause("exit 4", 4)
++  self~assertFalse(output~hasItem("after"), output~makeString)
++
++::method test_trace_pause_signal_leaves
++  output = self~leaveAtTracePause("signal target", 0)
++  self~assertTrue(output~hasItem("at target"), output~makeString)
++
++::method test_trace_pause_raise_leaves
++  output = self~leaveAtTracePause("raise user leaving", 0)
++  self~assertFalse(output~hasItem("after"), output~makeString)
++
++::method leaveAtTracePause
++  use arg typed, expectedRC
++  source = .array~of( -
++    "do", -
++    "  trace ?r", -
++    "  nop", -
++    "finally", -
++    "  'exit 3'", -
++    "  trace off", -
++    "  say 'rc='rc", -
++    "end", -
++    "say 'after'", -
++    "exit", -
++    "target: say 'at target'")
++  name = "finally_" || self~getName~lower
++  program = .TemporaryTestFile~new(self, name".tmp.rex")~create(source)
++  input = .TemporaryTestFile~new(self, name".tmp.txt")~create(.array~of(typed, "", "", ""))
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName "<" input~quotedName "2>&1", output)
++  self~assertSame(expectedRC, theRC, "rexx ended with rc" theRC":" output~makeString)
++  finallys = 0
++  commands = 0
++  do l over output
++    if l~strip~endsWith("*-* finally") then finallys += 1
++    if l~pos("*-*") > 0, l~strip~endsWith("'exit 3'") then commands += 1
++  end
++  self~assertSame(1, finallys, output~makeString)
++  self~assertSame(1, commands, output~makeString)
++  self~assertTrue(output~hasItem("rc=3"), output~makeString)
++  return output
++
+ ::method runAtTracePause
+   use arg typed, expected, shown
+   source = .array~of( -
