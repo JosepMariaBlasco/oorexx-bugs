@@ -1,0 +1,211 @@
+Index: ooRexx/base/keyword/CATCH.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/CATCH.testGroup	(revision 13758)
++++ b/ooRexx/base/keyword/CATCH.testGroup	(working copy)
+@@ -328,6 +328,103 @@
+ raisingInner:
+   raise syntax 42.3
+ 
++-- a HALT or NOMETHOD condition that the caller does not trap is an error
++-- (4.1, 97.5), raised where the program or method was running: a block
++-- around the call of the internal routine catches it, as SIGNAL ON SYNTAX
++-- traps it.  (The code is in methods of its own: ooTest traps ANY around a
++-- test method.)
++::method test_internal_routine_raise_halt
++  self~assertEquals('caught 4.1', self~internalRaiseHalt)
++
++::method internalRaiseHalt
++  do
++    call raisingHalt
++  catch c = syntax
++    out = 'caught' c~code
++  end
++  return out
++raisingHalt:
++  raise halt
++
++::method test_internal_routine_raise_nomethod
++  self~assertEquals('caught 97.5', self~internalRaiseNoMethod)
++
++::method internalRaiseNoMethod
++  do i = 1 to 1
++    call raisingNoMethod
++  catch c = syntax
++    out = 'caught' c~code
++  end
++  return out
++raisingNoMethod:
++  raise nomethod
++
++::method test_internal_routine_raise_halt_nested
++  self~assertEquals('caught 4.1', self~internalRaiseHaltNested)
++
++::method internalRaiseHaltNested
++  do
++    call raisingHaltOuter
++  catch c = syntax
++    out = 'caught' c~code
++  end
++  return out
++raisingHaltOuter:
++  do
++    call raisingHaltInner
++  catch syntax
++    -- the routine has ended: not here
++    out = 'routine'
++  end
++  return
++raisingHaltInner:
++  raise halt
++
++-- the same with INTERPRET
++::method test_interpret_raise_halt
++  self~assertEquals('caught 4.1', self~interpretRaiseHalt)
++
++::method interpretRaiseHalt
++  do
++    interpret 'raise halt'
++  catch c = syntax
++    out = 'caught' c~code
++  end
++  return out
++
++-- the traceback line of the call keeps the indentation of its blocks
++::method test_internal_routine_raise_halt_traceback
++  parse value self~internalRaiseHaltTraceback with callLine '0a'x raiseLine
++  -- three blocks: six columns
++  self~assertTrue(callLine~endsWith('*-*' || ' '~copies(7) || 'call raisingHaltTraced'), callLine)
++  -- an internal routine starts one level in: twelve columns
++  self~assertTrue(raiseLine~endsWith('*-*' || ' '~copies(13) || 'raise halt'), raiseLine)
++
++::method internalRaiseHaltTraceback
++  callLine = ''
++  raiseLine = ''
++  do
++    do
++      do i = 1 to 1
++        call raisingHaltTraced
++      end
++    catch notready
++    end
++  catch c = syntax
++    do line over c~traceback
++      if line~pos('call raisingHaltTraced') > 0 then callLine = line
++      if line~pos('raise' 'halt') > 0 then raiseLine = line
++    end
++  end
++  return callLine || '0a'x || raiseLine
++raisingHaltTraced:
++  do
++    do
++      raise halt
++    end
++  catch notready
++  end
++
+ -- a trap of the internal routine itself wins
+ ::method test_internal_routine_trap
+   do
+Index: ooRexx/base/keyword/FINALLY.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/FINALLY.testGroup	(revision 13758)
++++ b/ooRexx/base/keyword/FINALLY.testGroup	(working copy)
+@@ -647,6 +647,98 @@
+       out = out 'raising'
+     end
+ 
++-- a HALT or NOMETHOD condition that the caller does not trap is an error,
++-- raised with the blocks still active: CATCH SYNTAX catches it, and the
++-- FINALLY clauses run in their order.  (The code is in methods of its own:
++-- ooTest traps ANY around a test method.)
++::method test_raise_halt_catch_syntax
++  self~assertEquals(' catch 4.1 finally', self~raiseHaltCatchSyntax)
++
++::method raiseHaltCatchSyntax
++  out = ''
++  do
++    raise halt
++  catch c = syntax
++    out = out 'catch' c~code
++  finally
++    out = out 'finally'
++  end
++  return out
++
++::method test_internal_routine_raise_nomethod
++  self~assertEquals(' raising inner catch 97.5 top', self~internalRaiseNoMethod)
++
++::method internalRaiseNoMethod
++  out = ''
++  do
++    do
++      call raisingNoMethod
++      out = out 'no'
++    finally
++      out = out 'inner'
++    end
++  catch c = syntax
++    out = out 'catch' c~code
++  finally
++    out = out 'top'
++  end
++  return out
++  raisingNoMethod:
++    do
++      raise nomethod
++    finally
++      out = out 'raising'
++    end
++
++-- the traceback has the line of the RAISE, and its position
++::method test_internal_routine_raise_halt_traceback
++  parse value self~internalRaiseHaltTraceback with position '0a'x callLine '0a'x raiseLine
++  self~assertTrue(callLine~endsWith('*-*' || ' '~copies(5) || 'call raisingHalt'), callLine)
++  self~assertTrue(raiseLine~endsWith('*-*' || ' '~copies(7) || 'raise halt'), raiseLine)
++  self~assertEquals(raiseLine~word(1), position)
++
++::method internalRaiseHaltTraceback
++  callLine = ''
++  raiseLine = ''
++  position = 0
++  do
++    do
++      call raisingHalt
++    finally
++      nop
++    end
++  catch c = syntax
++    position = c~position
++    do line over c~traceback
++      if line~pos('call raisingHalt') > 0 then callLine = line
++      if line~pos('raise' 'halt') > 0 then raiseLine = line
++    end
++  end
++  return position || '0a'x || callLine || '0a'x || raiseLine
++  raisingHalt:
++    raise halt
++
++-- when the caller traps the condition, nothing changes: the FINALLY
++-- clause runs first, and there is no error for CATCH SYNTAX to catch
++::method test_raise_halt_trapped_by_caller
++  log = .array~new
++  do
++    self~raisesHalt(log)
++  catch halt
++    log~append('caller')
++  end
++  self~assertEquals('finally caller', log~makeString(, ' '))
++
++::method raisesHalt
++  use arg log
++  do
++    raise halt
++  catch syntax
++    log~append('syntax')
++  finally
++    log~append('finally')
++  end
++
+ -- a condition other than SYNTAX, raised in an internal routine
+ ::method test_internal_routine_novalue
+   out = ''
