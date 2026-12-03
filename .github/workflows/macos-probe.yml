@@ -1,0 +1,50 @@
+name: macos-probe
+
+# Builds a trunk revision on macOS and runs one Rexx program under several
+# region settings (AppleLocale): "default" leaves the runner as it is.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision (HEAD for the latest)
+        default: HEAD
+      script:
+        description: program to run, path in this repository
+        default: probes/first-day-of-week/getFirstDayofWeek.rex
+      locales:
+        description: AppleLocale values to try, space-separated
+        default: default es_ES en_US en_GB
+
+jobs:
+  probe:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install subversion
+      - name: Build and install
+        run: |
+          svn checkout -q -r ${{ inputs.rev }} https://svn.code.sf.net/p/oorexx/code-0/main/trunk main
+          mkdir build && cd build
+          cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=$PWD/inst ../main > ../cmake.log 2>&1 || { tail -50 ../cmake.log; exit 1; }
+          make -j$(sysctl -n hw.ncpu) > ../make.log 2>&1 || { tail -50 ../make.log; exit 1; }
+          make install > ../install.log 2>&1 || { tail -50 ../install.log; exit 1; }
+          echo "$PWD/inst/bin" >> $GITHUB_PATH
+      - name: Run under each region
+        run: |
+          sw_vers
+          rexx -v
+          rexx -e "parse source s; say s"
+          echo "AppleLocale at start: $(defaults read -g AppleLocale 2>&1)"
+          for loc in ${{ inputs.locales }}; do
+            if [ "$loc" != default ]; then defaults write -g AppleLocale "$loc"; fi
+            echo "=== $loc (AppleLocale: $(defaults read -g AppleLocale 2>&1))"
+            echo "NSCalendar firstWeekday: $(osascript -l JavaScript -e "ObjC.import('Foundation'); \$.NSCalendar.currentCalendar.firstWeekday")"
+            rexx "$GITHUB_WORKSPACE/${{ inputs.script }}"; echo "rexx rc=$?"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-probe-logs
+          path: "*.log"
