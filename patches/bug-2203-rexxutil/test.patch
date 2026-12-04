@@ -1,0 +1,100 @@
+Index: ooRexx/base/rexxutil/SysFileSearch.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysFileSearch.testGroup	(revision 13803)
++++ b/ooRexx/base/rexxutil/SysFileSearch.testGroup	(working copy)
+@@ -69,7 +69,7 @@
+   call SysFileSearch "", "", ""
+ 
+ ::method test_invalid_option
+-  self~expectSyntax(40.900) -- SysFileSearch options argument must be a combination of C, I, or N
++  self~expectSyntax(40.928) -- SysFileSearch argument options must be a combination of C, I, or N
+   call SysFileSearch "", "", s., "X"
+ 
+ ::method test_five_args_too_many
+Index: ooRexx/base/rexxutil/SysFileTree.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysFileTree.testGroup	(revision 13803)
++++ b/ooRexx/base/rexxutil/SysFileTree.testGroup	(working copy)
+@@ -202,41 +202,41 @@
+   call SysFileTree "%", f., ""
+ 
+ ::method test_arg_three_invalid
+-  self~expectSyntax((40.900, 'SysFileTree options argument must be a combination of F, D, B, S, T, L, I, O, or H; found "X"'))
++  self~expectSyntax((40.928, 'SysFileTree', 'options', 'F, D, B, S, T, L, I, O, or H', 'X'))
+   call SysFileTree "%", f., "X"
+ 
+ ::method test_arg_three_blank
+-  self~expectSyntax((40.900, 'SysFileTree options argument must be a combination of F, D, B, S, T, L, I, O, or H; found "f d"'))
++  self~expectSyntax((40.928, 'SysFileTree', 'options', 'F, D, B, S, T, L, I, O, or H', 'f d'))
+   call SysFileTree "%", f., "f d"
+ 
+ ::method test_arg_four_blank
+-  -- 40.900:  SysFileTree argument 4 must be 5 characters or less in length containing only '+', '-', or '*'
+-  self~expectSyntax(40.900)
++  -- 40.929:  SysFileTree argument 4 must be at most 5 characters long, each one of '+', '-', or '*'
++  self~expectSyntax(40.929)
+   call SysFileTree "%", f., , " "
+ 
+ ::method test_arg_four_invalid
+-  -- 40.900:  SysFileTree argument 4 must be 5 characters or less in length containing only '+', '-', or '*'
+-  self~expectSyntax(40.900)
++  -- 40.929:  SysFileTree argument 4 must be at most 5 characters long, each one of '+', '-', or '*'
++  self~expectSyntax(40.929)
+   call SysFileTree "%", f., , "x"
+ 
+ ::method test_arg_four_too_long
+-  -- 40.900:  SysFileTree argument 4 must be 5 characters or less in length containing only '+', '-', or '*'
+-  self~expectSyntax(40.900)
++  -- 40.929:  SysFileTree argument 4 must be at most 5 characters long, each one of '+', '-', or '*'
++  self~expectSyntax(40.929)
+   call SysFileTree "%", f., , "******"
+ 
+ ::method test_arg_five_blank
+-  -- 40.900:  SysFileTree argument 4 must be 5 characters or less in length containing only '+', '-', or '*'
+-  self~expectSyntax(40.900)
++  -- 40.929:  SysFileTree argument 5 must be at most 5 characters long, each one of '+', '-', or '*'
++  self~expectSyntax(40.929)
+   call SysFileTree "%", f., , , " "
+ 
+ ::method test_arg_five_invalid
+-  -- 40.900:  SysFileTree argument 4 must be 5 characters or less in length containing only '+', '-', or '*'
+-  self~expectSyntax(40.900)
++  -- 40.929:  SysFileTree argument 5 must be at most 5 characters long, each one of '+', '-', or '*'
++  self~expectSyntax(40.929)
+   call SysFileTree "%", f., ,  ,"x"
+ 
+ ::method test_arg_five_too_long
+-  -- 40.900:  SysFileTree argument 4 must be 5 characters or less in length containing only '+', '-', or '*'
+-  self~expectSyntax(40.900)
++  -- 40.929:  SysFileTree argument 5 must be at most 5 characters long, each one of '+', '-', or '*'
++  self~expectSyntax(40.929)
+   call SysFileTree "%", f., , , "******"
+ 
+ ::method test_six_args_too_many
+Index: ooRexx/base/rexxutil/platform/windows/SysDriveMap.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/platform/windows/SysDriveMap.testGroup	(revision 13803)
++++ b/ooRexx/base/rexxutil/platform/windows/SysDriveMap.testGroup	(working copy)
+@@ -59,11 +59,11 @@
+     self~assertNotNull(SysDriveMap('c:'))
+ 
+ ::method 'testDriveMap3'
+-    self~expectSyntax(40.900)
++    self~expectSyntax(40.930)
+     rv = SysDriveMap('c:\')
+ 
+ ::method 'testDriveMap4'
+-    self~expectSyntax(40.900)
++    self~expectSyntax(40.930)
+     rv = SysDriveMap('local')
+ 
+ ::method 'testDriveMap5'
+@@ -73,7 +73,7 @@
+     self~assertNotNull(SysDriveMap(,local))
+ 
+ ::method 'testDriveMap7'
+-    self~expectSyntax(40.900)
++    self~expectSyntax(40.920)
+     rv = SysDriveMap(,noValue)
+ 
+ 

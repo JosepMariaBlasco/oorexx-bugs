@@ -1,0 +1,278 @@
+Index: api/oorexxerrors.h
+===================================================================
+--- a/api/oorexxerrors.h	(revision 13803)
++++ b/api/oorexxerrors.h	(working copy)
+@@ -435,6 +435,9 @@
+ #define Rexx_Error_Incorrect_call_noarray_nostem                          40925
+ #define Rexx_Error_Incorrect_call_error_code                              40926
+ #define Rexx_Error_Incorrect_call_range_limits                            40927
++#define Rexx_Error_Incorrect_call_combination                             40928
++#define Rexx_Error_Incorrect_call_mask                                    40929
++#define Rexx_Error_Incorrect_call_drive                                   40930
+ #define Rexx_Error_Conversion                                             41000
+ #define Rexx_Error_Conversion_operator                                    41001
+ #define Rexx_Error_Conversion_prefix                                      41003
+Index: interpreter/messages/RexxErrorCodes.h
+===================================================================
+--- a/interpreter/messages/RexxErrorCodes.h	(revision 13803)
++++ b/interpreter/messages/RexxErrorCodes.h	(working copy)
+@@ -437,6 +437,9 @@
+ Error_Incorrect_call_noarray_nostem                          = 40925,
+ Error_Incorrect_call_error_code                              = 40926,
+ Error_Incorrect_call_range_limits                            = 40927,
++Error_Incorrect_call_combination                             = 40928,
++Error_Incorrect_call_mask                                    = 40929,
++Error_Incorrect_call_drive                                   = 40930,
+ Error_Conversion                                             = 41000,
+ Error_Conversion_operator                                    = 41001,
+ Error_Conversion_prefix                                      = 41003,
+Index: interpreter/messages/RexxErrorMessages.h
+===================================================================
+--- a/interpreter/messages/RexxErrorMessages.h	(revision 13803)
++++ b/interpreter/messages/RexxErrorMessages.h	(working copy)
+@@ -439,6 +439,9 @@
+     MESSAGE(Error_Incorrect_call_noarray_nostem, "Argument &1 must be an array object, a stem object, or a stem name value; found \"&2\".")
+     MESSAGE(Error_Incorrect_call_error_code, "&1 argument &2 must be an error code nn.nnn, with nn in the range 0-99 and nnn in the range 0-999; found \"&3\".")
+     MESSAGE(Error_Incorrect_call_range_limits, "&1 argument &2 must be in the range &3 to &4; found \"&5\".")
++    MESSAGE(Error_Incorrect_call_combination, "&1 argument &2 must be a combination of &3; found \"&4\".")
++    MESSAGE(Error_Incorrect_call_mask, "&1 argument &2 must be at most &3 characters long, each one of &4; found \"&5\".")
++    MESSAGE(Error_Incorrect_call_drive, "&1 argument &2 must be a drive specification (a letter, optionally followed by a colon); found \"&3\".")
+     MESSAGE(Error_Conversion, "Bad arithmetic conversion.")
+     MESSAGE(Error_Conversion_operator, "Nonnumeric value (\"&1\") used in arithmetic operation.")
+     MESSAGE(Error_Conversion_prefix, "Nonnumeric value (\"&1\") used with prefix operator.")
+Index: interpreter/messages/RexxMessageNumbers.h
+===================================================================
+--- a/interpreter/messages/RexxMessageNumbers.h	(revision 13803)
++++ b/interpreter/messages/RexxMessageNumbers.h	(working copy)
+@@ -805,6 +805,9 @@
+ #define Error_Invalid_argument_item_range_msg                        885
+ #define Error_Execution_not_found_looked_for_msg                     886
+ #define Error_Execution_component_not_installed_msg                  887
++#define Error_Incorrect_call_combination_msg                         888
++#define Error_Incorrect_call_mask_msg                                889
++#define Error_Incorrect_call_drive_msg                               890
+ 
+ 
+ #endif
+Index: interpreter/messages/RexxMessageTable.h
+===================================================================
+--- a/interpreter/messages/RexxMessageTable.h	(revision 13803)
++++ b/interpreter/messages/RexxMessageTable.h	(working copy)
+@@ -438,6 +438,9 @@
+       MINOR(Error_Incorrect_call_noarray_nostem)
+       MINOR(Error_Incorrect_call_error_code)
+       MINOR(Error_Incorrect_call_range_limits)
++      MINOR(Error_Incorrect_call_combination)
++      MINOR(Error_Incorrect_call_mask)
++      MINOR(Error_Incorrect_call_drive)
+   MAJOR(Error_Conversion)
+       MINOR(Error_Conversion_operator)
+       MINOR(Error_Conversion_prefix)
+Index: interpreter/messages/errnums.xml
+===================================================================
+--- a/interpreter/messages/errnums.xml	(revision 13803)
++++ b/interpreter/messages/errnums.xml	(working copy)
+@@ -2632,6 +2632,27 @@
+ <emphasis role="italic">function_name</emphasis> argument <emphasis role="italic">argument_number</emphasis> must be in the range <emphasis role="italic">minimum</emphasis> to <emphasis role="italic">maximum</emphasis>; found "<emphasis role="italic">value</emphasis>".</para>
+ </listitem>
+ </varlistentry>
++<varlistentry>
++<term>928</term>
++<listitem>
++<para>
++<emphasis role="italic">function_name</emphasis> argument <emphasis role="italic">argument_number</emphasis> must be a combination of <emphasis role="italic">options</emphasis>; found "<emphasis role="italic">value</emphasis>".</para>
++</listitem>
++</varlistentry>
++<varlistentry>
++<term>929</term>
++<listitem>
++<para>
++<emphasis role="italic">function_name</emphasis> argument <emphasis role="italic">argument_number</emphasis> must be at most <emphasis role="italic">length</emphasis> characters long, each one of <emphasis role="italic">characters</emphasis>; found "<emphasis role="italic">value</emphasis>".</para>
++</listitem>
++</varlistentry>
++<varlistentry>
++<term>930</term>
++<listitem>
++<para>
++<emphasis role="italic">function_name</emphasis> argument <emphasis role="italic">argument_number</emphasis> must be a drive specification (a letter, optionally followed by a colon); found "<emphasis role="italic">value</emphasis>".</para>
++</listitem>
++</varlistentry>
+ </variablelist>
+ </section>
+ <section id="ERR41">
+Index: interpreter/messages/rexxmsg.xml
+===================================================================
+--- a/interpreter/messages/rexxmsg.xml	(revision 13803)
++++ b/interpreter/messages/rexxmsg.xml	(working copy)
+@@ -3707,6 +3707,33 @@
+         <SymbolicName>Error_Incorrect_call_range_limits</SymbolicName>
+         <Text><Sub position="1" name="function_name"/> argument <Sub position="2" name="argument_number"/> must be in the range <Sub position="3" name="minimum"/> to <Sub position="4" name="maximum"/>; found <q><Sub position="5" name="value"/></q>.</Text>
+       </SubMessage>
++      <SubMessage>
++        <Code>40</Code>
++        <Subcode>928</Subcode>
++        <MessageNumber>888</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Incorrect_call_combination</SymbolicName>
++        <Text><Sub position="1" name="function_name"/> argument <Sub position="2" name="argument_number"/> must be a combination of <Sub position="3" name="options"/>; found <q><Sub position="4" name="value"/></q>.</Text>
++      </SubMessage>
++      <SubMessage>
++        <Code>40</Code>
++        <Subcode>929</Subcode>
++        <MessageNumber>889</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Incorrect_call_mask</SymbolicName>
++        <Text><Sub position="1" name="function_name"/> argument <Sub position="2" name="argument_number"/> must be at most <Sub position="3" name="length"/> characters long, each one of <Sub position="4" name="characters"/>; found <q><Sub position="5" name="value"/></q>.</Text>
++      </SubMessage>
++      <SubMessage>
++        <Code>40</Code>
++        <Subcode>930</Subcode>
++        <MessageNumber>890</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Incorrect_call_drive</SymbolicName>
++        <Text><Sub position="1" name="function_name"/> argument <Sub position="2" name="argument_number"/> must be a drive specification (a letter, optionally followed by a colon); found <q><Sub position="3" name="value"/></q>.</Text>
++      </SubMessage>
+     </Subcodes>
+   </Message>
+   <Message>
+Index: interpreter/platform/windows/SysRexxUtil.cpp
+===================================================================
+--- a/interpreter/platform/windows/SysRexxUtil.cpp	(revision 13803)
++++ b/interpreter/platform/windows/SysRexxUtil.cpp	(working copy)
+@@ -361,7 +361,7 @@
+ 
+         if (driveLength == 0 || driveLength > 2 || (driveLength == 2 && drive[1] != ':'))
+         {
+-            context->ThrowException1(Rexx_Error_Incorrect_call_user_defined, context->String("Invalid drive specification"));
++            context->ThrowException(Rexx_Error_Incorrect_call_drive, context->ArrayOfThree(context->String("SysDriveMap"), context->String("1"), context->String(drive)));
+         }
+ 
+         // make sure this is in range
+@@ -368,7 +368,7 @@
+         start = Utilities::toUpper(drive[0]) - 'A' + 1;
+         if (start < 1 || start > 26)
+         {
+-            context->ThrowException1(Rexx_Error_Incorrect_call_user_defined, context->String("Invalid drive specification"));
++            context->ThrowException(Rexx_Error_Incorrect_call_drive, context->ArrayOfThree(context->String("SysDriveMap"), context->String("1"), context->String(drive)));
+         }
+     }
+     /* check the mode             */
+@@ -410,7 +410,7 @@
+         }
+         else
+         {
+-            context->ThrowException1(Rexx_Error_Incorrect_call_user_defined, context->String("Invalid drive type"));
++            invalidOptionException(context, "SysDriveMap", "mode", "'FREE', 'USED', 'RAMDISK', 'REMOTE', 'LOCAL', 'REMOVABLE', or 'CDROM'", mode);
+         }
+     }
+ 
+Index: interpreter/platform/windows/SystemCommands.cpp
+===================================================================
+--- a/interpreter/platform/windows/SystemCommands.cpp	(revision 13803)
++++ b/interpreter/platform/windows/SystemCommands.cpp	(working copy)
+@@ -819,8 +819,7 @@
+         cmdstring_ptr = (char *)LocalAlloc(LPTR, maxBufferSize);
+         if ( cmdstring_ptr == NULL )
+         {
+-            context->RaiseException1(Rexx_Error_System_resources_user_defined,
+-                                     context->String("Failed to allocate memory"));
++            context->RaiseException0(Rexx_Error_System_resources);
+             return NULLOBJECT;
+         }
+     }
+Index: interpreter/runtime/RexxUtilCommon.cpp
+===================================================================
+--- a/interpreter/runtime/RexxUtilCommon.cpp	(revision 13803)
++++ b/interpreter/runtime/RexxUtilCommon.cpp	(working copy)
+@@ -425,12 +425,7 @@
+  */
+ void TreeFinder::badSFTOptsException(const char *actual)
+ {
+-    char buf[256] = { 0 };
+-    snprintf(buf, sizeof(buf),
+-             "SysFileTree options argument must be a combination of F, D, B, S, T, L, I, O, or H; found \"%s\"",
+-             actual);
+-
+-    context->ThrowException1(Rexx_Error_Incorrect_call_user_defined, context->String(buf));
++    invalidCombinationException(context, "SysFileTree", "options", "F, D, B, S, T, L, I, O, or H", actual);
+ }
+ 
+ /**
+@@ -441,12 +436,14 @@
+  */
+ void TreeFinder::badMaskException(size_t pos, const char *actual)
+ {
+-    char buf[256] = { 0 };
+-    snprintf(buf, sizeof(buf),
+-             "SysFileTree argument %zd must be 5 characters or less in length containing only '+', '-', or '*'; found \"%s\"",
+-             pos, actual);
++    RexxArrayObject subs = context->NewArray(5);
++    context->ArrayAppendString(subs, "SysFileTree", strlen("SysFileTree"));
++    context->ArrayAppend(subs, context->StringSizeToObject(pos));
++    context->ArrayAppendString(subs, "5", 1);
++    context->ArrayAppendString(subs, "'+', '-', or '*'", strlen("'+', '-', or '*'"));
++    context->ArrayAppendString(subs, actual, strlen(actual));
+ 
+-    context->ThrowException1(Rexx_Error_Incorrect_call_user_defined, context->String(buf));
++    context->ThrowException(Rexx_Error_Incorrect_call_mask, subs);
+ }
+ 
+ 
+@@ -1773,12 +1770,7 @@
+ 
+                 default:
+                 {
+-                    char buf[256] = { 0 };
+-                    snprintf(buf, sizeof(buf),
+-                             "SysFileSearch options argument must be a combination of C, I, or N; found \"%s\"",
+-                             opts);
+-
+-                    context->ThrowException1(Rexx_Error_Incorrect_call_user_defined, context->String(buf));
++                    invalidCombinationException(context, "SysFileSearch", "options", "C, I, or N", opts);
+                 }
+             }
+         }
+Index: interpreter/runtime/RexxUtilCommon.hpp
+===================================================================
+--- a/interpreter/runtime/RexxUtilCommon.hpp	(revision 13803)
++++ b/interpreter/runtime/RexxUtilCommon.hpp	(working copy)
+@@ -72,7 +72,7 @@
+ 
+ void inline outOfMemoryException(RexxCallContext *c)
+ {
+-    c->ThrowException1(Rexx_Error_System_service_user_defined, c->String("failed to allocate memory"));
++    c->ThrowException0(Rexx_Error_System_resources);
+ }
+ 
+ RexxStringObject formatMessage(RexxCallContext *context, const char *message, RexxArrayObject args, size_t firstSubstitution);
+@@ -114,6 +114,27 @@
+ 
+ 
+ /**
++ * Raise an error for an invalid combination of options.
++ *
++ * @param c       The call context
++ * @param fName   The function name
++ * @param aName   The argument name
++ * @param options The allowed options
++ * @param actual  The actual invalid value.
++ */
++void inline invalidCombinationException(RexxCallContext *c, const char *fName, const char *aName, const char *options, const char *actual)
++{
++    RexxArrayObject subs = c->NewArray(4);
++    c->ArrayAppendString(subs, fName, strlen(fName));
++    c->ArrayAppendString(subs, aName, strlen(aName));
++    c->ArrayAppendString(subs, options, strlen(options));
++    c->ArrayAppendString(subs, actual, strlen(actual));
++
++    c->ThrowException(Rexx_Error_Incorrect_call_combination, subs);
++}
++
++
++/**
+  * Raise an error for too many arguments
+  *
+  * @param c      The call context
