@@ -1,0 +1,661 @@
+Index: ReleaseNotes
+===================================================================
+--- a/ReleaseNotes	(revision 13810)
++++ b/ReleaseNotes	(working copy)
+@@ -130,6 +130,17 @@
+ ticket_num:Number in the search field of the tracker.  For instance, to
+ search for ticket number 200, enter: ticket_num:200
+ 
++Changes in error numbers:
++-------------------------
++
++  Bug #2203: what ships with ooRexx no longer raises the user-defined
++  subcodes (nn.900); each error has a message of its own.  A program that
++  checks for one of those codes, or reads its text from ADDITIONAL, has to
++  change.  For instance, a JSON or YAML parse error (json.cls, yaml.cls)
++  was 93.900 and is now 88.941, "Invalid JSON data: ..." (or YAML), with
++  ADDITIONAL ("JSON" or "YAML", description, line, column, context line);
++  the column is 0 when it is not known.
++
+ Changes in ooRexx 5.3.0 for Windows Only:
+ -----------------------------------------
+ 
+Index: api/oorexxerrors.h
+===================================================================
+--- a/api/oorexxerrors.h	(revision 13810)
++++ b/api/oorexxerrors.h	(working copy)
+@@ -527,6 +527,9 @@
+ #define Rexx_Error_Invalid_argument_read_only                             88936
+ #define Rexx_Error_Invalid_argument_set_instead                           88937
+ #define Rexx_Error_Invalid_argument_use_instead                           88938
++#define Rexx_Error_Invalid_argument_options_directive                     88939
++#define Rexx_Error_Invalid_argument_must_not_contain                      88940
++#define Rexx_Error_Invalid_argument_data                                  88941
+ #define Rexx_Error_Variable_expected                                      89000
+ #define Rexx_Error_Variable_expected_USE                                  89001
+ #define Rexx_Error_Variable_expected_PARSE                                89002
+Index: extensions/json/json.cls
+===================================================================
+--- a/extensions/json/json.cls	(revision 13810)
++++ b/extensions/json/json.cls	(working copy)
+@@ -229,9 +229,10 @@
+ ::method jsonToXmlFile class
+   use strict arg obj, path, schema = "xsd"
+   xml = self~jsonToXml(obj, schema)
+-  s = .stream~new(path)~~open("WRITE REPLACE")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file for writing:" path)
++  s = .stream~new(path)
++  res = s~open("WRITE REPLACE")
++  if res \== "READY:" then
++    raise syntax 98.920 array(path, res)
+   s~charOut(xml)
+   s~close
+ 
+@@ -396,7 +397,7 @@
+     when input~isA(.array) then
+       t = input~makeString('L', "0A"x)
+     otherwise
+-      raise syntax 93.900 additional("parseXml: input must be a String or Array")
++      raise syntax 93.961 array("input")
+   end
+   xmlParser = .JsonXmlParser~new
+   return xmlParser~parse(t)
+@@ -409,9 +410,10 @@
+  */
+ ::method parseXmlFile
+   use strict arg path
+-  s = .stream~new(path)~~open("READ")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file:" path)
++  s = .stream~new(path)
++  res = s~open("READ")
++  if res \== "READY:" then
++    raise syntax 98.999 array(path, res)
+   arr = s~arrayIn
+   s~close
+   return self~parseXml(arr)
+@@ -713,7 +715,7 @@
+     if crPos > 0, crPos < lineEnd then lineEnd = crPos
+     contextLine = jsonString~substr(lineStart, lineEnd - lineStart)
+ 
+-    raise syntax 93.900 additional(.JsonError~new(msg, lineNum, col, contextLine)~makeString)
++    raise syntax 88.941 array("JSON", msg "(line" lineNum", column" col")", lineNum, col, contextLine)
+ 
+ /**
+  * Validates a string against the JSON number grammar (RFC 8259):
+@@ -844,7 +846,7 @@
+   use strict arg schema = "xsd"
+   schema = schema~lower
+   if schema \== "xsd" & schema \== "dtd" then
+-    raise syntax 93.900 additional("schema must be 'xsd' or 'dtd'")
++    raise syntax 88.916 array("schema", '"xsd" or "dtd"', schema)
+ 
+ /** Emits the given ooRexx object tree as an XML string.
+  *
+@@ -1029,7 +1031,7 @@
+   self~skipWS
+   tag = self~readTag
+   if tag["name"] \== "json" then
+-    raise syntax 93.900 additional("Expected <json> root element, got <" || tag["name"] || ">")
++    raise syntax 88.941 array("XML", "Expected <json> root element, got <" || tag["name"] || ">")
+   self~skipWS
+   node = self~readNode
+   self~skipWS
+@@ -1051,7 +1053,7 @@
+       /* Processing instruction — skip to ?> */
+       ep = text~pos("?>", pos)
+       if ep == 0 then
+-        raise syntax 93.900 additional("Unterminated processing instruction")
++        raise syntax 88.941 array("XML", "Unterminated processing instruction")
+       pos = ep + 2
+     end
+     else if nch == "!" then do
+@@ -1059,7 +1061,7 @@
+         /* Comment: skip to --> */
+         ep = text~pos("-->", pos)
+         if ep == 0 then
+-          raise syntax 93.900 additional("Unterminated XML comment")
++          raise syntax 88.941 array("XML", "Unterminated XML comment")
+         pos = ep + 3
+       end
+       else do
+@@ -1066,7 +1068,7 @@
+         /* DOCTYPE: skip to > */
+         ep = text~pos(">", pos)
+         if ep == 0 then
+-          raise syntax 93.900 additional("Unterminated DOCTYPE declaration")
++          raise syntax 88.941 array("XML", "Unterminated DOCTYPE declaration")
+         pos = ep + 1
+       end
+     end
+@@ -1092,7 +1094,7 @@
+ ::method readTag private
+   expose text pos len
+   if text[pos] \== "<" then
+-    raise syntax 93.900 additional("Expected '<' at position" pos)
++    raise syntax 88.941 array("XML", "Expected '<' at position" pos)
+   pos = pos + 1
+   self~skipWS
+   /* Read tag name */
+@@ -1157,9 +1159,9 @@
+   use strict arg expected
+   self~skipWS
+   if pos > len | text[pos] \== "<" then
+-    raise syntax 93.900 additional("Expected </" || expected || ">")
++    raise syntax 88.941 array("XML", "Expected </" || expected || ">")
+   if pos + 1 > len | text[pos + 1] \== "/" then
+-    raise syntax 93.900 additional("Expected </" || expected || ">, got opening tag")
++    raise syntax 88.941 array("XML", "Expected </" || expected || ">, got opening tag")
+   pos = pos + 2
+   startName = pos
+   do while pos <= len
+@@ -1169,7 +1171,7 @@
+   end
+   tagName = text~substr(startName, pos - startName)
+   if tagName \== expected then
+-    raise syntax 93.900 additional("Expected </" || expected || ">, got </" || tagName || ">")
++    raise syntax 88.941 array("XML", "Expected </" || expected || ">, got </" || tagName || ">")
+   do while pos <= len
+     if text[pos] == ">" then do; pos = pos + 1; return; end
+     pos = pos + 1
+@@ -1193,7 +1195,7 @@
+     when "boolean" then return self~readBoolean(tag)
+     when "null"    then return .nil
+     otherwise
+-      raise syntax 93.900 additional("Unexpected element: <" || tag["name"] || ">")
++      raise syntax 88.941 array("XML", "Unexpected element: <" || tag["name"] || ">")
+   end
+ 
+ /** Reads an <object> element and its <entry> children.
+@@ -1213,12 +1215,12 @@
+     /* Expect <entry> */
+     entryTag = self~readTag
+     if entryTag["name"] \== "entry" then
+-      raise syntax 93.900 additional("Expected <entry>, got <" || entryTag["name"] || ">")
++      raise syntax 88.941 array("XML", "Expected <entry>, got <" || entryTag["name"] || ">")
+     /* <name> */
+     self~skipWS
+     nameTag = self~readTag
+     if nameTag["name"] \== "n" then
+-      raise syntax 93.900 additional("Expected <n>, got <" || nameTag["name"] || ">")
++      raise syntax 88.941 array("XML", "Expected <n>, got <" || nameTag["name"] || ">")
+     /* Read text content of <name> */
+     nameContent = self~readTextContent
+     self~expectCloseTag("n")
+@@ -1226,7 +1228,7 @@
+     self~skipWS
+     valTag = self~readTag
+     if valTag["name"] \== "value" then
+-      raise syntax 93.900 additional("Expected <value>")
++      raise syntax 88.941 array("XML", "Expected <value>")
+     self~skipWS
+     val = self~readNode
+     self~skipWS
+@@ -1256,7 +1258,7 @@
+     /* Expect <item> */
+     itemTag = self~readTag
+     if itemTag["name"] \== "item" then
+-      raise syntax 93.900 additional("Expected <item>, got <" || itemTag["name"] || ">")
++      raise syntax 88.941 array("XML", "Expected <item>, got <" || itemTag["name"] || ">")
+     self~skipWS
+     val = self~readNode
+     self~skipWS
+Index: extensions/yaml/yaml.cls
+===================================================================
+--- a/extensions/yaml/yaml.cls	(revision 13810)
++++ b/extensions/yaml/yaml.cls	(working copy)
+@@ -495,7 +495,7 @@
+ ::method parseArray
+   use strict arg anArray
+   if \anArray~isA(.array) then
+-    raise syntax 93.900 additional("parseArray requires an Array argument")
++    raise syntax 88.914 array("anArray", "Array")
+   return self~parseString(anArray)
+ 
+ /*============================================================================*/
+@@ -555,9 +555,10 @@
+ ::method toYamlFile class
+   use strict arg obj, path, indentSize = 2, anchorMap = .nil, mergeSourceMap = .nil, directivesMap = .nil
+   arr = self~toYamlArray(obj, indentSize, anchorMap, mergeSourceMap, directivesMap)
+-  s = .stream~new(path)~~open("WRITE REPLACE")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file for writing:" path)
++  s = .stream~new(path)
++  res = s~open("WRITE REPLACE")
++  if res \== "READY:" then
++    raise syntax 98.920 array(path, res)
+   s~charOut(arr~makeString('L', "0A"x))
+   s~close
+ 
+@@ -590,9 +591,10 @@
+ ::method toYamlFMFile class
+   use strict arg obj, path, indentSize = 2, anchorMap = .nil, mergeSourceMap = .nil, directivesMap = .nil
+   arr = self~toYamlArray(obj, indentSize, anchorMap, mergeSourceMap, directivesMap)
+-  s = .stream~new(path)~~open("WRITE REPLACE")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file for writing:" path)
++  s = .stream~new(path)
++  res = s~open("WRITE REPLACE")
++  if res \== "READY:" then
++    raise syntax 98.920 array(path, res)
+   mb = .mutableBuffer~new
+   mb~append("---", "0A"x)
+   mb~append(arr~makeString('L', "0A"x))
+@@ -633,9 +635,10 @@
+ ::method yamlToXmlFile class
+   use strict arg obj, path, schema = "xsd", anchorMap = .nil, directivesMap = .nil, mergeSourceMap = .nil
+   xml = self~yamlToXml(obj, schema, anchorMap, directivesMap, mergeSourceMap)
+-  s = .stream~new(path)~~open("WRITE REPLACE")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file for writing:" path)
++  s = .stream~new(path)
++  res = s~open("WRITE REPLACE")
++  if res \== "READY:" then
++    raise syntax 98.920 array(path, res)
+   s~charOut(xml)
+   s~close
+ 
+@@ -658,7 +661,7 @@
+     when input~isA(.array) then
+       t = input~makeString('L', "0A"x)
+     otherwise
+-      raise syntax 93.900 additional("parseXml: input must be a String or Array")
++      raise syntax 93.961 array("input")
+   end
+   xmlParser = .YamlXmlParser~new
+   node = xmlParser~parse(t)
+@@ -699,9 +702,10 @@
+  */
+ ::method parseXmlFile
+   use strict arg path
+-  s = .stream~new(path)~~open("READ")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file:" path)
++  s = .stream~new(path)
++  res = s~open("READ")
++  if res \== "READY:" then
++    raise syntax 98.999 array(path, res)
+   arr = s~arrayIn
+   s~close
+   return self~parseXml(arr)
+@@ -727,7 +731,7 @@
+       lines = t~makeArray("0A"x)
+     end
+     otherwise
+-      raise syntax 93.900 additional("Input must be a String or Array")
++      raise syntax 93.961 array("input")
+   end
+   pos            = 1
+   curLine        = 0
+@@ -743,9 +747,10 @@
+  */
+ ::method readFileLines
+   use strict arg path
+-  s = .stream~new(path)~~open("READ")
+-  if s~state \== "READY" then
+-    raise syntax 93.900 additional("Cannot open file:" path)
++  s = .stream~new(path)
++  res = s~open("READ")
++  if res \== "READY:" then
++    raise syntax 98.999 array(path, res)
+   arr = s~arrayIn
+   s~close
+   return arr
+@@ -767,7 +772,7 @@
+       allLines = t~makeArray("0A"x)
+     end
+     otherwise
+-      raise syntax 93.900 additional("Input must be a String or Array")
++      raise syntax 93.961 array("input")
+   end
+   if allLines~items = 0 then return .nil
+   if allLines[1]~strip \== "---" then return .nil
+@@ -3475,7 +3480,9 @@
+     line = line + lineOffset    /* parseFrontMatter: lines of the document */
+   end
+   else line = 0
+-  raise syntax 93.900 additional(.YamlError~new(msg, line, 0, ctx)~makeString)
++  description = msg
++  if line > 0 then description = msg "(line" line")"
++  raise syntax 88.941 array("YAML", description, line, 0, ctx)
+ 
+ /*============================================================================*/
+ /*  yaml.deepEqual                                                                 */
+@@ -4314,7 +4321,7 @@
+   use strict arg schema = "xsd", anchorMap = .nil, directivesMap = .nil, mergeSourceMap = .nil
+   schema = schema~lower
+   if schema \== "xsd" & schema \== "dtd" then
+-    raise syntax 93.900 additional("schema must be 'xsd' or 'dtd'")
++    raise syntax 88.916 array("schema", '"xsd" or "dtd"', schema)
+   if anchorMap == .nil then anchorMap = .identityTable~new
+   if directivesMap == .nil then directivesMap = .identityTable~new
+   if mergeSourceMap == .nil then mergeSourceMap = .identityTable~new
+@@ -4608,12 +4615,12 @@
+   self~skipWS
+   tag = self~readTag
+   if tag["name"] \== "yaml" then
+-    raise syntax 93.900 additional("Expected <yaml> root element, got <" || tag["name"] || ">")
++    raise syntax 88.941 array("XML", "Expected <yaml> root element, got <" || tag["name"] || ">")
+   /* Read <document> element */
+   self~skipWS
+   tag = self~readTag
+   if tag["name"] \== "document" then
+-    raise syntax 93.900 additional("Expected <document> element")
++    raise syntax 88.941 array("XML", "Expected <document> element")
+   /* Collect directives from document attributes and child elements */
+   directives = .nil
+   docAttrs = tag["attrs"]
+@@ -4714,7 +4721,7 @@
+       /* Processing instruction — skip to ?> */
+       ep = text~pos("?>", pos)
+       if ep == 0 then
+-        raise syntax 93.900 additional("Unterminated processing instruction")
++        raise syntax 88.941 array("XML", "Unterminated processing instruction")
+       pos = ep + 2
+     end
+     else if nch == "!" then do
+@@ -4722,7 +4729,7 @@
+         /* Comment: skip to --> */
+         ep = text~pos("-->", pos)
+         if ep == 0 then
+-          raise syntax 93.900 additional("Unterminated XML comment")
++          raise syntax 88.941 array("XML", "Unterminated XML comment")
+         pos = ep + 3
+       end
+       else do
+@@ -4729,7 +4736,7 @@
+         /* DOCTYPE: skip to > */
+         ep = text~pos(">", pos)
+         if ep == 0 then
+-          raise syntax 93.900 additional("Unterminated DOCTYPE declaration")
++          raise syntax 88.941 array("XML", "Unterminated DOCTYPE declaration")
+         pos = ep + 1
+       end
+     end
+@@ -4758,7 +4765,7 @@
+   expose text pos len
+   /* Reads <name attr="val" ...> or <name/>. Returns a Table. */
+   if text[pos] \== "<" then
+-    raise syntax 93.900 additional("Expected '<' at position" pos)
++    raise syntax 88.941 array("XML", "Expected '<' at position" pos)
+   pos = pos + 1
+   self~skipWS
+   /* Read tag name */
+@@ -4825,9 +4832,9 @@
+   use strict arg expected
+   self~skipWS
+   if pos > len | text[pos] \== "<" then
+-    raise syntax 93.900 additional("Expected </" || expected || ">")
++    raise syntax 88.941 array("XML", "Expected </" || expected || ">")
+   if pos + 1 > len | text[pos + 1] \== "/" then
+-    raise syntax 93.900 additional("Expected </" || expected || ">, got opening tag")
++    raise syntax 88.941 array("XML", "Expected </" || expected || ">, got opening tag")
+   pos = pos + 2
+   startName = pos
+   do while pos <= len
+@@ -4837,7 +4844,7 @@
+   end
+   tagName = text~substr(startName, pos - startName)
+   if tagName \== expected then
+-    raise syntax 93.900 additional("Expected </" || expected || ">, got </" || tagName || ">")
++    raise syntax 88.941 array("XML", "Expected </" || expected || ">, got </" || tagName || ">")
+   do while pos <= len
+     if text[pos] == ">" then do; pos = pos + 1; return; end
+     pos = pos + 1
+@@ -4883,13 +4890,13 @@
+     when "alias"    then do
+       anchorName = tag["attrs"]~at("anchor")
+       if anchorName == .nil then
+-        raise syntax 93.900 additional("alias element missing anchor attribute")
++        raise syntax 88.941 array("XML", "alias element missing anchor attribute")
+       if \xmlAnchors~hasIndex(anchorName) then
+-        raise syntax 93.900 additional("alias references unknown anchor:" anchorName)
++        raise syntax 88.941 array("XML", "alias references unknown anchor:" anchorName)
+       return xmlAnchors[anchorName]
+     end
+     otherwise
+-      raise syntax 93.900 additional("Unexpected element: <" || tag["name"] || ">")
++      raise syntax 88.941 array("XML", "Unexpected element: <" || tag["name"] || ">")
+   end
+ 
+ /** Reads a <mapping> element and its <entry> and <merge> children.
+@@ -4938,12 +4945,12 @@
+     /* Expect <entry> */
+     entryTag = self~readTag
+     if entryTag["name"] \== "entry" then
+-      raise syntax 93.900 additional("Expected <entry> or <merge>, got <" || entryTag["name"] || ">")
++      raise syntax 88.941 array("XML", "Expected <entry> or <merge>, got <" || entryTag["name"] || ">")
+     /* <key> */
+     self~skipWS
+     keyTag = self~readTag
+     if keyTag["name"] \== "key" then
+-      raise syntax 93.900 additional("Expected <key>")
++      raise syntax 88.941 array("XML", "Expected <key>")
+     self~skipWS
+     key = self~readNode
+     self~skipWS
+@@ -4952,7 +4959,7 @@
+     self~skipWS
+     valTag = self~readTag
+     if valTag["name"] \== "value" then
+-      raise syntax 93.900 additional("Expected <value>")
++      raise syntax 88.941 array("XML", "Expected <value>")
+     self~skipWS
+     val = self~readNode
+     self~skipWS
+@@ -4992,7 +4999,7 @@
+     /* Expect <item> */
+     itemTag = self~readTag
+     if itemTag["name"] \== "item" then
+-      raise syntax 93.900 additional("Expected <item>, got <" || itemTag["name"] || ">")
++      raise syntax 88.941 array("XML", "Expected <item>, got <" || itemTag["name"] || ">")
+     self~skipWS
+     val = self~readNode
+     self~skipWS
+Index: interpreter/classes/PackageClass.cpp
+===================================================================
+--- a/interpreter/classes/PackageClass.cpp	(revision 13810)
++++ b/interpreter/classes/PackageClass.cpp	(working copy)
+@@ -2415,7 +2415,7 @@
+     length = strNewValue -> getLength();
+     if (length<1)
+     {
+-        reportException(Error_Incorrect_method_user_defined,new_string("argument 2 must not be empty"));
++        reportException(Error_Invalid_argument_null, new_integer(2));
+     }
+ 
+     // check argument, set option, return previous value
+@@ -2549,10 +2549,7 @@
+                 size_t currentDigits = packageSettings.getDigits();
+                 if (newFuzz>=currentDigits)
+                 {
+-                    char info[512]="";
+-                    snprintf(info, 512, "NUMERIC FUZZ value (\"%zd\") must be smaller than NUMERIC DIGITS (\"%zd\")",
+-                            newFuzz, currentDigits);
+-                    reportException((RexxErrorCodes)Rexx_Error_Invalid_whole_number_user_defined, new_string(info));
++                    reportException(Error_Expression_result_digits, currentDigits, newFuzz);
+                 }
+ 
+                 packageSettings.setFuzz(newFuzz);
+@@ -2703,7 +2700,7 @@
+     // setting an option to a new value
+     if (strNewValue -> getLength() < 1)
+     {
+-        reportException(Error_Incorrect_method_user_defined,new_string("argument 2 must not be empty"));
++        reportException(Error_Invalid_argument_null, new_integer(2));
+     }
+ 
+     // check argument, set option, return previous value
+@@ -2838,11 +2835,6 @@
+         reportException((RexxErrorCodes) Rexx_Error_Incorrect_method_null, 2);
+     }
+ 
+-    if (newValue == TheNilObject)
+-    {
+-        reportException(Error_Incorrect_method_user_defined, new_string("override package settings argument must not be \".nil\""));
+-    }
+-
+         // check that we have a single directive in hand (no semi-colons, no cr-lf) to inhibit code injections
+     const char *cData = newValue -> getStringData();
+     size_t length = newValue-> getLength();
+@@ -2862,8 +2854,7 @@
+             colonSeen = (*p == ':');
+             if ( !colonSeen )   // error, cannot be a directive
+             {
+-                // reportException(...) 93.900
+-                reportException(Error_Incorrect_method_user_defined, new_string("argument is not an ::OPTIONS directive"));
++                reportException(Error_Invalid_argument_options_directive, new_integer(2), newValue);
+             }
+             continue;
+         }
+@@ -2873,9 +2864,9 @@
+         {
+         case ';':   snprintf(hint, 32, "\";\" (end of clause)");
+                     break;
+-        case '\r':  snprintf(hint, 32,"\"%02x\"x (CR)", *p);
++        case '\r':  snprintf(hint, 32, "CR");
+                     break;
+-        case '\n':  snprintf(hint, 32,"\"%02x\"x (LF)", *p);
++        case '\n':  snprintf(hint, 32, "LF");
+                     break;
+         default:
+             break;
+@@ -2883,13 +2874,7 @@
+ 
+         if (hint[0] != 0)    // illegal character found
+         {
+-            // add sizeof(hint) to silence this warning emitted by gcc 11.4.0 during debug build:
+-            // warning: ‘%s’ directive output may be truncated writing up to 127 bytes into a region of size 70
+-            // note: ‘snprintf’ output between 59 and 186 bytes into a destination of size 128
+-            char info[128 + sizeof(hint)]="";
+-            snprintf(info, sizeof(info), "argument must not contain a semi-colon, CR, or LF, found: %s", hint);
+-            // reportError(...) 93.900
+-            reportException(Error_Incorrect_method_user_defined, new_string(info));
++            reportException(Error_Invalid_argument_must_not_contain, new_integer(2), new_string("a semicolon, CR, or LF"), new_string(hint));
+         }
+     }
+ 
+Index: interpreter/messages/RexxErrorCodes.h
+===================================================================
+--- a/interpreter/messages/RexxErrorCodes.h	(revision 13810)
++++ b/interpreter/messages/RexxErrorCodes.h	(working copy)
+@@ -529,6 +529,9 @@
+ Error_Invalid_argument_read_only                             = 88936,
+ Error_Invalid_argument_set_instead                           = 88937,
+ Error_Invalid_argument_use_instead                           = 88938,
++Error_Invalid_argument_options_directive                     = 88939,
++Error_Invalid_argument_must_not_contain                      = 88940,
++Error_Invalid_argument_data                                  = 88941,
+ Error_Variable_expected                                      = 89000,
+ Error_Variable_expected_USE                                  = 89001,
+ Error_Variable_expected_PARSE                                = 89002,
+Index: interpreter/messages/RexxErrorMessages.h
+===================================================================
+--- a/interpreter/messages/RexxErrorMessages.h	(revision 13810)
++++ b/interpreter/messages/RexxErrorMessages.h	(working copy)
+@@ -531,6 +531,9 @@
+     MESSAGE(Error_Invalid_argument_read_only, "&1 cannot be set.")
+     MESSAGE(Error_Invalid_argument_set_instead, "&1 cannot be set; use &2.")
+     MESSAGE(Error_Invalid_argument_use_instead, "&1 cannot be used with &2; use &3.")
++    MESSAGE(Error_Invalid_argument_options_directive, "Argument &1 must be an ::OPTIONS directive; found \"&2\".")
++    MESSAGE(Error_Invalid_argument_must_not_contain, "Argument &1 must not contain &2; found &3.")
++    MESSAGE(Error_Invalid_argument_data, "Invalid &1 data: &2.")
+     MESSAGE(Error_Variable_expected, "Variable or message term expected.")
+     MESSAGE(Error_Variable_expected_USE, "The USE instruction requires a comma-separated list of variables or assignment message terms.")
+     MESSAGE(Error_Variable_expected_PARSE, "The PARSE instruction was expecting a variable or a message term.")
+Index: interpreter/messages/RexxMessageNumbers.h
+===================================================================
+--- a/interpreter/messages/RexxMessageNumbers.h	(revision 13810)
++++ b/interpreter/messages/RexxMessageNumbers.h	(working copy)
+@@ -813,6 +813,9 @@
+ #define Error_Invalid_argument_read_only_msg                         893
+ #define Error_Invalid_argument_set_instead_msg                       894
+ #define Error_Invalid_argument_use_instead_msg                       895
++#define Error_Invalid_argument_options_directive_msg                 896
++#define Error_Invalid_argument_must_not_contain_msg                  897
++#define Error_Invalid_argument_data_msg                              898
+ 
+ 
+ #endif
+Index: interpreter/messages/RexxMessageTable.h
+===================================================================
+--- a/interpreter/messages/RexxMessageTable.h	(revision 13810)
++++ b/interpreter/messages/RexxMessageTable.h	(working copy)
+@@ -530,6 +530,9 @@
+       MINOR(Error_Invalid_argument_read_only)
+       MINOR(Error_Invalid_argument_set_instead)
+       MINOR(Error_Invalid_argument_use_instead)
++      MINOR(Error_Invalid_argument_options_directive)
++      MINOR(Error_Invalid_argument_must_not_contain)
++      MINOR(Error_Invalid_argument_data)
+   MAJOR(Error_Variable_expected)
+       MINOR(Error_Variable_expected_USE)
+       MINOR(Error_Variable_expected_PARSE)
+Index: interpreter/messages/errnums.xml
+===================================================================
+--- a/interpreter/messages/errnums.xml	(revision 13810)
++++ b/interpreter/messages/errnums.xml	(working copy)
+@@ -3261,6 +3261,24 @@
+ <emphasis role="italic">item</emphasis> cannot be used with <emphasis role="italic">target</emphasis>; use <emphasis role="italic">alternative</emphasis>.</para>
+ </listitem>
+ </varlistentry>
++<varlistentry>
++<term>939</term>
++<listitem>
++<para>Argument <emphasis role="italic">argument</emphasis> must be an ::OPTIONS directive; found "<emphasis role="italic">value</emphasis>".</para>
++</listitem>
++</varlistentry>
++<varlistentry>
++<term>940</term>
++<listitem>
++<para>Argument <emphasis role="italic">argument</emphasis> must not contain <emphasis role="italic">characters</emphasis>; found <emphasis role="italic">value</emphasis>.</para>
++</listitem>
++</varlistentry>
++<varlistentry>
++<term>941</term>
++<listitem>
++<para>Invalid <emphasis role="italic">format</emphasis> data: <emphasis role="italic">description</emphasis>.</para>
++</listitem>
++</varlistentry>
+ </variablelist>
+ </section>
+ <section id="ERR89">
+Index: interpreter/messages/rexxmsg.xml
+===================================================================
+--- a/interpreter/messages/rexxmsg.xml	(revision 13810)
++++ b/interpreter/messages/rexxmsg.xml	(working copy)
+@@ -4579,6 +4579,33 @@
+         <SymbolicName>Error_Invalid_argument_use_instead</SymbolicName>
+         <Text><Sub position="1" name="item"/> cannot be used with <Sub position="2" name="target"/>; use <Sub position="3" name="alternative"/>.</Text>
+       </SubMessage>
++      <SubMessage>
++        <Code>88</Code>
++        <Subcode>939</Subcode>
++        <MessageNumber>896</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Invalid_argument_options_directive</SymbolicName>
++        <Text>Argument <Sub position="1" name="argument"/> must be an ::OPTIONS directive; found <q><Sub position="2" name="value"/></q>.</Text>
++      </SubMessage>
++      <SubMessage>
++        <Code>88</Code>
++        <Subcode>940</Subcode>
++        <MessageNumber>897</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Invalid_argument_must_not_contain</SymbolicName>
++        <Text>Argument <Sub position="1" name="argument"/> must not contain <Sub position="2" name="characters"/>; found <Sub position="3" name="value"/>.</Text>
++      </SubMessage>
++      <SubMessage>
++        <Code>88</Code>
++        <Subcode>941</Subcode>
++        <MessageNumber>898</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Invalid_argument_data</SymbolicName>
++        <Text>Invalid <Sub position="1" name="format"/> data: <Sub position="2" name="description"/>.</Text>
++      </SubMessage>
+     </Subcodes>
+   </Message>
+   <Message>

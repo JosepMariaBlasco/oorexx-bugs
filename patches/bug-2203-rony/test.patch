@@ -1,0 +1,223 @@
+Index: ooRexx/base/class/Package_Options.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package_Options.testGroup	(revision 13810)
++++ b/ooRexx/base/class/Package_Options.testGroup	(working copy)
+@@ -206,8 +206,8 @@
+ ::method test_options_fuzz_argerror_2
+    -- get package with standard OPTIONS set
+   pkg=.routine~new("package4options", "return .context~package")~call
+-  self~expectSyntax(26.900)
+-  -- NUMERIC FUZZ value 19 must be smaller than NUMERIC DIGITS (current value=9).
++  self~expectSyntax(33.1)
++  -- Value of NUMERIC DIGITS ("9") must exceed value of NUMERIC FUZZ ("19").
+   pkg~options("fuzz",19)
+ 
+ ::method test_options_fuzz_argerror_3
+@@ -560,10 +560,16 @@
+ 
+ 
+ 
++::method test_options_setPackageOptions_Error_CR
++  pkg=.routine~new("package4options", "return .context~package")~call
++  self~expectSyntax((88.940, 2, 'a semicolon, CR, or LF', 'CR'))
++  -- Argument 2 must not contain a semicolon, CR, or LF; found CR.
++  pkg~options("SetPackageSettings", "::options digits 20" || "0D"x)
++
+ ::method test_options_setPackageOptions_Error_1
+   pkg=.routine~new("package4options", "return .context~package")~call
+-  self~expectSyntax(93.900)
+-  --  argument is not an ::OPTIONS directive.
++  self~expectSyntax(88.939)
++  -- Argument 2 must be an ::OPTIONS directive; found "wrong".
+   pkg~options("SetPackageSettings","wrong")
+ 
+ ::method test_options_setPackageOptions_Error_2
+@@ -656,8 +662,8 @@
+    -- option newValue wrong
+ ::method test_class_options_override_option_argerror_1
+    -- get package with standard OPTIONS set
+-  self~expectSyntax(93.900)
+-  -- argument is not an ::OPTIONS directive.
++  self~expectSyntax(88.939)
++  -- Argument 2 must be an ::OPTIONS directive; found "wrong".
+   .package~defaultOptions("defineDefaultOptions","wrong")
+ 
+ ::method test_class_options_override_argerror_2
+Index: ooRexx/extensions/json/json.testGroup
+===================================================================
+--- a/ooRexx/extensions/json/json.testGroup	(revision 13810)
++++ b/ooRexx/extensions/json/json.testGroup	(working copy)
+@@ -49,15 +49,15 @@
+ 
+ 
+ ::method test_invalid_empty
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("")
+ 
+ ::method test_invalid_empty_whitespace
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson('09'x)
+ 
+ ::method test_invalid_literal
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("nullstring")
+ 
+ 
+@@ -82,19 +82,19 @@
+ -- number
+ 
+ ::method test_number_invalid_nan
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("NaN")
+ 
+ ::method test_number_invalid_double_minus
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("--1")
+ 
+ ::method test_number_invalid_exponential
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("1e")
+ 
+ ::method test_number_invalid_fraction_no_leading_0
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   number=.2
+   j = .Json~new
+   self~assertSame(number, j~toJson(j~fromJson(number)))
+@@ -132,19 +132,19 @@
+ -- string
+ 
+ ::method test_string_invalid_missing_quote
+-  self~expectSyntax(93.900) -- Expected end of a quoted string
++  self~expectSyntax(88.941) -- Expected end of a quoted string
+   .Json~new~fromJson('"')
+ 
+ ::method test_string_invalid_superfluous_quote
+-  self~expectSyntax(93.900) -- Expected end of input
++  self~expectSyntax(88.941) -- Expected end of input
+   .Json~new~fromJson('"""')
+ 
+ ::method test_string_invalid_unicode_escape
+-  self~expectSyntax(93.900) -- Invalid escape sequence
++  self~expectSyntax(88.941) -- Invalid escape sequence
+   .Json~new~fromJson('"\u00"')
+ 
+ ::method test_string_invalid_escape
+-  self~expectSyntax(93.900) -- Invalid escape sequence
++  self~expectSyntax(88.941) -- Invalid escape sequence
+   .Json~new~fromJson('"\x12"')
+ 
+ ::method test_string
+@@ -206,11 +206,11 @@
+ -- array
+ 
+ ::method test_array_invalid_missing_bracket
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("[")
+ 
+ ::method test_array_invalid_missing_value
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson("[1,]")
+ 
+ ::method test_array
+@@ -242,15 +242,15 @@
+ -- object
+ 
+ ::method test_object_invalid_missing_brace
+-  self~expectSyntax(93.900) -- Name must be a quoted string
++  self~expectSyntax(88.941) -- Name must be a quoted string
+   .Json~new~fromJson("{")
+ 
+ ::method test_object_invalid_missing_colon
+-  self~expectSyntax(93.900) -- Expected colon separating object name and value
++  self~expectSyntax(88.941) -- Expected colon separating object name and value
+   .Json~new~fromJson('{"name"}')
+ 
+ ::method test_object_invalid_missing_value
+-  self~expectSyntax(93.900) -- Invalid JSON value
++  self~expectSyntax(88.941) -- Invalid JSON value
+   .Json~new~fromJson('{"name": }')
+ 
+ ::method test_object
+Index: ooRexx/extensions/json/json_02.testGroup
+===================================================================
+--- a/ooRexx/extensions/json/json_02.testGroup	(revision 13810)
++++ b/ooRexx/extensions/json/json_02.testGroup	(working copy)
+@@ -1552,15 +1552,16 @@
+   self~assertTrue(co~message~caselessPos("line 2") > 0, "errfmt: CRLF line counting")
+ 
+ 
+-::method test_errfmt_prefix_is_json_error
++::method test_errfmt_first_item_is_json
+   json = .json~new
+   signal on syntax name caught
+   json~fromJSON('042')
+-  self~assertFail("errfmt: prefix is JsonError: — no error raised")
++  self~assertFail("errfmt: first item is JSON — no error raised")
+   return
+ caught:
+   co = condition("O")
+-  self~assertTrue(co~message~caselessPos("JsonError:") > 0, "errfmt: prefix is JsonError:")
++  self~assertEquals("88.941", co~code, "errfmt: 88.941")
++  self~assertEquals("JSON", co~additional[1], "errfmt: first item is JSON")
+ 
+ 
+ ::method test_errfmt_context_line_present
+@@ -1571,10 +1572,11 @@
+   return
+ caught:
+   co = condition("O")
++  -- ADDITIONAL: ("JSON", description, line, column, context line)
+   additional = co~additional
+-  -- additional may be a string or array; coerce to string for searching
+-  if additional~isA(.array) then additional = additional~makeString("L", " ")
+-  self~assertTrue(additional~caselessPos('"x": bad}') > 0, "errfmt: context line present")
++  self~assertEquals(1, additional[3], "errfmt: line item")
++  self~assertEquals(7, additional[4], "errfmt: column item")
++  self~assertEquals('{"x": bad}', additional[5], "errfmt: context line present")
+ 
+ 
+ /*------------------------------------------------------------------------*/
+Index: ooRexx/extensions/yaml/yaml.testGroup
+===================================================================
+--- a/ooRexx/extensions/yaml/yaml.testGroup	(revision 13810)
++++ b/ooRexx/extensions/yaml/yaml.testGroup	(working copy)
+@@ -3347,7 +3347,8 @@
+   signal on syntax name ctx51
+   .Yaml~new~parseString("a: 1" || nl || "k: A: B" || nl || "z: 3")
+   ctx51:
+-  self~assertEquals("  > k: A: B", condition("O")["ADDITIONAL"][2], "context line")
++  self~assertEquals(0, condition("O")["ADDITIONAL"][4], "column: 0, unknown")
++  self~assertEquals("k: A: B", condition("O")["ADDITIONAL"][5], "context line")
+ 
+ /*========================================================================*/
+ /* Group 52 — Reserved indicators cannot start a plain scalar             */
+@@ -3413,14 +3414,11 @@
+   return "0|(no error)"
+   raised:
+   co = condition("O")
+-  text = co["ADDITIONAL"]
+-  if text~isA(.array) then text = text[1]
+-  if \text~isA(.string) then return "0|"co["CODE"] co["MESSAGE"]
+-  parse var text "YamlError: " msg
+-  line = 0
++  -- 88.941, ADDITIONAL: ("YAML", description, line, column, context line)
++  if co["CODE"] \== "88.941" then return "0|"co["CODE"] co["MESSAGE"]
++  item = co["ADDITIONAL"]
++  msg  = item[2]
++  line = item[3]
+   at = msg~lastPos(" (line ")
+-  if at > 0 then do
+-    line = msg~substr(at + 7)~strip("T", ")")
+-    msg  = msg~left(at - 1)
+-  end
++  if at > 0 then msg = msg~left(at - 1)
+   return line"|"msg
