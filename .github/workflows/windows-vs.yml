@@ -1,0 +1,128 @@
+name: windows-vs
+
+# Builds a revision with the Visual Studio generator (multi-configuration),
+# with and without a patch set, and runs the suite with the patched Release
+# build. No -G: CMake picks the newest Visual Studio on the runner.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        required: true
+      patchset:
+        description: directory under patches/
+        required: true
+      group:
+        description: test group to run (path under test/trunk)
+        default: ooRexx/base/class/String.testGroup
+
+env:
+  REV: ${{ inputs.rev }}
+  PATCHSET: ${{ inputs.patchset }}
+  GROUP: ${{ inputs.group }}
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export trunk and apply the patch set
+        run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion patch ca-certificates > /dev/null && break
+            sleep 20
+          done
+          lvl=$(svn info -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk --show-item last-changed-revision)
+          echo "build level $lvl"
+          for variant in clean patched; do
+            svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk src-$variant/main
+            svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/test/trunk src-$variant/test
+            echo $lvl > src-$variant/bldlvl.txt
+          done
+          if [ -f patches/$PATCHSET/main.patch ]; then (cd src-patched/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
+          if [ -f patches/$PATCHSET/test.patch ]; then (cd src-patched/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
+          tar czf src-clean.tgz src-clean; tar czf src-patched.tgz src-patched
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources
+          path: "*.tgz"
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - variant: clean
+            config: Debug
+          - variant: patched
+            config: Debug
+          - variant: patched
+            config: Release
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+      - name: Unpack
+        shell: bash
+        run: tar xzf src-${{ matrix.variant }}.tgz
+      - name: Configure and build
+        shell: cmd
+        run: |
+          set /p lvl=<src-${{ matrix.variant }}\bldlvl.txt
+          cmake -A x64 -DORX_BLD_LVL=%lvl% -B build src-${{ matrix.variant }}\main > cmake.log 2>&1 || (type cmake.log & exit /b 1)
+          findstr /c:"Revision Number" /c:"Building for" /c:"CMake version" cmake.log
+          findstr /c:"CMAKE_GENERATOR:" build\CMakeCache.txt
+          cmake --build build --config ${{ matrix.config }} -- -m -v:m > build.log 2>&1
+          set rc=%errorlevel%
+          findstr /i /c:"error" /c:"warning C4" build.log
+          exit /b %rc%
+      - name: Where things went
+        if: always()
+        shell: bash
+        run: |
+          echo "== bin"; ls build/bin | head -80
+          echo "== bin/${{ matrix.config }}"; ls build/bin/${{ matrix.config }} 2>&1 | head -20
+          echo "== lib"; ls build/lib | head -40
+          for f in rexx.exe rexx.dll rexxapi.dll rexx.img rxapi.exe rexxc.exe CoreClasses.orx rxregexp.cls; do
+            if [ -f build/bin/$f ]; then echo "bin/$f present"; else echo "bin/$f MISSING"; fi
+          done
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: always()
+      - name: rexx -v and the manifest
+        shell: cmd
+        continue-on-error: true
+        run: |
+          set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
+          rexx -v
+          mt.exe -nologo -inputresource:build\bin\rexx.exe;#1 -out:rexx.manifest && type rexx.manifest
+      - name: Test group
+        shell: cmd
+        continue-on-error: true
+        run: |
+          set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
+          cd src-${{ matrix.variant }}\test
+          rexx testOORexx.rex -s -S -f %GROUP% < NUL > %GITHUB_WORKSPACE%\group.log 2>&1
+          type %GITHUB_WORKSPACE%\group.log
+      - name: Full suite
+        if: matrix.variant == 'patched' && matrix.config == 'Release'
+        shell: cmd
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
+          cd src-${{ matrix.variant }}\test
+          rexx testOORexx.rex -s < NUL > %GITHUB_WORKSPACE%\suite.log 2>&1
+          findstr /c:"Tests ran" /c:"Failures" /c:"Errors" /c:"Test:" %GITHUB_WORKSPACE%\suite.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.variant }}-${{ matrix.config }}
+          path: |
+            cmake.log
+            build.log
+            group.log
+            suite.log
