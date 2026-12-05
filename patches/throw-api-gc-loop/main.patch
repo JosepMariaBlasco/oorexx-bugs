@@ -1,0 +1,28 @@
+Index: interpreter/concurrency/Activity.cpp
+===================================================================
+--- a/interpreter/concurrency/Activity.cpp	(revision 13814)
++++ b/interpreter/concurrency/Activity.cpp	(working copy)
+@@ -1817,7 +1817,7 @@
+     else
+     {
+         // the name without the blanks around it, as THROW has it
+-        condition = first;
++        condition = (RexxString *)first;
+     }
+ 
+     // an RC with ERROR, FAILURE and SYNTAX, and with nothing else
+Index: interpreter/memory/ProtectedObject.hpp
+===================================================================
+--- a/interpreter/memory/ProtectedObject.hpp	(revision 13814)
++++ b/interpreter/memory/ProtectedObject.hpp	(working copy)
+@@ -53,6 +53,10 @@
+     ProtectedBase(Activity *a);
+     ~ProtectedBase();
+ 
++    // assigning one protector to another would copy its place in the
++    // activity's list too and corrupt it: assign the object, not the protector
++    ProtectedBase &operator=(const ProtectedBase &) = delete;
++
+     virtual void mark(size_t liveMark) = 0;
+     virtual void markGeneral(int reason) = 0;
+ 
