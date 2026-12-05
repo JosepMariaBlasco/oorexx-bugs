@@ -84,6 +84,7 @@ jobs:
         if: always()
         shell: bash
         run: |
+          set +e +o pipefail
           echo "== bin"; ls build/bin | head -80
           echo "== bin/${{ matrix.config }}"; ls build/bin/${{ matrix.config }} 2>&1 | head -20
           echo "== lib"; ls build/lib | head -40
