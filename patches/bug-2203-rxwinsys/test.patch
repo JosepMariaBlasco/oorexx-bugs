@@ -1,0 +1,24 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(revision 13826)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(working copy)
+@@ -495,7 +495,19 @@
+   self~assertSame(0, ret)
+   self~assertSame(25, l~events~items)
+ 
++-- Bug #2203: a start or a count out of range is 88.907, not 93.900
++::method test_readRecords_start_out_of_range
++  l = .WindowsEventLog~new
++  self~expectSyntax(88.907)
++  l~readRecords( , , "System", l~getFirst(, "System") - 1, 1)
+ 
++::method test_readRecords_count_out_of_range
++  l = .WindowsEventLog~new
++  -- backwards from the oldest record, one record is all there is
++  self~expectSyntax((88.907, 5, 1, 1, 2))
++  l~readRecords("BACKWARDS", , "System", l~getFirst(, "System"), 2)
++
++
+ -- helper method: ignore log names known to have issues
+ ::method removeKnownIssues
+   use strict arg array
