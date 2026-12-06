@@ -1,0 +1,145 @@
+Index: api/oorexxerrors.h
+===================================================================
+--- a/api/oorexxerrors.h	(revision 13823)
++++ b/api/oorexxerrors.h	(working copy)
+@@ -530,6 +530,7 @@
+ #define Rexx_Error_Invalid_argument_options_directive                     88939
+ #define Rexx_Error_Invalid_argument_must_not_contain                      88940
+ #define Rexx_Error_Invalid_argument_data                                  88941
++#define Rexx_Error_Invalid_argument_omitted_when                          88942
+ #define Rexx_Error_Variable_expected                                      89000
+ #define Rexx_Error_Variable_expected_USE                                  89001
+ #define Rexx_Error_Variable_expected_PARSE                                89002
+Index: extensions/platform/windows/rxwinsys/winsystm.cls
+===================================================================
+--- a/extensions/platform/windows/rxwinsys/winsystm.cls	(revision 13823)
++++ b/extensions/platform/windows/rxwinsys/winsystm.cls	(working copy)
+@@ -1088,7 +1088,7 @@
+    use arg txt, codepage="", translateflags=""
+    if codepage == "" then return WSClipboard("COPY", txt) -- conversion to Unicode done by the system
+    if codepage~caselessEquals("UNICODE") then do
+-       if arg(3, "e") then raise syntax 88.900 array('The translateflags argument is not supported when the codepage argument is "UNICODE"')
++       if arg(3, "e") then raise syntax 88.942 array(3, 2, "UNICODE")
+        ustr = txt -- txt is already UTF-16
+    end
+    else if txt == "" then ustr = txt -- SysToUnicode doesn't support empty strings
+@@ -1097,7 +1097,7 @@
+        -- can't pass the default value of translateflags because SysToUnicode raises an error if translateflags is empty
+        if arg(3, "e") then error = SysToUnicode(txt, codepage, translateflags, "str")
+                       else error = SysToUnicode(txt, codepage,               , "str")
+-       if error \== 0 then raise syntax 93.900 array("SysToUnicode error" error":" SysGetErrorText(error))
++       if error \== 0 then raise syntax 48.1 array("SysToUnicode error" error":" SysGetErrorText(error))
+        ustr = str.!text
+    end
+    return WSClipboard("COPY UNICODE", ustr)
+@@ -1107,13 +1107,13 @@
+    if codepage == "" then return WSClipboard("PASTE") -- conversion to ANSI code page done by the system
+    ustr = WSClipboard("PASTE UNICODE") -- UTF-16
+    if codepage~caselessEquals("UNICODE") then do
+-       if arg(2, "e") then raise syntax 88.900 array('The mappingflags argument is not supported when the codepage argument is "UNICODE"')
+-       if arg(3, "e") then raise syntax 88.900 array('The defaultchar argument is not supported when the codepage argument is "UNICODE"')
++       if arg(2, "e") then raise syntax 88.942 array(2, 1, "UNICODE")
++       if arg(3, "e") then raise syntax 88.942 array(3, 1, "UNICODE")
+        return ustr -- raw (UTF-16)
+    end
+    if ustr == "" then return ustr -- SysFromUnicode doesn't support empty strings
+    error = SysFromUnicode(ustr, codepage, mappingflags, defaultchar, "str") -- conversion from Unicode driven by the user
+-   if error \== 0 then raise syntax 93.900 array("SysFromUnicode error" error":" SysGetErrorText(error))
++   if error \== 0 then raise syntax 48.1 array("SysFromUnicode error" error":" SysGetErrorText(error))
+    return str.!text
+ 
+ ::method Locale
+@@ -1120,7 +1120,7 @@
+    ustr = WSClipboard("LOCALE") -- name in UTF-16 format
+    if ustr == "" then return ustr -- SysFromUnicode doesn't support empty strings
+    error = SysFromUnicode(ustr, "UTF8", "", "", "str")
+-   if error \== 0 then raise syntax 93.900 array("SysFromUnicode error" error":" SysGetErrorText(error))
++   if error \== 0 then raise syntax 48.1 array("SysFromUnicode error" error":" SysGetErrorText(error))
+    return str.!text
+ 
+ ::method Empty
+Index: interpreter/messages/RexxErrorCodes.h
+===================================================================
+--- a/interpreter/messages/RexxErrorCodes.h	(revision 13823)
++++ b/interpreter/messages/RexxErrorCodes.h	(working copy)
+@@ -532,6 +532,7 @@
+ Error_Invalid_argument_options_directive                     = 88939,
+ Error_Invalid_argument_must_not_contain                      = 88940,
+ Error_Invalid_argument_data                                  = 88941,
++Error_Invalid_argument_omitted_when                          = 88942,
+ Error_Variable_expected                                      = 89000,
+ Error_Variable_expected_USE                                  = 89001,
+ Error_Variable_expected_PARSE                                = 89002,
+Index: interpreter/messages/RexxErrorMessages.h
+===================================================================
+--- a/interpreter/messages/RexxErrorMessages.h	(revision 13823)
++++ b/interpreter/messages/RexxErrorMessages.h	(working copy)
+@@ -534,6 +534,7 @@
+     MESSAGE(Error_Invalid_argument_options_directive, "Argument &1 must be an ::OPTIONS directive; found \"&2\".")
+     MESSAGE(Error_Invalid_argument_must_not_contain, "Argument &1 must not contain &2; found &3.")
+     MESSAGE(Error_Invalid_argument_data, "Invalid &1 data: &2.")
++    MESSAGE(Error_Invalid_argument_omitted_when, "Argument &1 must be omitted when argument &2 is \"&3\".")
+     MESSAGE(Error_Variable_expected, "Variable or message term expected.")
+     MESSAGE(Error_Variable_expected_USE, "The USE instruction requires a comma-separated list of variables or assignment message terms.")
+     MESSAGE(Error_Variable_expected_PARSE, "The PARSE instruction was expecting a variable or a message term.")
+Index: interpreter/messages/RexxMessageNumbers.h
+===================================================================
+--- a/interpreter/messages/RexxMessageNumbers.h	(revision 13823)
++++ b/interpreter/messages/RexxMessageNumbers.h	(working copy)
+@@ -816,6 +816,7 @@
+ #define Error_Invalid_argument_options_directive_msg                 896
+ #define Error_Invalid_argument_must_not_contain_msg                  897
+ #define Error_Invalid_argument_data_msg                              898
++#define Error_Invalid_argument_omitted_when_msg                      899
+ 
+ 
+ #endif
+Index: interpreter/messages/RexxMessageTable.h
+===================================================================
+--- a/interpreter/messages/RexxMessageTable.h	(revision 13823)
++++ b/interpreter/messages/RexxMessageTable.h	(working copy)
+@@ -533,6 +533,7 @@
+       MINOR(Error_Invalid_argument_options_directive)
+       MINOR(Error_Invalid_argument_must_not_contain)
+       MINOR(Error_Invalid_argument_data)
++      MINOR(Error_Invalid_argument_omitted_when)
+   MAJOR(Error_Variable_expected)
+       MINOR(Error_Variable_expected_USE)
+       MINOR(Error_Variable_expected_PARSE)
+Index: interpreter/messages/errnums.xml
+===================================================================
+--- a/interpreter/messages/errnums.xml	(revision 13823)
++++ b/interpreter/messages/errnums.xml	(working copy)
+@@ -3279,6 +3279,12 @@
+ <para>Invalid <emphasis role="italic">format</emphasis> data: <emphasis role="italic">description</emphasis>.</para>
+ </listitem>
+ </varlistentry>
++<varlistentry>
++<term>942</term>
++<listitem>
++<para>Argument <emphasis role="italic">argument</emphasis> must be omitted when argument <emphasis role="italic">other</emphasis> is "<emphasis role="italic">value</emphasis>".</para>
++</listitem>
++</varlistentry>
+ </variablelist>
+ </section>
+ <section id="ERR89">
+Index: interpreter/messages/rexxmsg.xml
+===================================================================
+--- a/interpreter/messages/rexxmsg.xml	(revision 13823)
++++ b/interpreter/messages/rexxmsg.xml	(working copy)
+@@ -4606,6 +4606,15 @@
+         <SymbolicName>Error_Invalid_argument_data</SymbolicName>
+         <Text>Invalid <Sub position="1" name="format"/> data: <Sub position="2" name="description"/>.</Text>
+       </SubMessage>
++      <SubMessage>
++        <Code>88</Code>
++        <Subcode>942</Subcode>
++        <MessageNumber>899</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Invalid_argument_omitted_when</SymbolicName>
++        <Text>Argument <Sub position="1" name="argument"/> must be omitted when argument <Sub position="2" name="other"/> is <q><Sub position="3" name="value"/></q>.</Text>
++      </SubMessage>
+     </Subcodes>
+   </Message>
+   <Message>

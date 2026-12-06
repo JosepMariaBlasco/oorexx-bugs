@@ -1,0 +1,31 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/Clipboard.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/Clipboard.testGroup	(revision 13823)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/Clipboard.testGroup	(working copy)
+@@ -184,6 +184,26 @@
+     self~assertTrue(.cp~locale~isA(.String), 'The clipboard locale should be a String')
+     self~assertNotEquals("", .cp~locale)
+ 
++-- Bug #2203: no .900 errors. 88.942 for an argument that must be omitted
++-- with the "UNICODE" code page, 48.1 for an error of SysToUnicode or
++-- SysFromUnicode.
++::method 'test_12unicode_copy_translateflags'
++    self~expectSyntax((88.942, 3, 2, "UNICODE"))
++    .cp~copy("abc", "UNICODE", "")
++
++::method 'test_12unicode_paste_mappingflags'
++    self~expectSyntax((88.942, 2, 1, "UNICODE"))
++    .cp~paste("UNICODE", "")
++
++::method 'test_12unicode_paste_defaultchar'
++    self~expectSyntax((88.942, 3, 1, "UNICODE"))
++    .cp~paste("UNICODE", , "?")
++
++::method 'test_12utf8_copy_invalid_chars'
++    -- "FF"x is not valid UTF-8: SysToUnicode fails (ERROR_NO_UNICODE_TRANSLATION)
++    self~expectSyntax(48.1)
++    .cp~copy("FF"x, "UTF8", "ERR_INVALID_CHARS")
++
+ ::method 'test_13cleanUp'
+ -- Be nice and empty the clipboard.
+     expected = 0
