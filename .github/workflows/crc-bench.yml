@@ -61,7 +61,7 @@ jobs:
           bin\rexx -v
       - name: zlib
         shell: cmd
-        run: vcpkg install zlib:x64-windows > vcpkg.log 2>&1 || type vcpkg.log
+        run: C:\vcpkg\vcpkg.exe install zlib:x64-windows > vcpkg.log 2>&1 || type vcpkg.log & dir C:\vcpkg\installed\x64-windows\lib
       - name: Build the test library and tools
         shell: cmd
         run: |
