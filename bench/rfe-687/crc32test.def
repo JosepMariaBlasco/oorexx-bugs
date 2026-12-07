@@ -1,0 +1,3 @@
+LIBRARY crc32test
+EXPORTS
+    RexxGetPackage
