@@ -67,8 +67,8 @@ jobs:
         run: |
           cd bench\rfe-687
           set Z=C:\vcpkg\installed\x64-windows
-          cl /nologo /O2 /EHsc /LD crc32test.cpp /I..\..\src\main\api /I..\..\src\main\api\platform\windows /I%Z%\include /link /DEF:crc32test.def ..\..\build\lib\rexxapi.lib %Z%\lib\zlib.lib /OUT:crc32test.dll || exit /b 1
-          copy %Z%\bin\zlib1.dll . > NUL
+          cl /nologo /O2 /EHsc /LD crc32test.cpp /I..\..\src\main\api /I..\..\src\main\api\platform\windows /I%Z%\include /link /DEF:crc32test.def ..\..\build\lib\rexxapi.lib %Z%\lib\libz.lib /OUT:crc32test.dll || exit /b 1
+          copy %Z%\bin\*.dll . && dir *.dll
           cl /nologo /O2 crc32tool.c /Fe:crc32.exe || exit /b 1
           cl /nologo /O2 gen.c /Fe:gen.exe || exit /b 1
       - name: Measure
