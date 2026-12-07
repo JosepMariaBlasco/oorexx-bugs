@@ -10,7 +10,7 @@ do n = 0 to 255
   end
   t.n = d2c(c, 4)
 end
-data = .Stream~new(file)~charin(1, .Stream~new(file)~chars)
+s = .Stream~new(file); data = s~charin(1, s~chars); s~close
 call time "R"
 c = "FFFFFFFF"x
 do i = 1 to length(data)

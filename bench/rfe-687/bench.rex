@@ -23,6 +23,11 @@ select
       end
     f~close
   end
+  when method = "readnochars" then do    -- the same, without CHARS per piece
+    f = .Stream~new(file); f~open("read")
+    do forever; x = f~charin(, chunk); if x == "" then leave; end
+    f~close; crc = "-"
+  end
   when method = "readonly" then do       -- the Rexx loop without the CRC
     f = .Stream~new(file); f~open("read")
     do while f~chars > 0; x = f~charin(, chunk); end
@@ -36,5 +41,6 @@ exit
 
 -- the external utility: crc32.exe in the current directory on Windows
 ::routine crc32cmd
-  if .RexxInfo~platform = "WINDOWS" then return "crc32.exe"
+  parse upper source os .
+  if os~startsWith("WINDOWS") then return "crc32.exe"
   return "./crc32"

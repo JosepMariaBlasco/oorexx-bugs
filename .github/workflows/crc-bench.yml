@@ -101,8 +101,11 @@ jobs:
           Log ("--- {0} GiB (written in {1:N1} s)" -f $gib, $s.TotalSeconds)
           $s = Measure-Command { $fs = [IO.File]::OpenRead("$PWD\big.bin"); $b = New-Object byte[] 1048576; while ($fs.Read($b, 0, $b.Length) -gt 0) {}; $fs.Close() }
           Log ("plain read, .NET 1 MB: {0:N2} s" -f $s.TotalSeconds)
-          foreach ($m in 'external', 'cfile', 'loop', 'cfileZ', 'loopZ', 'readonly', 'loop', 'cfile') { Rx bench.rex $m big.bin }
+          foreach ($m in 'external', 'cfile', 'loop', 'cfileZ', 'loopZ', 'readonly', 'readnochars', 'loop', 'cfile') { Rx bench.rex $m big.bin }
           Rx bench.rex loop big.bin 65536
+          Rx bench.rex readonly big.bin 65536
+          Rx bench.rex readonly big.bin 16777216
+          Rx bench.rex cfile big.bin 65536
           Remove-Item big.bin
           # many small files
           New-Item many -ItemType Directory -Force | Out-Null

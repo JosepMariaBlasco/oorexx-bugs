@@ -26,5 +26,6 @@ say left(method, 9) f.0 "files" format(e,3,3) "s =" format(e / f.0 * 1000, 2, 3)
 
 -- the external utility: crc32.exe in the current directory on Windows
 ::routine crc32cmd
-  if .RexxInfo~platform = "WINDOWS" then return "crc32.exe"
+  parse upper source os .
+  if os~startsWith("WINDOWS") then return "crc32.exe"
   return "./crc32"
