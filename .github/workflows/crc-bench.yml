@@ -13,16 +13,20 @@ on:
       bigsize:
         description: size of the big file, in GiB (more than the runner's RAM)
         default: "20"
+      patch:
+        description: a patch to main/trunk (patch -p0), built and measured next to the clean build
+        default: "patches/sysfile-direct-read/main.p0.patch"
 
 jobs:
   source:
     runs-on: ubuntu-latest
     container: debian:bookworm
     steps:
+      - uses: actions/checkout@v4
       - name: Export main/trunk
         run: |
           for try in 1 2 3; do
-            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion ca-certificates > /dev/null && break
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion ca-certificates patch > /dev/null && break
             sleep 20
           done
           URL=https://svn.code.sf.net/p/oorexx/code-0/main/trunk
@@ -32,6 +36,9 @@ jobs:
           echo "revision $REV, build level $lvl"
           svn export -q -r $REV $URL src/main
           echo $lvl > src/bldlvl.txt
+          cp -a src/main src/patched
+          P="${{ inputs.patch }}"
+          if [ -n "$P" ]; then (cd src/patched && patch -p0 < "$GITHUB_WORKSPACE/$P"); fi
           tar czf src.tgz src
       - uses: actions/upload-artifact@v4
         with:
@@ -50,15 +57,18 @@ jobs:
         shell: bash
         run: tar xzf src.tgz
       - uses: ilammy/msvc-dev-cmd@v1
-      - name: Build ooRexx
+      - name: Build ooRexx, clean and patched
         shell: cmd
         run: |
           set /p lvl=<src\bldlvl.txt
-          mkdir build
-          cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% ..\src\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
-          ninja > ..\ninja.log 2>&1 || (type ..\ninja.log & exit /b 1)
-          bin\rexx -v
+          for %%v in (main patched) do (
+            mkdir build-%%v
+            pushd build-%%v
+            cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% ..\src\%%v > ..\cmake-%%v.log 2>&1 || (type ..\cmake-%%v.log & exit /b 1)
+            ninja > ..\ninja-%%v.log 2>&1 || (type ..\ninja-%%v.log & exit /b 1)
+            bin\rexx -v
+            popd
+          )
       - name: zlib
         shell: cmd
         run: C:\vcpkg\vcpkg.exe install zlib:x64-windows > vcpkg.log 2>&1 || type vcpkg.log & dir C:\vcpkg\installed\x64-windows\lib
@@ -67,62 +77,67 @@ jobs:
         run: |
           cd bench\rfe-687
           set Z=C:\vcpkg\installed\x64-windows
-          cl /nologo /O2 /EHsc /LD crc32test.cpp /I..\..\src\main\api /I..\..\src\main\api\platform\windows /I%Z%\include /link /DEF:crc32test.def ..\..\build\lib\rexxapi.lib %Z%\lib\libz.lib /OUT:crc32test.dll || exit /b 1
+          cl /nologo /O2 /EHsc /LD crc32test.cpp /I..\..\src\main\api /I..\..\src\main\api\platform\windows /I%Z%\include /link /DEF:crc32test.def ..\..\build-main\lib\rexxapi.lib %Z%\lib\libz.lib /OUT:crc32test.dll || exit /b 1
           copy %Z%\bin\*.dll . && dir *.dll
           cl /nologo /O2 crc32tool.c /Fe:crc32.exe || exit /b 1
           cl /nologo /O2 gen.c /Fe:gen.exe || exit /b 1
       - name: Measure
         shell: pwsh
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\bench\rfe-687;$env:PATH"
+          $base = $env:PATH
           Set-Location bench\rfe-687
           $log = "$env:GITHUB_WORKSPACE\bench.log"
           function Log($s) { Write-Output $s; Add-Content $log $s }
-          function Rx { $o = (& rexx @args 2>&1 | Out-String).Trim(); Log $o }
+          # Rx build script args: rexx of build-<build> (main = clean, patched)
+          function Rx { $b = $args[0]; $env:PATH = "$env:GITHUB_WORKSPACE\build-$b\bin;$env:GITHUB_WORKSPACE\bench\rfe-687;$base"
+                        $o = (& rexx @($args | Select-Object -Skip 1) 2>&1 | Out-String).Trim(); Log ("[{0,-7}] {1}" -f $b, $o) }
           $cs = Get-CimInstance Win32_ComputerSystem; $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
           $free = [math]::Round((Get-PSDrive (Get-Location).Drive.Name).Free / 1GB, 1)
           Log ("RAM {0:N1} GB; {1}, {2} logical processors; free on this drive {3} GB" -f ($cs.TotalPhysicalMemory/1GB), $cpu.Name.Trim(), $cs.NumberOfLogicalProcessors, $free)
-          Log ((& rexx -v | Select-Object -First 1) | Out-String).Trim()
           [IO.File]::WriteAllText("$PWD\chk.txt", "123456789"); New-Item empty.txt -ItemType File -Force | Out-Null
-          Rx check.rex
-          # 1 GiB, read once first so that it is in the cache
-          & gen.exe g1.bin 1073741824
+          Rx main check.rex; Rx patched check.rex
+          # 1 GiB, in the cache
+          & .\gen.exe g1.bin 1073741824
           $fs = [IO.File]::OpenRead("$PWD\g1.bin"); $b = New-Object byte[] 1048576; while ($fs.Read($b, 0, $b.Length) -gt 0) {}; $fs.Close()
           Log "--- 1 GiB, in the cache"
-          foreach ($i in 1, 2) { foreach ($m in 'external', 'cfile', 'cfileZ', 'loop', 'loopZ', 'readonly') { Rx bench.rex $m g1.bin } }
-          Log "--- 1 GiB, chunk sizes"
-          foreach ($c in 4096, 65536, 1048576, 16777216, 67108864) { foreach ($m in 'loopZ', 'readonly', 'cfileZ') { Rx bench.rex $m g1.bin $c } }
-          foreach ($c in 4096, 65536, 16777216) { Rx bench.rex loop g1.bin $c }
+          foreach ($i in 1, 2) { foreach ($v in 'main', 'patched') { foreach ($m in 'loop', 'loopZ', 'readonly') { Rx $v bench.rex $m g1.bin } } ; Rx main bench.rex cfile g1.bin; Rx main bench.rex cfileZ g1.bin; Rx main bench.rex external g1.bin }
+          foreach ($c in 4096, 65536, 16777216) { foreach ($v in 'main', 'patched') { Rx $v bench.rex readonly g1.bin $c } }
           Remove-Item g1.bin
+          # many small files
+          New-Item many -ItemType Directory -Force | Out-Null
+          1..1000 | ForEach-Object { & .\gen.exe "many\f$_.bin" (20000 + $_) }
+          Log "--- 1,000 files of about 20 KB"
+          foreach ($i in 1, 2) { Rx main many.rex external; Rx main many.rex cfile; Rx main many.rex loop; Rx patched many.rex loop }
+          Remove-Item many -Recurse
+          # pure Rexx, 1 MB
+          & .\gen.exe m1.bin 1048576
+          Log "--- pure Rexx"
+          Rx main purecrc.rex chk.txt
+          Rx main purecrc.rex m1.bin
+          Log ("crc32.exe m1.bin: " + (& .\crc32.exe m1.bin))
           # the big file, larger than RAM
           $gib = [int]"${{ inputs.bigsize }}"
           if ($free -lt $gib + 5) { $gib = [int][math]::Floor($free - 5); Log "only $gib GiB fit" }
-          $s = Measure-Command { & gen.exe big.bin ([int64]$gib * 1073741824) }
+          $s = Measure-Command { & .\gen.exe big.bin ([int64]$gib * 1073741824) }
           Log ("--- {0} GiB (written in {1:N1} s)" -f $gib, $s.TotalSeconds)
           $s = Measure-Command { $fs = [IO.File]::OpenRead("$PWD\big.bin"); $b = New-Object byte[] 1048576; while ($fs.Read($b, 0, $b.Length) -gt 0) {}; $fs.Close() }
           Log ("plain read, .NET 1 MB: {0:N2} s" -f $s.TotalSeconds)
-          foreach ($m in 'external', 'cfile', 'loop', 'cfileZ', 'loopZ', 'readonly', 'readnochars', 'loop', 'cfile') { Rx bench.rex $m big.bin }
-          Rx bench.rex loop big.bin 65536
-          Rx bench.rex readonly big.bin 65536
-          Rx bench.rex readonly big.bin 16777216
-          Rx bench.rex cfile big.bin 65536
+          Rx main bench.rex external big.bin
+          Rx main bench.rex cfile big.bin
+          Rx main bench.rex cfileZ big.bin
+          Rx patched bench.rex readonly big.bin
+          Rx patched bench.rex loop big.bin
+          Rx patched bench.rex loopZ big.bin
+          Rx patched bench.rex readonly big.bin 65536
+          Rx patched bench.rex loopZ big.bin 65536
+          Rx main bench.rex cfile big.bin
+          Rx main bench.rex readonly big.bin
           Remove-Item big.bin
-          # many small files
-          New-Item many -ItemType Directory -Force | Out-Null
-          1..1000 | ForEach-Object { & gen.exe "many\f$_.bin" (20000 + $_) }
-          Log "--- 1,000 files of about 20 KB"
-          foreach ($i in 1, 2) { foreach ($m in 'external', 'cfile', 'loop') { Rx many.rex $m } }
-          # pure Rexx, 1 MB
-          & gen.exe m1.bin 1048576
-          Log "--- pure Rexx"
-          Rx purecrc.rex chk.txt
-          Rx purecrc.rex m1.bin
-          Log ("crc32.exe m1.bin: " + (& crc32.exe m1.bin))
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: bench-log
           path: |
             bench.log
-            cmake.log
-            ninja.log
+            cmake-*.log
+            ninja-*.log
