@@ -1,0 +1,44 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 13863)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -112,6 +112,39 @@
+   self~assertSame("READY:", ret)
+ 
+ 
++::method test_charin_large_pieces
++  -- bug #NNNN: a CHARIN at least as large as the stream's buffer (4096)
++  -- reads straight into its result; mixed with small reads, positioned
++  -- reads, CHARS and LINEIN it must return the same data as before
++  fileName = "delMe.stream.charin_large"
++  data = ""
++  do i = 1 to 1200
++    data ||= right(i, 10) || "0d0a"x          -- 12 characters a line
++  end
++  data ||= "end"                               -- 14,403 characters
++  obj = .stream~new(fileName)
++  self~streamTestingFile = obj
++  self~assertSame("READY:", obj~open("write replace"))
++  obj~charout(data)
++  obj~close
++  self~assertSame("READY:", obj~open("read"))
++  got = obj~charin(, 10)                       -- small: fills the buffer
++  got ||= obj~charin(, 10000)                  -- the rest of the buffer, then direct
++  self~assertSame(10010, got~length)
++  self~assertSame(data~length - 10010, obj~chars)
++  got ||= obj~charin(, 3)                      -- small again: refills the buffer
++  got ||= obj~charin(, 99999)                  -- more than is left: to the end
++  self~assertSame(data, got)
++  self~assertSame(0, obj~chars)
++  self~assertSame("", obj~charin(, 5000))      -- at the end
++  self~assertSame(substr(data, 4097, 8192), obj~charin(4097, 8192))  -- positioned, direct
++  self~assertSame(substr(data, 12289, 12), obj~charin(, 12))         -- and on: line 1025
++  self~assertSame(right(1026, 10), obj~linein)
++  self~assertSame(right(1027, 10), obj~linein)
++  self~assertSame(substr(data, 1, 5000), obj~charin(1, 5000))
++  obj~close
++
++
+ ::method test_simple_lineout
+ 
+   f = 'streamClassTest.delMe'
