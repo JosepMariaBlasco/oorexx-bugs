@@ -7,7 +7,7 @@ Index: ooRexx/base/class/Stream.testGroup
  
  
 +::method test_charin_large_pieces
-+  -- bug #NNNN: a CHARIN at least as large as the stream's buffer (4096)
++  -- bug #2208: a CHARIN at least as large as the stream's buffer (4096)
 +  -- reads straight into its result; mixed with small reads, positioned
 +  -- reads, CHARS and LINEIN it must return the same data as before
 +  fileName = "delMe.stream.charin_large"
