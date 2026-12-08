@@ -1,0 +1,86 @@
+Index: ooRexx/base/keyword/CATCH.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/CATCH.testGroup	(revision 13877)
++++ b/ooRexx/base/keyword/CATCH.testGroup	(working copy)
+@@ -288,6 +288,81 @@
+ inside:
+   self~fail('the SIGNAL ON trap was used')
+ 
++-- an error in a CALL ON handler that runs at the end of a clause of the
++-- block: the CATCH clause gets it (bug #2210)
++::method test_call_on_handler_error
++  src = .array~of( -
++    "out = ''", -
++    "call on notready", -
++    "do", -
++    "  x = linein('nonexistent.file.CATCH.testGroup')", -
++    "  out = out 'body'", -
++    "catch syntax", -
++    "  out = out 'caught' condition('O')~code sigl", -
++    "end", -
++    "return out 'done'", -
++    "notready:", -
++    "  out = out 'handler' sigl", -
++    "  x = 1 + 'a'", -
++    "  return")
++  self~assertEquals(' handler 4 caught 41.1 4 done', .routine~new('t', src)~call)
++
++-- the same with a FINALLY clause
++::method test_call_on_handler_error_finally
++  src = .array~of( -
++    "out = ''", -
++    "call on notready", -
++    "do", -
++    "  x = linein('nonexistent.file.CATCH.testGroup')", -
++    "  out = out 'body'", -
++    "catch syntax", -
++    "  out = out 'caught' condition('O')~code", -
++    "finally", -
++    "  out = out 'finally'", -
++    "end", -
++    "return out 'done'", -
++    "notready:", -
++    "  out = out 'handler'", -
++    "  x = 1 + 'a'", -
++    "  return")
++  self~assertEquals(' handler caught 41.1 finally done', .routine~new('t', src)~call)
++
++-- a SIGNAL ON trap whose label is missing: the CATCH clause gets the 16.1
++-- (bug #2210)
++::method test_signal_on_missing_label
++  src = .array~of( -
++    "out = ''", -
++    "signal on novalue name nolabel", -
++    "do", -
++    "  y = zz", -
++    "  out = out 'next'", -
++    "catch syntax", -
++    "  out = out 'caught' condition('O')~code", -
++    "finally", -
++    "  out = out 'finally'", -
++    "end", -
++    "return out 'after'")
++  self~assertEquals(' caught 16.1 finally after', .routine~new('t', src)~call)
++
++-- the same, with a CALL ON handler pending from the same clause: it runs
++-- first, as with SIGNAL ON SYNTAX
++::method test_signal_on_missing_label_call_on
++  src = .array~of( -
++    "out = ''", -
++    "call on notready", -
++    "signal on novalue name nolabel", -
++    "do", -
++    "  y = linein('nonexistent.file.CATCH.testGroup') || zz", -
++    "  out = out 'next'", -
++    "catch syntax", -
++    "  out = out 'caught' condition('O')~code", -
++    "end", -
++    "return out 'after'", -
++    "notready:", -
++    "  out = out 'handler'", -
++    "  return")
++  self~assertEquals(' handler caught 16.1 after', .routine~new('t', src)~call)
++
+ -- internal routines are covered; SIGL is the line of the CALL
+ ::method test_internal_routine
+   do
