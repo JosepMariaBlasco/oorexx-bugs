@@ -1,6 +1,6 @@
 Index: ooRexx/base/keyword/CATCH.testGroup
 ===================================================================
---- a/ooRexx/base/keyword/CATCH.testGroup	(revision 13877)
+--- a/ooRexx/base/keyword/CATCH.testGroup	(revision 13881)
 +++ b/ooRexx/base/keyword/CATCH.testGroup	(working copy)
 @@ -288,6 +288,81 @@
  inside:

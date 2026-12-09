@@ -1,6 +1,6 @@
 Index: interpreter/execution/RexxActivation.cpp
 ===================================================================
---- a/interpreter/execution/RexxActivation.cpp	(revision 13877)
+--- a/interpreter/execution/RexxActivation.cpp	(revision 13881)
 +++ b/interpreter/execution/RexxActivation.cpp	(working copy)
 @@ -985,6 +985,18 @@
                      {
