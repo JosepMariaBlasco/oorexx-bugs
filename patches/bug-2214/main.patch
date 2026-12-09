@@ -1,0 +1,276 @@
+Index: interpreter/concurrency/Activity.cpp
+===================================================================
+--- a/interpreter/concurrency/Activity.cpp	(revision 13895)
++++ b/interpreter/concurrency/Activity.cpp	(working copy)
+@@ -1203,8 +1203,9 @@
+  * @param additional The message substitution parameters.
+  * @param result     The message result.
+  */
+-void Activity::raiseException(RexxErrorCodes errcode, RexxString *description, ArrayClass *additional, RexxObject *result)
++void Activity::raiseException(RexxErrorCodes errcode, RexxString *description, ArrayClass *additional, RexxObject *result, DirectoryClass *location)
+ {
++    ProtectedObject keepLocation(location);
+     // during error processing, we need to request the string value of message
+     // substitution objects.  It is possible that the string process will also
+     // cause a syntax error, resulting in a recursion loop.  We snip that off here,
+@@ -1225,6 +1226,26 @@
+     // are no longer marked, and a garbage collection while the object is
+     // being built would reclaim them.
+     conditionobj = createExceptionObject(errcode, description, additional, result);
++    // the error of a RAISE that comes after FINALLY clauses of callers have
++    // run: its location is that of the RAISE, taken before the frames
++    // that ran it ended (see currentLocation())
++    if (location != OREF_NULL)
++    {
++        RexxInternalObject *items[] = { GlobalNames::TRACEBACK, GlobalNames::STACKFRAMES, GlobalNames::POSITION, GlobalNames::PROGRAM, GlobalNames::PACKAGE_REF };
++        for (RexxInternalObject *item : items)
++        {
++            RexxString *name = (RexxString *)item;
++            RexxInternalObject *value = location->get(name);
++            if (value != OREF_NULL)
++            {
++                conditionobj->put(value, name);
++            }
++            else
++            {
++                conditionobj->remove(name);
++            }
++        }
++    }
+ 
+     // if we're raised within a real Rexx context, we need to deal with forwarded
+     // frames
+@@ -1423,6 +1444,22 @@
+ 
+ 
+ /**
++ * The location information of the current point of execution (stack
++ * frames, traceback, position, program, package), as
++ * generateProgramInformation() puts it in a condition object: kept for
++ * an error that is raised later, once the frames have ended (bug #2214).
++ *
++ * @return A directory with the location information.
++ */
++DirectoryClass *Activity::currentLocation()
++{
++    Protected<DirectoryClass> location = new_directory();
++    generateProgramInformation(location);
++    return location;
++}
++
++
++/**
+  * Generate a list of stack frames for an Exception object.
+  *
+  * @param skipFirst Determines if we should skip the first frame.  Used primarily
+Index: interpreter/concurrency/Activity.hpp
+===================================================================
+--- a/interpreter/concurrency/Activity.hpp	(revision 13895)
++++ b/interpreter/concurrency/Activity.hpp	(working copy)
+@@ -130,9 +130,10 @@
+     void        completeSyntaxCondition(DirectoryClass *);
+     bool        checkCondition(RexxString *condition);
+     DirectoryClass *createConditionObject(RexxString *, RexxObject *, RexxObject *, RexxObject *, RexxObject *);
+-    void        raiseException(RexxErrorCodes, RexxString *, ArrayClass *, RexxObject *);
++    void        raiseException(RexxErrorCodes, RexxString *, ArrayClass *, RexxObject *, DirectoryClass *location = OREF_NULL);
+     DirectoryClass *createExceptionObject(RexxErrorCodes, RexxString *, ArrayClass *, RexxObject *);
+     void        generateProgramInformation(DirectoryClass *exObj);
++    DirectoryClass *currentLocation();
+     void        reportAnException(RexxErrorCodes, const char *);
+     void        reportAnException(RexxErrorCodes, const char *, const char *);
+     void        reportAnException(RexxErrorCodes, RexxObject *, const char *);
+Index: interpreter/execution/RexxActivation.cpp
+===================================================================
+--- a/interpreter/execution/RexxActivation.cpp	(revision 13895)
++++ b/interpreter/execution/RexxActivation.cpp	(working copy)
+@@ -1870,18 +1870,20 @@
+  *                   Any propagated condition object.
+  */
+ void RexxActivation::raiseExit(RexxString *condition, RexxObject *rc, RexxString *description,
+-                               RexxObject *additional, RexxObject *resultObj, DirectoryClass *conditionobj)
++                               RexxObject *additional, RexxObject *resultObj, DirectoryClass *conditionobj,
++                               DirectoryClass *location)
+ {
++    Protected<DirectoryClass> keepLocation = location;
+     // if we are a top level activation already, just do the raise part now.
+     if (isTopLevelCall())
+     {
+-        raise(condition, rc, description, additional, resultObj, conditionobj);
++        raise(condition, rc, description, additional, resultObj, conditionobj, location);
+         return;
+     }
+ 
+     // this level ends: the FINALLY clauses of its active blocks run first,
+     // and the RAISE goes on when the last one reaches its END
+-    Protected<ArrayClass> raiseInfo = new_array(6);
++    Protected<ArrayClass> raiseInfo = new_array(7);
+     raiseInfo->put(condition, 1);
+     if (rc != OREF_NULL)
+     {
+@@ -1903,6 +1905,10 @@
+     {
+         raiseInfo->put(conditionobj, 6);
+     }
++    if (location != OREF_NULL)
++    {
++        raiseInfo->put(location, 7);
++    }
+     // (ending the blocks takes the trace indentation back with them: the
+     // activation keeps it for its traceback line, if the condition ends up
+     // as an error)
+@@ -1942,17 +1948,48 @@
+             indentation = parent->getIndent();
+             if (!parent->leaveBlocks(OREF_NULL, FINALLY_RAISE_EXIT, raiseInfo))
+             {
++                // the throw ends the frames that ran the RAISE: an error
++                // that it becomes later is still located at the RAISE, as
++                // without the FINALLY clauses (bug #2214)
++                if (location == OREF_NULL && raiseNeedsLocation(condition, conditionobj))
++                {
++                    raiseInfo->put(activity->currentLocation(), 7);
++                }
+                 throw parent;
+             }
+             parent->setIndent(indentation);
+         }
+         // propagate to the parent
+-        parent->raiseExit(condition, rc, description, additional, resultObj, conditionobj);
++        parent->raiseExit(condition, rc, description, additional, resultObj, conditionobj, location);
+     }
+ }
+ 
+ 
+ /**
++ * Test if a RAISE can end as an error that raise() creates: a new
++ * SYNTAX condition, or a HALT or NOMETHOD condition (also propagated)
++ * that nothing traps (bug #2214).
++ *
++ * @param condition  The condition name (or PROPAGATE).
++ * @param conditionobj
++ *                   The condition object of a PROPAGATE.
++ *
++ * @return true if the error would need the location of the RAISE.
++ */
++bool RexxActivation::raiseNeedsLocation(RexxString *condition, DirectoryClass *conditionobj)
++{
++    if (condition->strCompare(GlobalNames::PROPAGATE))
++    {
++        condition = conditionobj != OREF_NULL ? (RexxString *)conditionobj->get(GlobalNames::CONDITION) : OREF_NULL;
++        return condition != OREF_NULL &&
++               (condition->strCompare(GlobalNames::HALT) || condition->strCompare(GlobalNames::NOMETHOD));
++    }
++    return condition->strCompare(GlobalNames::SYNTAX) || condition->strCompare(GlobalNames::HALT) ||
++           condition->strCompare(GlobalNames::NOMETHOD);
++}
++
++
++/**
+  * Test if a RAISE in this activation is going to end as an error:
+  * a HALT or NOMETHOD condition that the caller does not trap is
+  * error 4.1, 97.1 or 97.5, raised by raise() in this activation, not
+@@ -1994,8 +2031,10 @@
+  *                   The condition object used for a propagate.
+  */
+ void RexxActivation::raise(RexxString *condition, RexxObject *rc, RexxString *description,
+-                           RexxObject *additional, RexxObject *resultObj, DirectoryClass *conditionobj)
++                           RexxObject *additional, RexxObject *resultObj, DirectoryClass *conditionobj,
++                           DirectoryClass *location)
+ {
++    Protected<DirectoryClass> keepLocation = location;
+     bool propagated = false;
+ 
+     Protected<DirectoryClass> p = conditionobj;
+@@ -2010,7 +2049,7 @@
+     if (!condition->strCompare(GlobalNames::SYNTAX) && hasFinallyToRun() &&
+         !raiseBecomesError(condition, conditionobj))
+     {
+-        Protected<ArrayClass> raiseInfo = new_array(6);
++        Protected<ArrayClass> raiseInfo = new_array(7);
+         raiseInfo->put(condition, 1);
+         if (rc != OREF_NULL)
+         {
+@@ -2032,6 +2071,10 @@
+         {
+             raiseInfo->put(conditionobj, 6);
+         }
++        if (location != OREF_NULL)
++        {
++            raiseInfo->put(location, 7);
++        }
+         leaveBlocks(OREF_NULL, FINALLY_RAISE, raiseInfo);
+         return;
+     }
+@@ -2096,8 +2139,9 @@
+         }
+         else
+         {
+-            // raise the error now at this level.
+-            ActivityManager::currentActivity.load()->raiseException((RexxErrorCodes)((RexxInteger *)rc)->getValue(), description, (ArrayClass *)additional, resultObj);
++            // raise the error now at this level (at the RAISE, if FINALLY
++            // clauses of callers have run since: bug #2214)
++            ActivityManager::currentActivity.load()->raiseException((RexxErrorCodes)((RexxInteger *)rc)->getValue(), description, (ArrayClass *)additional, resultObj, location);
+         }
+     }
+     else
+@@ -2114,9 +2158,11 @@
+         // If this was untrapped and either a HALT or a NOMETHOD condition, then we need to raise an error
+         if (!trapped)
+         {
++            // (located at the RAISE, if FINALLY clauses of callers have run
++            // since: bug #2214)
+             if (condition->strCompare(GlobalNames::HALT))
+             {
+-                reportException(Error_Program_interrupted_condition, GlobalNames::HALT);
++                activity->raiseException(Error_Program_interrupted_condition, OREF_NULL, new_array(GlobalNames::HALT), OREF_NULL, location);
+             }
+             // untrapped NOMETHOD conditions are also defined as giving an error. This is a little
+             // trickier because the normal NOMETHOD error message includes both the receive and the message
+@@ -2133,11 +2179,11 @@
+                 // is the receiver object, the message name is the description
+                 if (additional != OREF_NULL && description != OREF_NULL)
+                 {
+-                    reportException(Error_No_method_name, additional, description);
++                    activity->raiseException(Error_No_method_name, OREF_NULL, new_array(additional, description), OREF_NULL, location);
+                 }
+ 
+                 // if the error was not issued above, we fall through to here
+-                reportException(Error_No_method_unhandled);
++                activity->raiseException(Error_No_method_unhandled, OREF_NULL, OREF_NULL, OREF_NULL, location);
+             }
+         }
+ 
+@@ -3183,13 +3229,14 @@
+             RexxObject *additional = (RexxObject *)raiseInfo->get(4);
+             RexxObject *resultObj = (RexxObject *)raiseInfo->get(5);
+             DirectoryClass *conditionObj = (DirectoryClass *)raiseInfo->get(6);
++            DirectoryClass *location = (DirectoryClass *)raiseInfo->get(7);
+             if (action == FINALLY_RAISE)
+             {
+-                raise(condition, rc, description, additional, resultObj, conditionObj);
++                raise(condition, rc, description, additional, resultObj, conditionObj, location);
+             }
+             else
+             {
+-                raiseExit(condition, rc, description, additional, resultObj, conditionObj);
++                raiseExit(condition, rc, description, additional, resultObj, conditionObj, location);
+             }
+             break;
+         }
+Index: interpreter/execution/RexxActivation.hpp
+===================================================================
+--- a/interpreter/execution/RexxActivation.hpp	(revision 13895)
++++ b/interpreter/execution/RexxActivation.hpp	(working copy)
+@@ -198,10 +198,11 @@
+    void              autoExpose(RexxVariableBase **variables, size_t count);
+    void              setTrace(const TraceSetting &);
+    void              setTrace(RexxString *);
+-   void              raise(RexxString *, RexxObject *, RexxString *, RexxObject *, RexxObject *, DirectoryClass *);
++   void              raise(RexxString *, RexxObject *, RexxString *, RexxObject *, RexxObject *, DirectoryClass *, DirectoryClass *location = OREF_NULL);
+    void              toggleAddress();
+    void              guardOn();
+-   void              raiseExit(RexxString *, RexxObject *, RexxString *, RexxObject *, RexxObject *, DirectoryClass *);
++   void              raiseExit(RexxString *, RexxObject *, RexxString *, RexxObject *, RexxObject *, DirectoryClass *, DirectoryClass *location = OREF_NULL);
++   bool              raiseNeedsLocation(RexxString *, DirectoryClass *);
+    bool              raiseBecomesError(RexxString *condition, DirectoryClass *conditionobj);
+    ActivationBase  * senderActivation(RexxString *conditionName);
+    RexxActivation  * external();

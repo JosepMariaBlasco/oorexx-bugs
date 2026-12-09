@@ -1,0 +1,75 @@
+Index: ooRexx/base/keyword/FINALLY.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/FINALLY.testGroup	(revision 13895)
++++ b/ooRexx/base/keyword/FINALLY.testGroup	(working copy)
+@@ -718,6 +718,70 @@
+   raisingHalt:
+     raise halt
+ 
++-- the same when the FINALLY clause is in an internal routine between the
++-- RAISE and the CATCH clause: the error is still located at the RAISE,
++-- with every line of the traceback, as without the FINALLY clause.  It
++-- was located at the CALL of the routine that raised (bug #2214)
++::method test_raise_halt_traceback_finally_in_caller
++  self~checkRaiseTraceback(self~raiseThroughFinally('halt'), 4.1, 'raise halt')
++
++::method test_raise_syntax_traceback_finally_in_caller
++  self~checkRaiseTraceback(self~raiseThroughFinally('syntax'), 41.1, 'raise syntax 41.1')
++
++-- through two FINALLY clauses, in two routines
++::method test_raise_nomethod_traceback_two_finally
++  self~checkRaiseTraceback(self~raiseThroughFinally('nomethod'), 97.5, 'raise nomethod')
++
++::method checkRaiseTraceback
++  use arg result, code, raised
++  parse var result caught position count raiseLine
++  self~assertEquals(code, caught)
++  self~assertEquals(raiseLine~word(1), position, raiseLine)
++  self~assertTrue(raiseLine~pos(raised) > 0, raiseLine)
++  -- the RAISE, the CALLs of the routines in between, and the first CALL
++  self~assertEquals(.true, count >= 3, count)
++
++::method raiseThroughFinally
++  use arg kind
++  caught = ''
++  position = 0
++  raiseLine = ''
++  count = 0
++  do
++    call throughFinally kind
++  catch c = syntax
++    caught = c~code
++    position = c~position
++    count = c~traceback~items
++    -- the first line with the RAISE (the lines of the test method have
++    -- its text as well)
++    do line over c~traceback until raiseLine \== ''
++      if line~pos('raise' kind) > 0 then raiseLine = line
++    end
++  end
++  return caught position count raiseLine
++  throughFinally:
++    do
++      if arg(1) == 'nomethod' then call throughFinallyAgain
++      else call raisesThroughFinally arg(1)
++    finally
++      nop
++    end
++    return
++  throughFinallyAgain:
++    do
++      call raisesThroughFinally 'nomethod'
++    finally
++      nop
++    end
++    return
++  raisesThroughFinally:
++    select case arg(1)
++      when 'halt' then raise halt
++      when 'syntax' then raise syntax 41.1 array('a')
++      otherwise raise nomethod
++    end
++
+ -- when the caller traps the condition, nothing changes: the FINALLY
+ -- clause runs first, and there is no error for CATCH SYNTAX to catch
+ ::method test_raise_halt_trapped_by_caller
