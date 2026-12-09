@@ -1,0 +1,81 @@
+--- a/ooRexx/base/keyword/CALL.testGroup	2026-11-18 15:03:50.657185000 +0100
++++ b/ooRexx/base/keyword/CALL.testGroup	2026-12-09 18:08:40.910753339 +0100
+@@ -1162,6 +1162,78 @@
+ self~assertSame("parent of REXX_PATH", results[5], names[5])
+ 
+ 
++-- [bugs:#2212] the CALL ON handlers pending at the end of a clause are
++-- called in the order HALT, FAILURE, ERROR, NOTREADY (ANSI 8.2.4), not in
++-- the order the conditions were raised; an EXIT in a handler ends the
++-- program; a SIGNAL ON trap is taken first, and a CALL still pending is
++-- made at the end of the first clause at the label.  Each program runs in
++-- a child process, as its EXIT ends it.  The line numbers are the lines of
++-- the program (SIGL).
++::method trapProgram private
++  use strict arg source
++  name = "call_" || self~getName~lower
++  program = .TemporaryTestFile~new(self, name".tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName "2>&1", output)
++  return output~makeString("L", ",") "RC" theRC
++
++::method test_2212_order
++  source = .array~of( -
++    "call on notready", -
++    "call on error", -
++    "'exit 28' || left(linein('2212 NO SUCH FILE'), 0)", -
++    "say 'next'", -
++    "exit 0", -
++    "notready: say 'notready' sigl", -
++    "  return", -
++    "error: say 'error' sigl rc", -
++    "  return")
++  self~assertSame("error 3 28,notready 3,next RC 0", self~trapProgram(source))
++
++::method test_2212_exit_in_handler
++  source = .array~of( -
++    "call on notready", -
++    "call on error", -
++    "'exit 28' || left(linein('2212 NO SUCH FILE'), 0)", -
++    "say 'next'", -
++    "exit 0", -
++    "notready: say 'notready' sigl", -
++    "  exit 5", -
++    "error: say 'error' sigl rc", -
++    "  exit 6")
++  self~assertSame("error 3 28 RC 6", self~trapProgram(source))
++
++::method test_2212_signal_first
++  source = .array~of( -
++    "call on notready", -
++    "signal on syntax", -
++    "x = linein('2212 NO SUCH FILE') || (1/0)", -
++    "say 'next'", -
++    "exit 0", -
++    "syntax:", -
++    "  say 'syntax' sigl", -
++    "  x = linein('2212 NO SUCH FILE')", -
++    "  exit 9", -
++    "notready: say 'notready' sigl", -
++    "  return")
++  -- the trap is not left delayed: the NOTREADY of line 8 is trapped too
++  self~assertSame("syntax 3,notready 7,notready 8 RC 9", self~trapProgram(source))
++
++::method test_2212_signal_first_exit
++  source = .array~of( -
++    "call on notready", -
++    "signal on novalue", -
++    "x = linein('2212 NO SUCH FILE') || zz", -
++    "say 'next'", -
++    "exit 0", -
++    "novalue:", -
++    "  say 'novalue' sigl", -
++    "  exit 9", -
++    "notready: say 'notready' sigl", -
++    "  exit 3")
++  self~assertSame("novalue 3,notready 7 RC 3", self~trapProgram(source))
++
++
+ -- [bugs:#2106] helper: recurses until the control stack is full and
+ -- returns the depth reached and the error code
+ ::class StackDepth

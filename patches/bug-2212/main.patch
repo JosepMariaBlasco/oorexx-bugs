@@ -1,0 +1,140 @@
+diff -ru a/interpreter/execution/RexxActivation.cpp b/interpreter/execution/RexxActivation.cpp
+--- a/interpreter/execution/RexxActivation.cpp	2026-12-09 17:16:31.609222000 +0100
++++ b/interpreter/execution/RexxActivation.cpp	2026-12-09 18:07:09.609666437 +0100
+@@ -928,6 +928,8 @@
+ bool RexxActivation::processTraps()
+ {
+     bool caught = false;
++    // put the queue in the order the traps are taken (ANSI 8.2.4, 8.4.1)
++    orderTraps();
+     size_t i = conditionQueue->items();
+ 
+     std::exception_ptr ex; // manage delayed exception (see explanation below)
+@@ -1003,6 +1005,19 @@
+             {
+                 std::rethrow_exception(ex);
+             }
++            // an EXIT in a CALL ON handler ends the program: nothing else
++            // pending is taken (ANSI 8.3.8, bug #2212)
++            if (executionState == RETURNED)
++            {
++                return caught;
++            }
++            // a SIGNAL ON trap ends the clause: the CALL ON handlers still
++            // pending are taken at the end of the first clause at the label
++            // (ANSI 8.4.1 and 8.2.4, bug #2212)
++            if (trapHandler->isSignal())
++            {
++                return caught;
++            }
+         }
+     }
+     return caught;
+@@ -1010,6 +1025,81 @@
+ 
+ 
+ /**
++ * Put the pending traps in the order they are taken: a SIGNAL ON trap
++ * first, as it is taken at once; then the CALL ON handlers in the order
++ * HALT, FAILURE, ERROR, NOTREADY (ANSI 8.2.4), and the others (USER) after
++ * them.  Within each group, the order in which they were raised.
++ */
++void RexxActivation::orderTraps()
++{
++    size_t count = conditionQueue->items();
++    if (count < 2)
++    {
++        return;
++    }
++    // six groups: SIGNAL, HALT, FAILURE, ERROR, NOTREADY, the rest
++    const size_t groups = 6;
++    Protected<ArrayClass> pending = new_array(count);
++    for (size_t i = 1; i <= count; i++)
++    {
++        pending->put(conditionQueue->pull(), i);
++    }
++    for (size_t group = 0; group < groups; group++)
++    {
++        for (size_t i = 1; i <= count; i++)
++        {
++            ArrayClass *item = (ArrayClass *)pending->get(i);
++            if (trapGroup(item) == group)
++            {
++                conditionQueue->append(item);
++            }
++        }
++    }
++}
++
++
++/**
++ * The group of a pending trap in the order traps are taken (see
++ * orderTraps()).
++ *
++ * @param pending The pending trap: its handler and condition object.
++ *
++ * @return 0 for a SIGNAL ON trap; 1 to 4 for a CALL ON handler of HALT,
++ *         FAILURE, ERROR and NOTREADY; 5 for any other.
++ */
++size_t RexxActivation::trapGroup(ArrayClass *pending)
++{
++    TrapHandler *handler = (TrapHandler *)pending->get(1);
++    if (handler->isSignal())
++    {
++        return 0;
++    }
++    DirectoryClass *conditionObj = (DirectoryClass *)pending->get(2);
++    RexxString *name = (RexxString *)conditionObj->get(GlobalNames::CONDITION);
++    if (name != OREF_NULL)
++    {
++        if (name->strCompare(GlobalNames::HALT))
++        {
++            return 1;
++        }
++        if (name->strCompare(GlobalNames::FAILURE))
++        {
++            return 2;
++        }
++        if (name->strCompare(GlobalNames::ERRORNAME))
++        {
++            return 3;
++        }
++        if (name->strCompare(GlobalNames::NOTREADY))
++        {
++            return 4;
++        }
++    }
++    return 5;
++}
++
++
++/**
+  * Process a numeric "debug skip" TRACE instruction to suppress
+  * pauses or tracing for a given number of instructions.
+  *
+@@ -5156,8 +5246,11 @@
+ void RexxActivation::processClauseBoundary()
+ {
+     // do we have any pending CALL ON conditions?  Dispatch those
+-    // now.
+-    if (conditionQueue != OREF_NULL && !conditionQueue->isEmpty())
++    // now.  Not after a label: after a SIGNAL ON trap, the CALL ON handlers
++    // still pending are taken at the end of the first clause at the label
++    // (bug #2212)
++    if (conditionQueue != OREF_NULL && !conditionQueue->isEmpty() &&
++        (current == OREF_NULL || !current->isType(KEYWORD_LABEL)))
+     {
+         processTraps();
+     }
+diff -ru a/interpreter/execution/RexxActivation.hpp b/interpreter/execution/RexxActivation.hpp
+--- a/interpreter/execution/RexxActivation.hpp	2026-12-09 16:24:56.824600000 +0100
++++ b/interpreter/execution/RexxActivation.hpp	2026-12-09 18:05:44.183392646 +0100
+@@ -315,6 +315,8 @@
+    void              pushEnvironment(RexxObject *);
+    RexxObject      * popEnvironment();
+    bool              processTraps();
++   void              orderTraps();
++   size_t            trapGroup(ArrayClass *);
+    void              mergeTraps(QueueClass *);
+    bool              isErrorPending(TrapHandler *, DirectoryClass *);
+    uint64_t          getRandomSeed(RexxInteger *);
