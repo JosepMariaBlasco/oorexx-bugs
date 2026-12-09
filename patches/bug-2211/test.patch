@@ -1,0 +1,49 @@
+Index: ooRexx/base/keyword/CATCH.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/CATCH.testGroup	(revision 13883)
++++ b/ooRexx/base/keyword/CATCH.testGroup	(working copy)
+@@ -363,6 +363,44 @@
+     "  return")
+   self~assertEquals(' handler caught 16.1 after', .routine~new('t', src)~call)
+ 
++-- a CALL ON trap pending in the code of an INTERPRET when the CATCH clause
++-- of a block outside gets a condition of the same clause: its handler runs,
++-- as without the INTERPRET (bug #2211)
++::method test_interpret_pending_call_on
++  src = .array~of( -
++    "out = ''", -
++    "call on notready", -
++    "do", -
++    "  interpret ""x = linein('nonexistent.file.CATCH.testGroup') || (1/0)""", -
++    "  out = out 'body'", -
++    "catch syntax", -
++    "  out = out 'caught' condition('O')~code sigl", -
++    "end", -
++    "return out 'done'", -
++    "notready:", -
++    "  out = out 'handler' sigl", -
++    "  return")
++  self~assertEquals(' handler 4 caught 42.3 4 done', .routine~new('t', src)~call)
++
++-- the same, in nested INTERPRETs
++::method test_interpret_nested_pending_call_on
++  src = .array~of( -
++    "out = ''", -
++    "call on notready", -
++    "do", -
++    "  interpret 'interpret ""x = linein(''nonexistent.file.CATCH.testGroup'') || (1/0)""'", -
++    "  out = out 'body'", -
++    "catch syntax", -
++    "  out = out 'caught' condition('O')~code", -
++    "finally", -
++    "  out = out 'finally'", -
++    "end", -
++    "return out 'done'", -
++    "notready:", -
++    "  out = out 'handler'", -
++    "  return")
++  self~assertEquals(' handler caught 42.3 finally done', .routine~new('t', src)~call)
++
+ -- internal routines are covered; SIGL is the line of the CALL
+ ::method test_internal_routine
+   do
