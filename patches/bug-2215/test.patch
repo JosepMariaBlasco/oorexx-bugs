@@ -1,0 +1,72 @@
+Index: ooRexx/base/keyword/INTERPRET.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/INTERPRET.testGroup	(revision 13904)
++++ b/ooRexx/base/keyword/INTERPRET.testGroup	(working copy)
+@@ -139,6 +139,67 @@
+   r = .Routine~new("t", self~trapLeakProgram("signal", "signal on notready name t"))
+   self~assertSame("trapped NOTREADY | the caller goes on", r~call)
+ 
++-- TRACE and ADDRESS set in an INTERPRET are kept, as what the code of an
++-- INTERPRET changes is, also when it ends by RAISE or when a CATCH clause
++-- outside catches its error.  They were restored then (bug #2215)
++::method test_interpret_raise_keeps_settings_signal
++  src = .array~of( -
++    "address bar", -
++    "signal on syntax", -
++    "interpret 'trace e; address baz; numeric digits 20; raise syntax 41.1 array(""a"")'", -
++    "return 'no'", -
++    "syntax: return trace() address() digits()")
++  self~assertSame("E BAZ 20", .routine~new("t", src)~call)
++
++::method test_interpret_raise_keeps_settings_catch
++  src = .array~of( -
++    "address bar", -
++    "do", -
++    "  interpret 'trace e; address baz; numeric digits 20; raise syntax 41.1 array(""a"")'", -
++    "catch syntax", -
++    "  return trace() address() digits()", -
++    "end", -
++    "return 'no'")
++  self~assertSame("E BAZ 20", .routine~new("t", src)~call)
++
++::method test_interpret_error_keeps_settings_catch
++  src = .array~of( -
++    "address bar", -
++    "do", -
++    "  interpret 'trace e; address baz; numeric digits 20; x = 1 / 0'", -
++    "catch syntax", -
++    "  return trace() address() digits()", -
++    "end", -
++    "return 'no'")
++  self~assertSame("E BAZ 20", .routine~new("t", src)~call)
++
++-- through nested INTERPRETs
++::method test_interpret_nested_keeps_settings_catch
++  src = .array~of( -
++    "address bar", -
++    "do", -
++    "  interpret 'interpret ""trace e; address baz; x = 1 / 0""'", -
++    "catch syntax", -
++    "  return trace() address()", -
++    "end", -
++    "return 'no'")
++  self~assertSame("E BAZ", .routine~new("t", src)~call)
++
++-- an INTERPRET in an internal routine: its settings belong to the routine,
++-- and the caller's are not changed
++::method test_interpret_routine_settings_not_kept_catch
++  src = .array~of( -
++    "address bar", -
++    "do", -
++    "  call sub", -
++    "catch syntax", -
++    "  return trace() address()", -
++    "end", -
++    "return 'no'", -
++    "sub:", -
++    "  interpret 'trace e; address baz; x = 1 / 0'")
++  self~assertSame("N BAR", .routine~new("t", src)~call)
++
+ -- a program for the tests above: the routine traps a NOTREADY with the
+ -- INTERPRETed trap; then a NOTREADY in the caller, which does not trap it,
+ -- must be ignored
