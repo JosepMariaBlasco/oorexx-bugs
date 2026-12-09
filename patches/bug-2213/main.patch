@@ -1,0 +1,48 @@
+Index: interpreter/execution/RexxActivation.cpp
+===================================================================
+--- a/interpreter/execution/RexxActivation.cpp	(revision 13890)
++++ b/interpreter/execution/RexxActivation.cpp	(working copy)
+@@ -3264,6 +3264,14 @@
+  */
+ void RexxActivation::finallyBeforeTrap(RexxString *condition, DirectoryClass *exceptionObject)
+ {
++    // a condition that reaches the paused activation from a line typed at
++    // an interactive trace pause is shown at the pause: no block of the
++    // paused code is left (bug #2213)
++    if (isPausedForDebug())
++    {
++        return;
++    }
++
+     // the activation that is going to handle the condition
+     RexxActivation *handler = OREF_NULL;
+ 
+@@ -3349,6 +3357,14 @@
+     for (RexxActivation *activation = this; activation != OREF_NULL;
+          activation = activation->catchAncestor)
+     {
++        // the blocks of the paused code are not active for the line typed
++        // at the pause either when the condition reaches the paused
++        // activation itself, as the error of a RAISE typed there does
++        // (bug #2213)
++        if (activation->isPausedForDebug())
++        {
++            break;
++        }
+         for (DoBlock *doblock = activation->doStack; doblock != OREF_NULL; doblock = doblock->getPrevious())
+         {
+             if (!doblock->isInCatch() && doblock->getCatches() != OREF_NULL)
+Index: interpreter/execution/RexxActivation.hpp
+===================================================================
+--- a/interpreter/execution/RexxActivation.hpp	(revision 13890)
++++ b/interpreter/execution/RexxActivation.hpp	(working copy)
+@@ -170,6 +170,9 @@
+    }
+ 
+    inline bool isInterpret() { return activationContext == INTERPRET; }
++   // a line typed at an interactive trace pause of this activation is
++   // running (this is the paused code, not the code of the pause)
++   inline bool isPausedForDebug() { return debugPause && !(isInterpret() && parent != OREF_NULL && parent->debugPause); }
+    inline bool isInternalCall() { return activationContext == INTERNALCALL; }
+    inline bool isMethod() { return activationContext == METHODCALL; }
+    inline bool isRoutine() { return activationContext == EXTERNALCALL; }

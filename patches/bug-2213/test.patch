@@ -1,0 +1,75 @@
+Index: ooRexx/base/keyword/CATCH.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/CATCH.testGroup	(revision 13890)
++++ b/ooRexx/base/keyword/CATCH.testGroup	(working copy)
+@@ -1834,11 +1834,21 @@
+ ::method test_trace_pause_typed_block_novalue
+   self~runAtTracePause('do; r = r nosuchvar; catch novalue; r = r "nv"; end', " body nv", .false)
+ 
++-- a RAISE typed at the pause whose condition becomes an error (nothing
++-- traps it): the error reaches the paused activation, and is shown at the
++-- pause as any other; the CATCH SYNTAX clause of the paused block does not run then
++-- (bug #2213)
++::method test_trace_pause_raise_halt
++  self~runAtTracePause("raise halt", " body", .true, "4.1")
++
++::method test_trace_pause_raise_syntax
++  self~runAtTracePause("raise syntax 41.1 array('a')", " body", .true, "41.1")
++
+ ::method test_trace_pause_interpreted_block
+   self~runAtTracePause('interpret "do; y = 1/0; catch syntax; r = r ''inner''; end"', " body inner", .false)
+ 
+ ::method runAtTracePause
+-  use arg typed, expected, shown
++  use arg typed, expected, shown, error = '42.3'
+   source = .array~of( -
+     "r = ''", -
+     "do", -
+@@ -1866,7 +1876,7 @@
+     if l~startsWith("r=[") then line = l
+   end
+   self~assertSame("r=["expected"]", line, output~makeString)
+-  self~assertSame(shown, output~makeString~pos("Error 42.3") > 0, output~makeString)
++  self~assertSame(shown, output~makeString~pos("Error" error) > 0, output~makeString)
+ 
+ 
+ -- the condition object must survive the garbage collections that can
+Index: ooRexx/base/keyword/FINALLY.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/FINALLY.testGroup	(revision 13890)
++++ b/ooRexx/base/keyword/FINALLY.testGroup	(working copy)
+@@ -1927,6 +1927,16 @@
+ ::method test_trace_pause_typed_two_blocks
+   self~runAtTracePause('do; y = 1/0; catch syntax; r = r "c"; end; do; z = 1/0; finally r = r "f"; end; r = r "no"', " body c f finally", .true)
+ 
++-- a RAISE typed at the pause whose condition becomes an error (nothing
++-- traps it): the error reaches the paused activation, and is shown at the
++-- pause as any other; the FINALLY clause of the paused block does not run then
++-- (bug #2213)
++::method test_trace_pause_raise_halt
++  self~runAtTracePause("raise halt", " body finally", .true, "4.1")
++
++::method test_trace_pause_raise_syntax
++  self~runAtTracePause("raise syntax 41.1 array('a')", " body finally", .true, "41.1")
++
+ ::method test_trace_pause_interpreted_block
+   self~runAtTracePause('interpret "do; y = 1/0; finally r = r ''inner''; end"', " body inner finally", .true)
+ 
+@@ -2026,7 +2036,7 @@
+   return output
+ 
+ ::method runAtTracePause
+-  use arg typed, expected, shown
++  use arg typed, expected, shown, error = '42.3'
+   source = .array~of( -
+     "r = ''", -
+     "do", -
+@@ -2054,7 +2064,7 @@
+     if l~startsWith("r=[") then line = l
+   end
+   self~assertSame("r=["expected"]", line, output~makeString)
+-  self~assertSame(shown, output~makeString~pos("Error 42.3") > 0, output~makeString)
++  self~assertSame(shown, output~makeString~pos("Error" error) > 0, output~makeString)
+ 
+ 
+ -- a condition nobody handles: the clauses run before the error is reported
