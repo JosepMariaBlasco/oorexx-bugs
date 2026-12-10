@@ -1,0 +1,90 @@
+--- a/ooRexx/base/keyword/CALL.testGroup	2026-12-10 14:36:15.822607678 +0100
++++ b/ooRexx/base/keyword/CALL.testGroup	2026-12-10 14:36:15.824064002 +0100
+@@ -1235,6 +1235,87 @@
+   self~assertSame("novalue 3,notready 7 RC 3", self~trapProgram(source))
+ 
+ 
++-- [bugs:#NNNN] the same with DO ... FINALLY around the clause: an EXIT in a
++-- CALL ON handler runs the FINALLY clause and ends the program, and the
++-- handlers still pending are not called; when a SIGNAL ON trap runs the
++-- FINALLY clause, the CALL ON handlers still pending are called at the end
++-- of the first clause after the label, as without the block, and a
++-- condition raised in the FINALLY clause is handled there.
++::method test_NNNN_finally_exit_in_handler
++  source = .array~of( -
++    "call on notready", -
++    "call on error", -
++    "do", -
++    "  'exit 28' || left(linein('NNNN NO SUCH FILE'), 0)", -
++    "  say 'next'", -
++    "finally", -
++    "  say 'finally'", -
++    "end", -
++    "say 'after'", -
++    "exit 0", -
++    "notready: say 'notready'", -
++    "  exit 5", -
++    "error: say 'error' rc", -
++    "  exit 6")
++  self~assertSame("error 28,finally RC 6", self~trapProgram(source))
++
++::method test_NNNN_finally_exit_in_handler_internal
++  source = .array~of( -
++    "call on notready", -
++    "call on error", -
++    "call sub", -
++    "say 'not reached'", -
++    "exit 0", -
++    "sub:", -
++    "do", -
++    "  'exit 28' || left(linein('NNNN NO SUCH FILE'), 0)", -
++    "  say 'next'", -
++    "finally", -
++    "  say 'finally'", -
++    "end", -
++    "return", -
++    "notready: say 'notready'", -
++    "  exit 5", -
++    "error: say 'error'", -
++    "  exit 6")
++  self~assertSame("error,finally RC 6", self~trapProgram(source))
++
++::method test_NNNN_finally_signal_first
++  source = .array~of( -
++    "call on notready", -
++    "signal on syntax", -
++    "do", -
++    "  x = linein('NNNN NO SUCH FILE') || (1/0)", -
++    "finally", -
++    "  say 'finally'", -
++    "end", -
++    "exit 0", -
++    "syntax:", -
++    "  say 'syntax' sigl", -
++    "  exit 9", -
++    "notready: say 'notready' sigl", -
++    "  exit 3")
++  self~assertSame("finally,syntax 4,notready 10 RC 3", self~trapProgram(source))
++
++::method test_NNNN_finally_signal_first_raised_in_finally
++  source = .array~of( -
++    "call on notready", -
++    "signal on syntax", -
++    "do", -
++    "  x = linein('NNNN NO SUCH FILE') || (1/0)", -
++    "finally", -
++    "  y = linein('NNNN NO SUCH FILE')", -
++    "  say 'finally'", -
++    "end", -
++    "exit 0", -
++    "syntax:", -
++    "  say 'syntax' sigl", -
++    "  exit 9", -
++    "notready: say 'notready' sigl", -
++    "  return")
++  self~assertSame("notready 6,finally,syntax 4,notready 11 RC 9", self~trapProgram(source))
++
++
+ -- [bugs:#2106] helper: recurses until the control stack is full and
+ -- returns the depth reached and the error code
+ ::class StackDepth
