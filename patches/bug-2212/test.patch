@@ -1,6 +1,6 @@
---- a/ooRexx/base/keyword/CALL.testGroup	2026-11-18 15:03:50.657185000 +0100
-+++ b/ooRexx/base/keyword/CALL.testGroup	2026-12-09 18:08:40.910753339 +0100
-@@ -1162,6 +1162,78 @@
+--- a/ooRexx/base/keyword/CALL.testGroup	2026-12-10 08:54:01.406615794 +0100
++++ b/ooRexx/base/keyword/CALL.testGroup	2026-12-10 08:54:01.408452708 +0100
+@@ -1162,6 +1162,79 @@
  self~assertSame("parent of REXX_PATH", results[5], names[5])
  
  
@@ -17,6 +17,7 @@
 +  program = .TemporaryTestFile~new(self, name".tmp.rex")~create(source)
 +  output = .array~new
 +  theRC = issueCmd("rexx" program~quotedName "2>&1", output)
++  program~delete
 +  return output~makeString("L", ",") "RC" theRC
 +
 +::method test_2212_order
