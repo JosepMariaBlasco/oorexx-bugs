@@ -1,0 +1,272 @@
+Index: extensions/rxsock/rxsock.cpp
+===================================================================
+--- a/extensions/rxsock/rxsock.cpp	(revision 13969)
++++ b/extensions/rxsock/rxsock.cpp	(working copy)
+@@ -353,59 +353,71 @@
+ }
+ 
+ /*------------------------------------------------------------------
+- * convert a hostent to a stemmed variable
++ * serialise use of the non-reentrant resolver calls
+  *------------------------------------------------------------------*/
+-void hostEntToStem(RexxCallContext *context, struct hostent *pHostEnt, StemManager &stem)
++std::mutex &resolverLock()
+ {
++    static std::mutex lock;
++    return lock;
++}
++
++/*------------------------------------------------------------------
++ * copy a hostent out of resolver static storage
++ * (caller holds resolverLock(); no interpreter API calls in here)
++ *------------------------------------------------------------------*/
++void copyHostEnt(const struct hostent *pHostEnt, HostEntCopy &copy)
++{
++    copy.name = pHostEnt->h_name != NULL ? pHostEnt->h_name : "";
++
++    for (int i = 0; pHostEnt->h_aliases != NULL && pHostEnt->h_aliases[i] != NULL; i++)
++    {
++        copy.aliases.push_back(pHostEnt->h_aliases[i]);
++    }
++
++    if (pHostEnt->h_length == (int)sizeof(uint32_t))
++    {
++        for (int i = 0; pHostEnt->h_addr_list != NULL && pHostEnt->h_addr_list[i] != NULL; i++)
++        {
++            uint32_t a;
++            memcpy(&a, pHostEnt->h_addr_list[i], sizeof(a));
++            copy.addrs.push_back(a);
++        }
++    }
++}
++
++/*------------------------------------------------------------------
++ * convert a copied hostent to a stemmed variable
++ *------------------------------------------------------------------*/
++void hostEntToStem(RexxCallContext *context, const HostEntCopy &host, StemManager &stem)
++{
+     char     szBuffer[20];
+-    int      count;
++    size_t   count;
+     in_addr  addr;
+ 
+-    /*---------------------------------------------------------------
+-     * set family
+-     *---------------------------------------------------------------*/
+-    stem.setValue("NAME", context->String(pHostEnt->h_name));
++    stem.setValue("NAME", context->String(host.name.c_str()));
+ 
+-    /*---------------------------------------------------------------
+-     * set aliases
+-     *---------------------------------------------------------------*/
+-    for (count=0; pHostEnt->h_aliases[count]; count++)
++    for (count = 0; count < host.aliases.size(); count++)
+     {
+-        snprintf(szBuffer, sizeof(szBuffer), "ALIAS.%d", count + 1);
+-        stem.setValue(szBuffer, context->String(pHostEnt->h_aliases[count]));
++        snprintf(szBuffer, sizeof(szBuffer), "ALIAS.%d", (int)count + 1);
++        stem.setValue(szBuffer, context->String(host.aliases[count].c_str()));
+     }
+-
+     stem.setValue("ALIAS.0", context->WholeNumber(count));
+ 
+-    /*---------------------------------------------------------------
+-     * set addrtype
+-     *---------------------------------------------------------------*/
+     stem.setValue("ADDRTYPE", context->String("AF_INET"));
+ 
+     /*---------------------------------------------------------------
+-     * set addr
++     *  variablename.addr is the first address (kept for compatibility);
++     *  variablename.addr.0 is the count and variablename.addr.n each one
+      *---------------------------------------------------------------*/
+-    addr.s_addr = (*(uint32_t *)pHostEnt->h_addr);
++    addr.s_addr = host.addrs.empty() ? 0 : host.addrs[0];
+     stem.setValue("ADDR", context->String(inet_ntoa(addr)));
+ 
+-    /*---------------------------------------------------------------
+-     *  the stem variable variablename.addr.0  contains count of available
+-     *  addresses and variablename.addr.n is each address.
+-     *
+-     *  the original form is also returned to preserve compatability
+-     *  with old applications.
+-     *---------------------------------------------------------------
+-     *---------------------------------------------------------------
+-     * set addresses (note there can be many)
+-     *---------------------------------------------------------------*/
+-    for (count=0; pHostEnt->h_addr_list[count]; count++)
++    for (count = 0; count < host.addrs.size(); count++)
+     {
+-        snprintf(szBuffer, sizeof(szBuffer), "ADDR.%d", count + 1);
+-        addr.s_addr = (*(uint32_t *)pHostEnt->h_addr_list[count]);
+-
++        snprintf(szBuffer, sizeof(szBuffer), "ADDR.%d", (int)count + 1);
++        addr.s_addr = host.addrs[count];
+         stem.setValue(szBuffer, context->String(inet_ntoa(addr)));
+     }
+-
+     stem.setValue("ADDR.0", context->WholeNumber(count));
+ }
+ 
+Index: extensions/rxsock/rxsock.h
+===================================================================
+--- a/extensions/rxsock/rxsock.h	(revision 13969)
++++ b/extensions/rxsock/rxsock.h	(working copy)
+@@ -41,6 +41,9 @@
+ /***************************************************************************/
+ 
+ #include "oorexxapi.h"
++#include <mutex>
++#include <string>
++#include <vector>
+ 
+ /*------------------------------------------------------------------
+  * typedef for struct
+@@ -83,7 +86,19 @@
+ /*------------------------------------------------------------------
+  * convert a hostent to a stemmed variable
+  *------------------------------------------------------------------*/
+-void hostEntToStem(RexxCallContext *context, struct hostent *pHostEnt, StemManager &stem);
++// gethostbyname()/gethostbyaddr() return a pointer to static storage that the
++// next call from any thread overwrites or reallocates.  Native routines run
++// without the interpreter kernel lock, so the result must be copied while
++// resolverLock() is held, and only the copy may be used after that.
++struct HostEntCopy
++{
++    std::string              name;
++    std::vector<std::string> aliases;
++    std::vector<uint32_t>    addrs;     // IPv4, network byte order
++};
++std::mutex &resolverLock();
++void copyHostEnt(const struct hostent *pHostEnt, HostEntCopy &copy);
++void hostEntToStem(RexxCallContext *context, const HostEntCopy &host, StemManager &stem);
+ 
+ /*------------------------------------------------------------------
+  * convert a string sock option to an integer
+Index: extensions/rxsock/rxsockfn.cpp
+===================================================================
+--- a/extensions/rxsock/rxsockfn.cpp	(revision 13969)
++++ b/extensions/rxsock/rxsockfn.cpp	(working copy)
+@@ -299,19 +299,27 @@
+     /*---------------------------------------------------------------
+      * call function
+      *---------------------------------------------------------------*/
+-    pHostEnt = gethostbyaddr((char*)&addr, sizeof(addr), domain);
+-    // set the errno information
+-    setErrno(context, pHostEnt != NULL);
++    HostEntCopy host;
++    bool found;
++    {
++        std::lock_guard<std::mutex> guard(resolverLock());
++        pHostEnt = gethostbyaddr((char*)&addr, sizeof(addr), domain);
++        found = pHostEnt != NULL;
++        if (found)
++        {
++            copyHostEnt(pHostEnt, host);
++        }
++    }
++    // set the errno information (only after the lock is released:
++    // interpreter API calls may block waiting for the kernel)
++    setErrno(context, found);
+ 
+-    if (!pHostEnt)
++    if (!found)
+     {
+         return 0;
+     }
+-    else
+-    {
+-        hostEntToStem(context, pHostEnt, stem);
+-        return 1;
+-    }
++    hostEntToStem(context, host, stem);
++    return 1;
+ }
+ 
+ /*-/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\-*/
+@@ -333,19 +341,27 @@
+     /*---------------------------------------------------------------
+      * call function
+      *---------------------------------------------------------------*/
+-    pHostEnt = gethostbyname(name);
+-    // set the errno information
+-    setErrno(context, pHostEnt != NULL);
++    HostEntCopy host;
++    bool found;
++    {
++        std::lock_guard<std::mutex> guard(resolverLock());
++        pHostEnt = gethostbyname(name);
++        found = pHostEnt != NULL;
++        if (found)
++        {
++            copyHostEnt(pHostEnt, host);
++        }
++    }
++    // set the errno information (only after the lock is released:
++    // interpreter API calls may block waiting for the kernel)
++    setErrno(context, found);
+ 
+-    if (!pHostEnt)
++    if (!found)
+     {
+         return 0;
+     }
+-    else
+-    {
+-        hostEntToStem(context, pHostEnt, stem);
+-        return 1;
+-    }
++    hostEntToStem(context, host, stem);
++    return 1;
+ }
+ 
+ /*-/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\-*/
+@@ -395,13 +411,22 @@
+       return context->String("0.0.0.0");
+     }
+ 
+-    for(struct ifaddrs* tia = tifaddrs; tia->ifa_next != NULL; tia = tia->ifa_next) {
++    // the first IPv4 address that is not a loopback one; if there is none,
++    // the first loopback address; with no IPv4 address at all, 0.0.0.0
++    bool loopback = false;
++    ia.s_addr = htonl(INADDR_ANY);
++    for (struct ifaddrs* tia = tifaddrs; tia != NULL; tia = tia->ifa_next) {
+       if (tia->ifa_addr != NULL && tia->ifa_addr->sa_family == AF_INET) {
+         struct sockaddr_in* si = (struct sockaddr_in*)tia->ifa_addr;
+-        if(memcmp("127", inet_ntoa(si->sin_addr), 3)) { /* filter out loopbacks */
++        bool isLoopback = (ntohl(si->sin_addr.s_addr) >> 24) == 127;
++        if (!isLoopback) {
+           ia.s_addr = si->sin_addr.s_addr;
+           break;
+         }
++        if (!loopback) {
++          ia.s_addr = si->sin_addr.s_addr;
++          loopback = true;
++        }
+       }
+     }
+     freeifaddrs(tifaddrs);
+@@ -420,7 +445,14 @@
+         return context->String("0.0.0.0");
+     }
+     pszBuff[255] = '\0';                     // belt and braces
+-    pHostEnt = gethostbyname(pszBuff);       // get our ip address
++    {
++        std::lock_guard<std::mutex> guard(resolverLock());
++        pHostEnt = gethostbyname(pszBuff);   // get our ip address
++        if (pHostEnt)
++        {
++            ia.s_addr = (*(uint32_t *)pHostEnt->h_addr);// in network byte order already
++        }
++    }
+     // set the errno information
+     if (!pHostEnt)
+     {
+@@ -427,7 +459,6 @@
+         setErrno(context, false);
+         return context->String("0.0.0.0");
+     }
+-    ia.s_addr = (*(uint32_t *)pHostEnt->h_addr);// in network byte order already
+     return context->String(inet_ntoa(ia));
+ #else
+     ia.s_addr = htonl(gethostid());
