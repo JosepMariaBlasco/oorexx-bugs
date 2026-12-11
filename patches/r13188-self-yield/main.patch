@@ -16,7 +16,7 @@
 +    // run loop give up the lock at once (relinquish(), r13188), so the activity went
 +    // back to the dispatch queue just after getting the lock (for example, after each
 +    // call to a native method); with two activities, both could end up waiting there
-+    // until MaxDispatchWait ran out (bug #NNNN).
++    // until MaxDispatchWait ran out (bug #2221).
  
      sentinel = true;
      // depending on situation, it is now a race for the lock, but things have been mixed up
