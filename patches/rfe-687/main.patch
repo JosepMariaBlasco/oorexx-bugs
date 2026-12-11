@@ -1,0 +1,608 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -605,6 +605,7 @@
+ set (build_extensions_dateparser_dir ${build_extensions_dir}/dateparser)
+ set (build_extensions_rxmath_dir ${build_extensions_dir}/rxmath)
+ set (build_extensions_rxregexp_dir ${build_extensions_dir}/rxregexp)
++set (build_extensions_crc32_dir ${build_extensions_dir}/crc32)
+ set (build_extensions_rxsock_dir ${build_extensions_dir}/rxsock)
+ set (build_extensions_sockets_dir ${build_extensions_dir}/sockets)
+ set (build_extensions_orxncurses_dir ${build_extensions_dir}/orxncurses)
+@@ -1562,6 +1563,28 @@
+ set_target_properties(rxregexp PROPERTIES SOVERSION ${ORX_API_LEVEL})
+ create_install_symlink(rxregexp)
+ 
++#################### librxcrc32.so ################
++# additional source files required by specific platforms
++if (WIN32)
++   set (platform_rxcrc32_sources ${build_platform_dir}/verinfo.rc)
++endif ()
++
++# Sources for librxcrc32.so
++add_library(rxcrc32 SHARED ${build_extensions_crc32_dir}/rxcrc32.cpp
++             ${platform_rxcrc32_sources})
++# Include file definition
++target_include_directories(rxcrc32 PUBLIC
++             ${build_lib_dir}
++             ${build_api_dir}
++             ${build_api_platform_dir}
++             ${build_messages_dir})
++# Extra link library definitions
++target_link_libraries(rxcrc32 rexx rexxapi ${CMAKE_REQUIRED_LIBRARIES})
++install(TARGETS rxcrc32 RUNTIME COMPONENT Core DESTINATION ${INSTALL_LIB_DIR}
++                         LIBRARY DESTINATION ${INSTALL_LIB_DIR} COMPONENT Core)
++set_target_properties(rxcrc32 PROPERTIES SOVERSION ${ORX_API_LEVEL})
++create_install_symlink(rxcrc32)
++
+ #################### libhostemu.so ################
+ # additional source files required by specific platforms
+ if (WIN32)
+@@ -1923,6 +1946,7 @@
+ copy_build_file(csvStream.cls    ${build_extensions_csvstream_dir})
+ copy_build_file(logicalwrapper.cls ${build_extensions_logicalwrapper_dir})
+ copy_build_file(json.cls         ${build_extensions_json_dir})
++copy_build_file(crc32.cls        ${build_extensions_crc32_dir})
+ copy_build_file(json.dtd         ${build_extensions_json_dir})
+ copy_build_file(json.xsd         ${build_extensions_json_dir})
+ copy_build_file(xmlToJson.xsl    ${build_extensions_json_dir})
+@@ -2013,6 +2037,7 @@
+     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/csvStream.cls
+     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/logicalwrapper.cls
+     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/json.cls
++    ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/crc32.cls
+     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/json.dtd
+     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/json.xsd
+     ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xmlToJson.xsl
+@@ -2038,6 +2063,7 @@
+     ${CMAKE_SAMPLES_OUTPUT_DIRECTORY}/rexxtry.rex)
+ 
+ install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxregexp.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
++install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/crc32.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
+ 
+ install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxftp.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
+ 
+@@ -2241,6 +2267,8 @@
+        CONFIGURATIONS Debug RelWithDebInfo)
+    install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxregexp.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
+        CONFIGURATIONS Debug RelWithDebInfo)
++   install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxcrc32.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
++       CONFIGURATIONS Debug RelWithDebInfo)
+    install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxsock.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
+        CONFIGURATIONS Debug RelWithDebInfo)
+    install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxsubcom.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
+--- a/api/oorexxerrors.h
++++ b/api/oorexxerrors.h
+@@ -638,6 +638,8 @@
+ #define Rexx_Error_Incorrect_method_variable_name                         93985
+ #define Rexx_Error_Incorrect_method_error_number                          93986
+ #define Rexx_Error_Incorrect_method_object_variable                       93987
++#define Rexx_Error_Incorrect_method_collection_contains_itself            93988
++#define Rexx_Error_Incorrect_method_argument_must_be                      93989
+ #define Rexx_Error_No_method                                              97000
+ #define Rexx_Error_No_method_name                                         97001
+ #define Rexx_Error_No_method_private                                      97002
+--- /dev/null
++++ b/extensions/crc32/crc32.cls
+@@ -0,0 +1,213 @@
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++
++/******************************************************************************/
++/* crc32.cls: the .CRC32 class (RFE #687)                                     */
++/*                                                                            */
++/*   say .CRC32~of("123456789")                -- CBF43926                    */
++/*   crc = .CRC32~new                                                         */
++/*   crc~append("12345")~append("6789")                                       */
++/*   say crc                                   -- CBF43926                    */
++/*   say .CRC32~of(.Stream~new("download.zip")) -- the CRC of a whole file    */
++/*                                                                            */
++/* CRC-32/ISO-HDLC (Ethernet, ZIP, gzip, PNG, zlib).  The result is always    */
++/* eight upper-case hexadecimal digits.  CRC-32 detects accidental changes    */
++/* in data; it is not a cryptographic hash.                                   */
++/*                                                                            */
++/* The data that can be given to APPEND and OF, any number of arguments:      */
++/*   - a String: its characters;                                              */
++/*   - a MutableBuffer: its current contents;                                 */
++/*   - a Stream: from its current read position to its end (opened for        */
++/*     reading if it is not open, and closed at the end);                     */
++/*   - a File: the whole file;                                                */
++/*   - an InputStream that is not a Stream, or a Monitor: what CHARIN gives   */
++/*     until CHARS is 0;                                                      */
++/*   - a Stem: its items stem.1 to stem.n, n = stem.0, each one as if it were */
++/*     an argument (missing ones are skipped);                                */
++/*   - an OrderedCollection, or an object with a MAKEARRAY method that is not */
++/*     a Collection (a RexxQueue, which it empties): its items, in order,     */
++/*     each one as if it were an argument (empty positions of an Array are    */
++/*     skipped).                                                              */
++/* The same as ADDRESS WITH INPUT USING, but by characters, not by lines.     */
++/******************************************************************************/
++
++::class "CRC32" public
++
++/* OF(data, ...): the CRC-32 of the data, as eight hexadecimal digits */
++::method of class
++  numeric digits 10
++  return crc32Append(0, arg(1, "A"), arg())~d2x(8)
++
++/* NEW: a CRC-32 of no data */
++::method init
++  expose crc
++  use strict arg
++  crc = 0
++
++/* APPEND(data, ...): append the data; returns the receiver */
++::method append
++  expose crc
++  -- crc is assigned only when all the data has been appended: after an
++  -- error the receiver keeps the value it had
++  crc = crc32Append(crc, arg(1, "A"), arg())
++  return self
++
++/* STRING: the CRC-32 of the data appended so far */
++::method string
++  expose crc
++  use strict arg
++  numeric digits 10
++  return crc~d2x(8)
++
++/* RESET: forget the data appended so far */
++::method reset
++  expose crc
++  use strict arg
++  crc = 0
++
++
++/* the CRC so far, followed by the n arguments in args */
++::routine crc32Append private
++  use arg crc, args, n
++  active = .IdentityTable~new   -- the collections being appended now
++  do i = 1 to n
++    if \args~hasIndex(i) then raise syntax 93.903 array(i)
++    crc = crc32AppendItem(crc, args[i], i, active)
++  end
++  return crc
++
++/* the CRC so far, followed by one item of data (from argument argn) */
++::routine crc32AppendItem private
++  use arg crc, data, argn, active
++  -- the order of the checks matters: String, MutableBuffer and Stream have
++  -- a MAKEARRAY method too, and a Stream is an InputStream
++  select
++    when data~isA(.String) | data~isA(.MutableBuffer) then
++      return crc32Update(crc, data)
++    when data~isA(.File) then
++      return crc32AppendFile(crc, data)
++    when data~isA(.Stream) then
++      return crc32AppendStream(crc, data)
++    when data~isA(.InputStream) | data~isA(.Monitor) then
++      return crc32AppendCharin(crc, data)
++    when data~isA(.Stem) then
++      items = crc32StemItems(data)
++    when data~isA(.OrderedCollection) then
++      items = data
++    when data~isA(.Collection) then   -- no order: the CRC would be arbitrary
++      raise syntax 93.989 array(argn, crc32Classes(), data~string)
++    otherwise do
++      items = data~request("ARRAY")   -- e.g. a RexxQueue (which it empties)
++      if items == .nil then
++        raise syntax 93.989 array(argn, crc32Classes(), data~string)
++    end
++  end
++  -- the items, each one as if it were an argument
++  if active~hasIndex(data) then
++    raise syntax 93.988 array(argn)
++  active[data] = .true
++  do item over items
++    crc = crc32AppendItem(crc, item, argn, active)
++  end
++  active~remove(data)
++  return crc
++
++::routine crc32Classes private
++  return "a String, a MutableBuffer, a File, an InputStream, a Monitor, a Stem, an OrderedCollection or an object with a MAKEARRAY method"
++
++/* the items of a stem, from 1 to stem.0, as ADDRESS WITH INPUT USING takes
++   them (missing ones are skipped) */
++::routine crc32StemItems private
++  use arg stem
++  if \stem~hasIndex(0) then
++    raise syntax 98.998 array(stem~string)
++  count = stem[0]
++  if \count~datatype("W") then
++    raise syntax 26.904 array(stem~string, count)
++  if count < 0 then
++    raise syntax 26.904 array(stem~string, count)
++  items = .array~new(count)
++  do i = 1 to count
++    if stem~hasIndex(i) then items[i] = stem[i]
++  end
++  return items
++
++/* the CRC so far, followed by what an InputStream (not a Stream) or a
++   Monitor gives with CHARIN until CHARS is 0 */
++::routine crc32AppendCharin private
++  use arg crc, source
++  do while source~chars > 0
++    chunk = source~charin(, 1048576)
++    if chunk == "" then leave
++    crc = crc32Update(crc, chunk)
++  end
++  return crc
++
++/* the CRC so far, followed by the whole file */
++::routine crc32AppendFile private
++  use arg crc, file
++  name = file~absolutePath
++  stream = .Stream~new(name)
++  opening = stream~open("read")
++  if opening \== "READY:" then
++    raise syntax 98.999 array(name, opening)
++  return crc32AppendStream(crc, stream)
++
++/* the CRC so far, followed by the stream from its read position to its
++   end; the stream is opened for reading if it is not open, and closed at
++   the end, also after an error */
++::routine crc32AppendStream private
++  use arg crc, stream
++  if stream~state == "UNKNOWN" then do
++    opening = stream~open("read")
++    if opening \== "READY:" then
++      raise syntax 98.999 array(stream~qualify, opening)
++  end
++  -- CHARS, not an empty CHARIN, ends the loop: a CHARIN after the end has
++  -- been reached leaves the stream in the ERROR state (bugs #1396)
++  do while stream~chars > 0
++    chunk = stream~charin(, 1048576)   -- 1 MB: bench/rfe-687
++    if chunk == "" then leave
++    crc = crc32Update(crc, chunk)
++  end
++  failed = stream~state == "ERROR"
++  stream~close
++  if failed then
++    raise syntax 98.974 array(stream~qualify)
++  return crc
++
++::routine crc32Update private external "LIBRARY rxcrc32 crc32Update"
+
+Property changes on: extensions/crc32/crc32.cls
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+--- /dev/null
++++ b/extensions/crc32/rxcrc32.cpp
+@@ -0,0 +1,164 @@
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++
++/******************************************************************************/
++/* rxcrc32: native support for crc32.cls (the .CRC32 class, RFE #687)         */
++/*                                                                            */
++/* CRC-32/ISO-HDLC, the CRC-32 of Ethernet, ZIP, gzip, PNG and zlib:          */
++/* polynomial 04C11DB7 (EDB88320 reflected), initial value FFFFFFFF, input    */
++/* and output reflected, final XOR FFFFFFFF.  Check value: the CRC-32 of      */
++/* "123456789" is CBF43926.                                                   */
++/*                                                                            */
++/* The bytes are processed eight at a time ("slicing-by-8").  The words are   */
++/* assembled from single bytes, never loaded through a cast pointer, so the   */
++/* result does not depend on the byte order of the machine nor on the         */
++/* alignment of the data.                                                     */
++/******************************************************************************/
++
++#include "oorexxapi.h"
++#include <stdint.h>
++#include <stddef.h>
++
++namespace
++{
++
++/* the eight tables, built once when the library is loaded */
++struct Crc32Tables
++{
++    uint32_t t[8][256];
++
++    Crc32Tables()
++    {
++        for (uint32_t n = 0; n < 256; n++)
++        {
++            uint32_t c = n;
++            for (int k = 0; k < 8; k++)
++            {
++                c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
++            }
++            t[0][n] = c;
++        }
++        for (uint32_t n = 0; n < 256; n++)
++        {
++            for (int k = 1; k < 8; k++)
++            {
++                t[k][n] = (t[k - 1][n] >> 8) ^ t[0][t[k - 1][n] & 0xFF];
++            }
++        }
++    }
++};
++
++const Crc32Tables tables;
++
++/**
++ * Continue a CRC-32 with more data.
++ *
++ * @param crc    The CRC-32 of the data so far (0 for no data), as zlib's
++ *               crc32() takes it.
++ * @param p      The new data.
++ * @param len    Its length.
++ *
++ * @return The CRC-32 of the data so far followed by the new data.
++ */
++uint32_t updateCrc(uint32_t crc, const unsigned char *p, size_t len)
++{
++    const uint32_t (*t)[256] = tables.t;
++    uint32_t c = crc ^ 0xFFFFFFFFu;
++
++    while (len >= 8)
++    {
++        uint32_t one = c ^ ((uint32_t)p[0] | (uint32_t)p[1] << 8 |
++                            (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
++        uint32_t two = (uint32_t)p[4] | (uint32_t)p[5] << 8 |
++                       (uint32_t)p[6] << 16 | (uint32_t)p[7] << 24;
++        c = t[7][one & 0xFF] ^ t[6][(one >> 8) & 0xFF] ^
++            t[5][(one >> 16) & 0xFF] ^ t[4][one >> 24] ^
++            t[3][two & 0xFF] ^ t[2][(two >> 8) & 0xFF] ^
++            t[1][(two >> 16) & 0xFF] ^ t[0][two >> 24];
++        p += 8;
++        len -= 8;
++    }
++    while (len--)
++    {
++        c = t[0][(c ^ *p++) & 0xFF] ^ (c >> 8);
++    }
++    return c ^ 0xFFFFFFFFu;
++}
++
++} // namespace
++
++
++/**
++ * crc32Update(crc, data): the CRC-32 of the data so far (crc, a whole number
++ * from 0 to 4294967295) followed by data, a String or a MutableBuffer.
++ * crc32.cls checks the class of data before calling this.
++ */
++RexxRoutine2(uint32_t, crc32Update, uint32_t, crc, RexxObjectPtr, data)
++{
++    if (context->IsMutableBuffer(data))
++    {
++        RexxMutableBufferObject mb = (RexxMutableBufferObject)data;
++        return updateCrc(crc, (const unsigned char *)context->MutableBufferData(mb),
++                           context->MutableBufferLength(mb));
++    }
++    // a String, or an instance of a subclass of String
++    RexxStringObject s = context->ObjectToString(data);
++    return updateCrc(crc, (const unsigned char *)context->StringData(s),
++                       context->StringLength(s));
++}
++
++
++RexxRoutineEntry rxcrc32_functions[] =
++{
++    REXX_TYPED_ROUTINE(crc32Update, crc32Update),
++    REXX_LAST_ROUTINE()
++};
++
++RexxPackageEntry rxcrc32_package_entry =
++{
++    STANDARD_PACKAGE_HEADER
++    REXX_INTERPRETER_4_0_0,              // anything after 4.0.0 will work
++    "rxcrc32",                           // name of the package
++    "1.0",                               // package information
++    NULL,                                // no load/unload functions
++    NULL,
++    rxcrc32_functions,                   // the exported functions
++    NULL                                 // no methods
++};
++
++// package loading stub.
++OOREXX_GET_PACKAGE(rxcrc32);
+
+Property changes on: extensions/crc32/rxcrc32.cpp
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+--- a/interpreter/messages/RexxErrorCodes.h
++++ b/interpreter/messages/RexxErrorCodes.h
+@@ -640,6 +640,8 @@
+ Error_Incorrect_method_variable_name                         = 93985,
+ Error_Incorrect_method_error_number                          = 93986,
+ Error_Incorrect_method_object_variable                       = 93987,
++Error_Incorrect_method_collection_contains_itself            = 93988,
++Error_Incorrect_method_argument_must_be                      = 93989,
+ Error_No_method                                              = 97000,
+ Error_No_method_name                                         = 97001,
+ Error_No_method_private                                      = 97002,
+--- a/interpreter/messages/RexxErrorMessages.h
++++ b/interpreter/messages/RexxErrorMessages.h
+@@ -642,6 +642,8 @@
+     MESSAGE(Error_Incorrect_method_variable_name, "Incorrect variable name; found \"&1\".")
+     MESSAGE(Error_Incorrect_method_error_number, "Method argument &1 must be an error number nn.nnn; found \"&2\".")
+     MESSAGE(Error_Incorrect_method_object_variable, "Object variable &1 must be an instance of the &2 class.")
++    MESSAGE(Error_Incorrect_method_collection_contains_itself, "Method argument &1 contains a collection that contains itself.")
++    MESSAGE(Error_Incorrect_method_argument_must_be, "Method argument &1 must be &2; found \"&3\".")
+     MESSAGE(Error_No_method, "Object method not found.")
+     MESSAGE(Error_No_method_name, "Object \"&1\" does not understand message \"&2\".")
+     MESSAGE(Error_No_method_private, "Object \"&1\" cannot accept private message \"&2\" from this context.")
+--- a/interpreter/messages/RexxMessageNumbers.h
++++ b/interpreter/messages/RexxMessageNumbers.h
+@@ -818,6 +818,8 @@
+ #define Error_Invalid_argument_data_msg                              898
+ #define Error_Invalid_argument_omitted_when_msg                      899
+ #define Error_Incorrect_method_object_variable_msg                   900
++#define Error_Incorrect_method_collection_contains_itself_msg        901
++#define Error_Incorrect_method_argument_must_be_msg                  902
+ 
+ 
+ #endif
+--- a/interpreter/messages/RexxMessageTable.h
++++ b/interpreter/messages/RexxMessageTable.h
+@@ -641,6 +641,8 @@
+       MINOR(Error_Incorrect_method_variable_name)
+       MINOR(Error_Incorrect_method_error_number)
+       MINOR(Error_Incorrect_method_object_variable)
++      MINOR(Error_Incorrect_method_collection_contains_itself)
++      MINOR(Error_Incorrect_method_argument_must_be)
+   MAJOR(Error_No_method)
+       MINOR(Error_No_method_name)
+       MINOR(Error_No_method_private)
+--- a/interpreter/messages/errnums.xml
++++ b/interpreter/messages/errnums.xml
+@@ -3949,6 +3949,18 @@
+ <para>Object variable <emphasis role="italic">variable</emphasis> must be an instance of the <emphasis role="italic">class</emphasis> class.</para>
+ </listitem>
+ </varlistentry>
++<varlistentry>
++<term>988</term>
++<listitem>
++<para>Method argument <emphasis role="italic">argument</emphasis> contains a collection that contains itself.</para>
++</listitem>
++</varlistentry>
++<varlistentry>
++<term>989</term>
++<listitem>
++<para>Method argument <emphasis role="italic">argument</emphasis> must be <emphasis role="italic">description</emphasis>; found "<emphasis role="italic">value</emphasis>".</para>
++</listitem>
++</varlistentry>
+ </variablelist>
+ </section>
+ <section id="ERR97">
+--- a/interpreter/messages/rexxmsg.xml
++++ b/interpreter/messages/rexxmsg.xml
+@@ -5595,6 +5595,24 @@
+         <SymbolicName>Error_Incorrect_method_object_variable</SymbolicName>
+         <Text>Object variable <Sub position="1" name="variable"/> must be an instance of the <Sub position="2" name="class"/> class.</Text>
+       </SubMessage>
++      <SubMessage>
++        <Code>93</Code>
++        <Subcode>988</Subcode>
++        <MessageNumber>901</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Incorrect_method_collection_contains_itself</SymbolicName>
++        <Text>Method argument <Sub position="1" name="argument"/> contains a collection that contains itself.</Text>
++      </SubMessage>
++      <SubMessage>
++        <Code>93</Code>
++        <Subcode>989</Subcode>
++        <MessageNumber>902</MessageNumber>
++        <Component>Rexx</Component>
++        <Severity>Warning</Severity>
++        <SymbolicName>Error_Incorrect_method_argument_must_be</SymbolicName>
++        <Text>Method argument <Sub position="1" name="argument"/> must be <Sub position="2" name="description"/>; found <q><Sub position="3" name="value"/></q>.</Text>
++      </SubMessage>
+     </Subcodes>
+   </Message>
+   <Message>
+--- a/platform/windows/install/cpack.nsi
++++ b/platform/windows/install/cpack.nsi
+@@ -324,6 +324,7 @@
+   ${File} "${BINDIR}\" "rxsock.dll"
+   ${File} "${BINDIR}\" "oosockets.dll"
+   ${File} "${BINDIR}\" "rxregexp.dll"
++  ${File} "${BINDIR}\" "rxcrc32.dll"
+   ${File} "${BINDIR}\" "rxwinsys.dll"
+   ${File} "${BINDIR}\" "oodialog.dll"
+   ${File} "${BINDIR}\" "orexxole.dll"
+@@ -336,6 +337,7 @@
+   ${File} "${BINDIR}\" "mime.cls"
+   ${File} "${BINDIR}\" "smtp.cls"
+   ${File} "${BINDIR}\" "rxregexp.cls"
++  ${File} "${BINDIR}\" "crc32.cls"
+   ${File} "${BINDIR}\" "rxftp.cls"
+   ${File} "${BINDIR}\" "csvStream.cls"
+   ${File} "${BINDIR}\" "orexxole.cls"
+--- a/platform/windows/install/oorexx.nsi
++++ b/platform/windows/install/oorexx.nsi
+@@ -322,6 +322,7 @@
+   ${File} "${BINDIR}\" "rxsock.dll"
+   ${File} "${BINDIR}\" "oosockets.dll"
+   ${File} "${BINDIR}\" "rxregexp.dll"
++  ${File} "${BINDIR}\" "rxcrc32.dll"
+   ${File} "${BINDIR}\" "rxwinsys.dll"
+   ${File} "${BINDIR}\" "oodialog.dll"
+   ${File} "${BINDIR}\" "orexxole.dll"
+@@ -334,6 +335,7 @@
+   ${File} "${BINDIR}\" "mime.cls"
+   ${File} "${BINDIR}\" "smtp.cls"
+   ${File} "${BINDIR}\" "rxregexp.cls"
++  ${File} "${BINDIR}\" "crc32.cls"
+   ${File} "${BINDIR}\" "rxftp.cls"
+   ${File} "${BINDIR}\" "csvStream.cls"
+   ${File} "${BINDIR}\" "orexxole.cls"
