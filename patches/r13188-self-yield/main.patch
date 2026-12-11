@@ -1,0 +1,22 @@
+--- a/interpreter/concurrency/ActivityManager.cpp
++++ b/interpreter/concurrency/ActivityManager.cpp
+@@ -264,13 +264,12 @@
+         // because of how the semaphores are handled.
+         timedOut = waitingAct->waitForDispatch();   // wait for this thread to get dispatched again
+     }
+-    else
+-    {
+-        // try to yield control so we don't get into a race condition on
+-        // the kernel semaphore where the same thread keeps getting it over and over
+-        // creating the appearance of a hang.
+-        waitingAct->yield();
+-    }
++    // Not queued: there is no current activity, so we just go for the kernel lock.
++    // This activity must not ask itself to yield here.  A yield request makes the
++    // run loop give up the lock at once (relinquish(), r13188), so the activity went
++    // back to the dispatch queue just after getting the lock (for example, after each
++    // call to a native method); with two activities, both could end up waiting there
++    // until MaxDispatchWait ran out (bug #NNNN).
+ 
+     sentinel = true;
+     // depending on situation, it is now a race for the lock, but things have been mixed up
