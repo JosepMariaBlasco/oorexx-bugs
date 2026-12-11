@@ -1,0 +1,87 @@
+--- a/ooRexx/base/class/Stream.testGroup
++++ b/ooRexx/base/class/Stream.testGroup
+@@ -1767,6 +1767,84 @@
+   self~assertSame("NOTREADY:EOF", f~description)
+ 
+ 
++-- [bugs:#1396] Reading at the end of a stream sets NOTREADY:EOF, not ERROR:0:
++-- a zero-length file, a CHARIN after the whole file has been read, and the
++-- end of a BINARY RECLENGTH stream read with LINEIN or ARRAYIN
++::method writeFile_1396 private
++  use strict arg fileName, contents
++  s = .stream~new(fileName)
++  s~open("write replace")
++  s~charout(contents)
++  s~close
++  return s
++
++::method test_eof_zero_length_1396
++  f = self~writeFile_1396("delMe.test_eof_zero_length_1396", "")
++  self~streamTestingFile = f
++  f~open("read")
++  self~assertSame("", f~charin)
++  self~assertSame("NOTREADY:EOF", f~description)
++  f~close
++  f~open("read")
++  self~assertSame("", f~charin(, 5))
++  self~assertSame("NOTREADY:EOF", f~description)
++
++::method test_eof_charin_after_end_1396
++  f = self~writeFile_1396("delMe.test_eof_charin_after_end_1396", "abc")
++  self~streamTestingFile = f
++  f~open("read")
++  self~assertSame("abc", f~charin(, 3))
++  self~assertSame("READY:", f~description)
++  self~assertSame("", f~charin)
++  self~assertSame("NOTREADY:EOF", f~description)
++  self~assertSame("", f~charin(, 10))
++  self~assertSame("NOTREADY:EOF", f~description)
++  -- a request larger than the stream's buffer takes another path
++  self~assertSame("", f~charin(, 100000))
++  self~assertSame("NOTREADY:EOF", f~description)
++
++::method test_eof_charin_after_end_bif_1396
++  f = self~writeFile_1396("delMe.test_eof_charin_after_end_bif_1396", "abc")
++  self~streamTestingFile = f
++  name = f~qualify
++  self~assertSame("abc", charin(name, 1, 3))
++  self~assertSame("", charin(name))
++  self~assertSame("NOTREADY:EOF", stream(name, "D"))
++  call stream name, "C", "close"
++
++::method test_eof_charin_after_end_notready_1396
++  f = self~writeFile_1396("delMe.test_eof_charin_after_end_notready_1396", "abc")
++  self~streamTestingFile = f
++  f~open("read")
++  discard = f~charin(, 3)
++  signal on notready
++  discard = f~charin
++  self~fail("NOTREADY not raised")
++notready:
++  self~assertSame("NOTREADY:EOF", f~description)
++
++::method test_eof_binary_linein_1396
++  f = self~writeFile_1396("delMe.test_eof_binary_linein_1396", "abcdefgh")
++  self~streamTestingFile = f
++  f~open("read binary reclength 4")
++  self~assertSame("abcd", f~linein)
++  self~assertSame("efgh", f~linein)
++  self~assertSame("READY:", f~description)
++  self~assertSame("", f~linein)
++  self~assertSame("NOTREADY:EOF", f~description)
++
++::method test_eof_binary_arrayin_1396
++  f = self~writeFile_1396("delMe.test_eof_binary_arrayin_1396", "abcdefgh")
++  self~streamTestingFile = f
++  f~open("read binary reclength 3")
++  a = f~arrayin
++  self~assertSame(3, a~items)
++  self~assertSame("abc", a[1])
++  self~assertSame("def", a[2])
++  self~assertSame("gh", a[3])
++  self~assertSame("NOTREADY:EOF", f~description)
++
++
+ -- Regression test for bug  3274050
+ -- The function call : stream(file, "c", "open write append")
+ -- fails when file has write-only permissions.

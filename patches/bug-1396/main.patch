@@ -1,0 +1,20 @@
+--- a/interpreter/streamLibrary/StreamNative.cpp
++++ b/interpreter/streamLibrary/StreamNative.cpp
+@@ -1097,7 +1097,16 @@
+ {
+     if (!fileInfo.read(data, length, bytesRead))
+     {
+-        notreadyError();
++        // nothing was read: either an error, or the end of the stream
++        // (SysFile::read() sets the error information only for an error)
++        if (fileInfo.error())
++        {
++            notreadyError();
++        }
++        else
++        {
++            eof();
++        }
+     }
+     // we track the character read position whenever we do a read, so
+     // update the position for the actual number we've advanced.
