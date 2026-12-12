@@ -167,7 +167,8 @@ jobs:
           get rexxsql/files/rexxsql/2.6/rxsql26B3_odbc_w64_Regina.zip rxsql-regina.zip
           get rexxsql/files/rexxsql/2.6/rxsql26B3_odbc_w64_ooRexx.zip rxsql-oorexx4.zip
           get regina-rexx/files/regina-rexx/3.9.6/Regina396w64.zip regina.zip
-          for z in rxsql-src rxsql-regina rxsql-oorexx4 regina; do mkdir $z && (cd $z && unzip -q ../$z.zip); done
+          # no unzip on windows-latest since 11/12/2026: 7-Zip is there
+          for z in rxsql-src rxsql-regina rxsql-oorexx4 regina; do mkdir $z && (cd $z && 7z x -bd -y ../$z.zip > /dev/null); done
           find rxsql-regina rxsql-oorexx4 regina -iname "*.dll" | head -20
           vcpkg install sqlite3:x64-windows > vcpkg.log 2>&1 || tail -20 vcpkg.log
       - uses: ilammy/msvc-dev-cmd@v1
