@@ -1,0 +1,24 @@
+--- a/ooRexx/base/rexxutil/SysFileTree.testGroup
++++ b/ooRexx/base/rexxutil/SysFileTree.testGroup
+@@ -629,7 +629,8 @@
+     self~AssertSame(path, filepath, message "file path" msg)
+     self~assertTimestamp(time, timestamp, typeT, message, msg)
+     self~assertFileSize(size, filesize, typeS, message, msg)
+-    self~AssertSame(attr, attributes, message "attribute string" msg)
++    if attr \== .nil then
++      self~AssertSame(attr, attributes, message "attribute string" msg)
+ 
+     -- we always have two blanks as a separator
+     self~AssertSame("  ", blanks1, message "blank separator between timestamp and size" msg)
+@@ -689,6 +690,11 @@
+   -- on Windows we don't seem to have a way to retrieve the archive or
+   -- system bit of a file .. we need to resort to the ATTRIB command
+   address "path" 'attrib "'file~absolutePath'"' with output stem attr.
++  -- ATTRIB's line ends with the file's path; for some files (an AF_UNIX
++  -- socket, a reparse point) it prints a message instead, and we cannot
++  -- tell the attributes: return .nil, and the caller does not check them
++  if attr.0 = 0 then return .nil
++  if \attr.1~strip("T")~caselessEndsWith(file~absolutePath) then return .nil
+   attr = attr.1~left(6)
+ 
+   -- ATTRIB returns attributes in the form A..SHR.I
