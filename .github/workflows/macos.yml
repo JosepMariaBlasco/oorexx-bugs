@@ -97,7 +97,7 @@ jobs:
           rexx -v | head -1
           for k in 1 2 3 4 5; do
             echo "=== run $k" | tee -a probe.log
-            rexx repo/probes/${{ inputs.probe }} ${{ inputs.probeargs }} < /dev/null 2>&1 | tee -a probe.log
+            rexx repo/probes/${{ inputs.probe }} ${{ inputs.probeargs }} < /dev/null 2>&1 | tee -a probe.log || true
           done
       - name: Test group
         continue-on-error: true
@@ -106,7 +106,8 @@ jobs:
           cd src-${{ matrix.variant }}/test
           for k in $(seq ${{ inputs.repeat }}); do
             echo "=== run $k" | tee -a $GITHUB_WORKSPACE/group.log
-            rexx testOORexx.rex -s -S -f $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1
+            # a failing test makes rexx's rc nonzero, and the step's bash stops at it
+            rexx testOORexx.rex -s -S -f $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1 || true
           done
           grep -E "^=== run|Tests ran|Failures:|Errors:|Test: " $GITHUB_WORKSPACE/group.log
       - name: Full suite
