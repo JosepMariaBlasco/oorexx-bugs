@@ -4,7 +4,7 @@
  set (build_extensions_dateparser_dir ${build_extensions_dir}/dateparser)
  set (build_extensions_rxmath_dir ${build_extensions_dir}/rxmath)
  set (build_extensions_rxregexp_dir ${build_extensions_dir}/rxregexp)
-+set (build_extensions_crc32_dir ${build_extensions_dir}/crc32)
++set (build_extensions_checksum_dir ${build_extensions_dir}/checksum)
  set (build_extensions_rxsock_dir ${build_extensions_dir}/rxsock)
  set (build_extensions_sockets_dir ${build_extensions_dir}/sockets)
  set (build_extensions_orxncurses_dir ${build_extensions_dir}/orxncurses)
@@ -12,27 +12,27 @@
  set_target_properties(rxregexp PROPERTIES SOVERSION ${ORX_API_LEVEL})
  create_install_symlink(rxregexp)
  
-+#################### librxcrc32.so ################
++#################### librxchecksum.so ################
 +# additional source files required by specific platforms
 +if (WIN32)
-+   set (platform_rxcrc32_sources ${build_platform_dir}/verinfo.rc)
++   set (platform_rxchecksum_sources ${build_platform_dir}/verinfo.rc)
 +endif ()
 +
-+# Sources for librxcrc32.so
-+add_library(rxcrc32 SHARED ${build_extensions_crc32_dir}/rxcrc32.cpp
-+             ${platform_rxcrc32_sources})
++# Sources for librxchecksum.so
++add_library(rxchecksum SHARED ${build_extensions_checksum_dir}/rxchecksum.cpp
++             ${platform_rxchecksum_sources})
 +# Include file definition
-+target_include_directories(rxcrc32 PUBLIC
++target_include_directories(rxchecksum PUBLIC
 +             ${build_lib_dir}
 +             ${build_api_dir}
 +             ${build_api_platform_dir}
 +             ${build_messages_dir})
 +# Extra link library definitions
-+target_link_libraries(rxcrc32 rexx rexxapi ${CMAKE_REQUIRED_LIBRARIES})
-+install(TARGETS rxcrc32 RUNTIME COMPONENT Core DESTINATION ${INSTALL_LIB_DIR}
++target_link_libraries(rxchecksum rexx rexxapi ${CMAKE_REQUIRED_LIBRARIES})
++install(TARGETS rxchecksum RUNTIME COMPONENT Core DESTINATION ${INSTALL_LIB_DIR}
 +                         LIBRARY DESTINATION ${INSTALL_LIB_DIR} COMPONENT Core)
-+set_target_properties(rxcrc32 PROPERTIES SOVERSION ${ORX_API_LEVEL})
-+create_install_symlink(rxcrc32)
++set_target_properties(rxchecksum PROPERTIES SOVERSION ${ORX_API_LEVEL})
++create_install_symlink(rxchecksum)
 +
  #################### libhostemu.so ################
  # additional source files required by specific platforms
@@ -41,7 +41,7 @@
  copy_build_file(csvStream.cls    ${build_extensions_csvstream_dir})
  copy_build_file(logicalwrapper.cls ${build_extensions_logicalwrapper_dir})
  copy_build_file(json.cls         ${build_extensions_json_dir})
-+copy_build_file(crc32.cls        ${build_extensions_crc32_dir})
++copy_build_file(checksum.cls     ${build_extensions_checksum_dir})
  copy_build_file(json.dtd         ${build_extensions_json_dir})
  copy_build_file(json.xsd         ${build_extensions_json_dir})
  copy_build_file(xmlToJson.xsl    ${build_extensions_json_dir})
@@ -49,7 +49,7 @@
      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/csvStream.cls
      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/logicalwrapper.cls
      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/json.cls
-+    ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/crc32.cls
++    ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/checksum.cls
      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/json.dtd
      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/json.xsd
      ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/xmlToJson.xsl
@@ -57,7 +57,7 @@
      ${CMAKE_SAMPLES_OUTPUT_DIRECTORY}/rexxtry.rex)
  
  install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxregexp.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
-+install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/crc32.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
++install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/checksum.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
  
  install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxftp.cls COMPONENT Core DESTINATION ${INSTALL_CLS_DIR})
  
@@ -65,7 +65,7 @@
         CONFIGURATIONS Debug RelWithDebInfo)
     install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxregexp.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
         CONFIGURATIONS Debug RelWithDebInfo)
-+   install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxcrc32.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
++   install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxchecksum.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
 +       CONFIGURATIONS Debug RelWithDebInfo)
     install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxsock.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
         CONFIGURATIONS Debug RelWithDebInfo)
@@ -82,8 +82,8 @@
  #define Rexx_Error_No_method_name                                         97001
  #define Rexx_Error_No_method_private                                      97002
 --- /dev/null
-+++ b/extensions/crc32/crc32.cls
-@@ -0,0 +1,213 @@
++++ b/extensions/checksum/checksum.cls
+@@ -0,0 +1,283 @@
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
 +/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
@@ -122,17 +122,21 @@
 +/*----------------------------------------------------------------------------*/
 +
 +/******************************************************************************/
-+/* crc32.cls: the .CRC32 class (RFE #687)                                     */
++/* checksum.cls: the .Checksum class (RFE #687)                               */
 +/*                                                                            */
-+/*   say .CRC32~of("123456789")                -- CBF43926                    */
-+/*   crc = .CRC32~new                                                         */
++/*   say .Checksum["CRC32"]~of("123456789")             -- CBF43926           */
++/*   crc = .Checksum["CRC32"]~new                                             */
 +/*   crc~append("12345")~append("6789")                                       */
-+/*   say crc                                   -- CBF43926                    */
-+/*   say .CRC32~of(.Stream~new("download.zip")) -- the CRC of a whole file    */
++/*   say crc                                             -- CBF43926          */
++/*   say .Checksum["CRC32"]~of(.Stream~new("download.zip"))  -- a whole file  */
 +/*                                                                            */
-+/* CRC-32/ISO-HDLC (Ethernet, ZIP, gzip, PNG, zlib).  The result is always    */
-+/* eight upper-case hexadecimal digits.  CRC-32 detects accidental changes    */
-+/* in data; it is not a cryptographic hash.                                   */
++/* .Checksum is abstract.  .Checksum[name] returns the class of an            */
++/* algorithm, a private subclass of .Checksum; .Checksum~algorithms lists     */
++/* the names.  This version has one algorithm:                                */
++/*                                                                            */
++/*   CRC32: CRC-32/ISO-HDLC (Ethernet, ZIP, gzip, PNG, zlib), as eight        */
++/*   upper-case hexadecimal digits.  It detects accidental changes in data;   */
++/*   it is not a cryptographic hash.                                          */
 +/*                                                                            */
 +/* The data that can be given to APPEND and OF, any number of arguments:      */
 +/*   - a String: its characters;                                              */
@@ -149,77 +153,145 @@
 +/*     each one as if it were an argument (empty positions of an Array are    */
 +/*     skipped).                                                              */
 +/* The same as ADDRESS WITH INPUT USING, but by characters, not by lines.     */
++/*                                                                            */
++/* Adding an algorithm: a private subclass of .Checksum, its name in          */
++/* checksumAlgorithms, and a WHEN in checksumInitial, checksumUpdate and      */
++/* checksumFinish.                                                            */
 +/******************************************************************************/
 +
-+::class "CRC32" public
++::class "Checksum" public abstract
 +
-+/* OF(data, ...): the CRC-32 of the data, as eight hexadecimal digits */
-+::method of class
-+  numeric digits 10
-+  return crc32Append(0, arg(1, "A"), arg())~d2x(8)
++/* .Checksum[name]: the class of the algorithm, name in any case */
++::method "[]" class
++  use strict arg name
++  algorithms = checksumAlgorithms()
++  class = algorithms[name~request("STRING")~upper]
++  if class == .nil then
++    raise syntax 93.914 array(1, algorithms~allIndexes~sort~makeString("L", ", "), name)
++  return class
 +
-+/* NEW: a CRC-32 of no data */
-+::method init
-+  expose crc
++/* the names of the algorithms, sorted */
++::method algorithms class
 +  use strict arg
-+  crc = 0
++  return checksumAlgorithms()~allIndexes~sort
++
++/* OF(data, ...): the checksum of the data */
++::method of class
++  algorithm = checksumAlgorithmOf(self)
++  state = checksumAppend(algorithm, checksumInitial(algorithm), arg(1, "A"), arg())
++  return checksumFinish(algorithm, state)
++
++/* NEW: a checksum of no data */
++::method init
++  expose algorithm state
++  use strict arg
++  algorithm = checksumAlgorithmOf(self~class)
++  state = checksumInitial(algorithm)
 +
 +/* APPEND(data, ...): append the data; returns the receiver */
 +::method append
-+  expose crc
-+  -- crc is assigned only when all the data has been appended: after an
++  expose algorithm state
++  -- state is assigned only when all the data has been appended: after an
 +  -- error the receiver keeps the value it had
-+  crc = crc32Append(crc, arg(1, "A"), arg())
++  state = checksumAppend(algorithm, state, arg(1, "A"), arg())
 +  return self
 +
-+/* STRING: the CRC-32 of the data appended so far */
++/* STRING: the checksum of the data appended so far */
 +::method string
-+  expose crc
++  expose algorithm state
 +  use strict arg
-+  numeric digits 10
-+  return crc~d2x(8)
++  return checksumFinish(algorithm, state)
 +
 +/* RESET: forget the data appended so far */
 +::method reset
-+  expose crc
++  expose algorithm state
 +  use strict arg
-+  crc = 0
++  state = checksumInitial(algorithm)
 +
 +
-+/* the CRC so far, followed by the n arguments in args */
-+::routine crc32Append private
-+  use arg crc, args, n
++/******************************************************************************/
++/* The algorithms                                                             */
++/******************************************************************************/
++
++/* CRC-32/ISO-HDLC */
++::class "CRC32" subclass Checksum
++
++/* the algorithms: name -> class */
++::routine checksumAlgorithms private
++  return .Directory~of(("CRC32", .CRC32))
++
++/* the name of the algorithm of a class: .Checksum itself has none */
++::routine checksumAlgorithmOf private
++  use arg class
++  if class == .Checksum then
++    raise syntax 98.989 array(class~id)
++  return class~id
++
++/* the state of an algorithm for no data */
++::routine checksumInitial private
++  use arg algorithm
++  select
++    when algorithm == "CRC32" then return 0
++  end
++
++/* the state, followed by a String or a MutableBuffer */
++::routine checksumUpdate private
++  use arg algorithm, state, data
++  select
++    when algorithm == "CRC32" then return checksumCrc32Update(state, data)
++  end
++
++/* the checksum, from the state */
++::routine checksumFinish private
++  use arg algorithm, state
++  select
++    when algorithm == "CRC32" then do
++      numeric digits 10
++      return state~d2x(8)
++    end
++  end
++
++::routine checksumCrc32Update private external "LIBRARY rxchecksum crc32Update"
++
++
++/******************************************************************************/
++/* The data                                                                   */
++/******************************************************************************/
++
++/* the state, followed by the n arguments in args */
++::routine checksumAppend private
++  use arg algorithm, state, args, n
 +  active = .IdentityTable~new   -- the collections being appended now
 +  do i = 1 to n
 +    if \args~hasIndex(i) then raise syntax 93.903 array(i)
-+    crc = crc32AppendItem(crc, args[i], i, active)
++    state = checksumAppendItem(algorithm, state, args[i], i, active)
 +  end
-+  return crc
++  return state
 +
-+/* the CRC so far, followed by one item of data (from argument argn) */
-+::routine crc32AppendItem private
-+  use arg crc, data, argn, active
++/* the state, followed by one item of data (from argument argn) */
++::routine checksumAppendItem private
++  use arg algorithm, state, data, argn, active
 +  -- the order of the checks matters: String, MutableBuffer and Stream have
 +  -- a MAKEARRAY method too, and a Stream is an InputStream
 +  select
 +    when data~isA(.String) | data~isA(.MutableBuffer) then
-+      return crc32Update(crc, data)
++      return checksumUpdate(algorithm, state, data)
 +    when data~isA(.File) then
-+      return crc32AppendFile(crc, data)
++      return checksumAppendFile(algorithm, state, data)
 +    when data~isA(.Stream) then
-+      return crc32AppendStream(crc, data)
++      return checksumAppendStream(algorithm, state, data)
 +    when data~isA(.InputStream) | data~isA(.Monitor) then
-+      return crc32AppendCharin(crc, data)
++      return checksumAppendCharin(algorithm, state, data)
 +    when data~isA(.Stem) then
-+      items = crc32StemItems(data)
++      items = checksumStemItems(data)
 +    when data~isA(.OrderedCollection) then
 +      items = data
-+    when data~isA(.Collection) then   -- no order: the CRC would be arbitrary
-+      raise syntax 93.989 array(argn, crc32Classes(), data~string)
++    when data~isA(.Collection) then   -- no order: the checksum would be arbitrary
++      raise syntax 93.989 array(argn, checksumClasses(), data~string)
 +    otherwise do
 +      items = data~request("ARRAY")   -- e.g. a RexxQueue (which it empties)
 +      if items == .nil then
-+        raise syntax 93.989 array(argn, crc32Classes(), data~string)
++        raise syntax 93.989 array(argn, checksumClasses(), data~string)
 +    end
 +  end
 +  -- the items, each one as if it were an argument
@@ -227,17 +299,17 @@
 +    raise syntax 93.988 array(argn)
 +  active[data] = .true
 +  do item over items
-+    crc = crc32AppendItem(crc, item, argn, active)
++    state = checksumAppendItem(algorithm, state, item, argn, active)
 +  end
 +  active~remove(data)
-+  return crc
++  return state
 +
-+::routine crc32Classes private
++::routine checksumClasses private
 +  return "a String, a MutableBuffer, a File, an InputStream, a Monitor, a Stem, an OrderedCollection or an object with a MAKEARRAY method"
 +
 +/* the items of a stem, from 1 to stem.0, as ADDRESS WITH INPUT USING takes
 +   them (missing ones are skipped) */
-+::routine crc32StemItems private
++::routine checksumStemItems private
 +  use arg stem
 +  if \stem~hasIndex(0) then
 +    raise syntax 98.998 array(stem~string)
@@ -252,60 +324,58 @@
 +  end
 +  return items
 +
-+/* the CRC so far, followed by what an InputStream (not a Stream) or a
-+   Monitor gives with CHARIN until CHARS is 0 */
-+::routine crc32AppendCharin private
-+  use arg crc, source
++/* the state, followed by what an InputStream (not a Stream) or a Monitor
++   gives with CHARIN until CHARS is 0 */
++::routine checksumAppendCharin private
++  use arg algorithm, state, source
 +  do while source~chars > 0
 +    chunk = source~charin(, 1048576)
 +    if chunk == "" then leave
-+    crc = crc32Update(crc, chunk)
++    state = checksumUpdate(algorithm, state, chunk)
 +  end
-+  return crc
++  return state
 +
-+/* the CRC so far, followed by the whole file */
-+::routine crc32AppendFile private
-+  use arg crc, file
++/* the state, followed by the whole file */
++::routine checksumAppendFile private
++  use arg algorithm, state, file
 +  name = file~absolutePath
 +  stream = .Stream~new(name)
 +  opening = stream~open("read")
 +  if opening \== "READY:" then
 +    raise syntax 98.999 array(name, opening)
-+  return crc32AppendStream(crc, stream)
++  return checksumAppendStream(algorithm, state, stream)
 +
-+/* the CRC so far, followed by the stream from its read position to its
-+   end; the stream is opened for reading if it is not open, and closed at
-+   the end, also after an error */
-+::routine crc32AppendStream private
-+  use arg crc, stream
++/* the state, followed by the stream from its read position to its end; the
++   stream is opened for reading if it is not open, and closed at the end,
++   also after an error */
++::routine checksumAppendStream private
++  use arg algorithm, state, stream
 +  if stream~state == "UNKNOWN" then do
 +    opening = stream~open("read")
 +    if opening \== "READY:" then
 +      raise syntax 98.999 array(stream~qualify, opening)
 +  end
-+  -- CHARS, not an empty CHARIN, ends the loop: a CHARIN after the end has
-+  -- been reached leaves the stream in the ERROR state (bugs #1396)
++  -- CHARS, not an empty CHARIN, ends the loop: before r13973 a CHARIN after
++  -- the end had been reached left the stream in the ERROR state (bugs #1396)
 +  do while stream~chars > 0
 +    chunk = stream~charin(, 1048576)   -- 1 MB: bench/rfe-687
 +    if chunk == "" then leave
-+    crc = crc32Update(crc, chunk)
++    state = checksumUpdate(algorithm, state, chunk)
 +  end
 +  failed = stream~state == "ERROR"
 +  stream~close
 +  if failed then
 +    raise syntax 98.974 array(stream~qualify)
-+  return crc
-+
-+::routine crc32Update private external "LIBRARY rxcrc32 crc32Update"
++  return state
 
-Property changes on: extensions/crc32/crc32.cls
+Property changes on: extensions/checksum/checksum.cls
 ___________________________________________________________________
 Added: svn:eol-style
 ## -0,0 +1 ##
 +native
 \ No newline at end of property
 --- /dev/null
-+++ b/extensions/crc32/rxcrc32.cpp
++++ b/extensions/checksum/rxchecksum.cpp
 @@ -0,0 +1,164 @@
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
@@ -345,7 +415,7 @@ Added: svn:eol-style
 +/*----------------------------------------------------------------------------*/
 +
 +/******************************************************************************/
-+/* rxcrc32: native support for crc32.cls (the .CRC32 class, RFE #687)         */
++/* rxchecksum: native support for checksum.cls (RFE #687)                     */
 +/*                                                                            */
 +/* CRC-32/ISO-HDLC, the CRC-32 of Ethernet, ZIP, gzip, PNG and zlib:          */
 +/* polynomial 04C11DB7 (EDB88320 reflected), initial value FFFFFFFF, input    */
@@ -434,7 +504,7 @@ Added: svn:eol-style
 +/**
 + * crc32Update(crc, data): the CRC-32 of the data so far (crc, a whole number
 + * from 0 to 4294967295) followed by data, a String or a MutableBuffer.
-+ * crc32.cls checks the class of data before calling this.
++ * checksum.cls checks the class of data before calling this.
 + */
 +RexxRoutine2(uint32_t, crc32Update, uint32_t, crc, RexxObjectPtr, data)
 +{
@@ -451,28 +521,28 @@ Added: svn:eol-style
 +}
 +
 +
-+RexxRoutineEntry rxcrc32_functions[] =
++RexxRoutineEntry rxchecksum_functions[] =
 +{
 +    REXX_TYPED_ROUTINE(crc32Update, crc32Update),
 +    REXX_LAST_ROUTINE()
 +};
 +
-+RexxPackageEntry rxcrc32_package_entry =
++RexxPackageEntry rxchecksum_package_entry =
 +{
 +    STANDARD_PACKAGE_HEADER
 +    REXX_INTERPRETER_4_0_0,              // anything after 4.0.0 will work
-+    "rxcrc32",                           // name of the package
++    "rxchecksum",                        // name of the package
 +    "1.0",                               // package information
 +    NULL,                                // no load/unload functions
 +    NULL,
-+    rxcrc32_functions,                   // the exported functions
++    rxchecksum_functions,                // the exported functions
 +    NULL                                 // no methods
 +};
 +
 +// package loading stub.
-+OOREXX_GET_PACKAGE(rxcrc32);
++OOREXX_GET_PACKAGE(rxchecksum);
 
-Property changes on: extensions/crc32/rxcrc32.cpp
+Property changes on: extensions/checksum/rxchecksum.cpp
 ___________________________________________________________________
 Added: svn:eol-style
 ## -0,0 +1 ##
@@ -576,7 +646,7 @@ Added: svn:eol-style
    ${File} "${BINDIR}\" "rxsock.dll"
    ${File} "${BINDIR}\" "oosockets.dll"
    ${File} "${BINDIR}\" "rxregexp.dll"
-+  ${File} "${BINDIR}\" "rxcrc32.dll"
++  ${File} "${BINDIR}\" "rxchecksum.dll"
    ${File} "${BINDIR}\" "rxwinsys.dll"
    ${File} "${BINDIR}\" "oodialog.dll"
    ${File} "${BINDIR}\" "orexxole.dll"
@@ -584,7 +654,7 @@ Added: svn:eol-style
    ${File} "${BINDIR}\" "mime.cls"
    ${File} "${BINDIR}\" "smtp.cls"
    ${File} "${BINDIR}\" "rxregexp.cls"
-+  ${File} "${BINDIR}\" "crc32.cls"
++  ${File} "${BINDIR}\" "checksum.cls"
    ${File} "${BINDIR}\" "rxftp.cls"
    ${File} "${BINDIR}\" "csvStream.cls"
    ${File} "${BINDIR}\" "orexxole.cls"
@@ -594,7 +664,7 @@ Added: svn:eol-style
    ${File} "${BINDIR}\" "rxsock.dll"
    ${File} "${BINDIR}\" "oosockets.dll"
    ${File} "${BINDIR}\" "rxregexp.dll"
-+  ${File} "${BINDIR}\" "rxcrc32.dll"
++  ${File} "${BINDIR}\" "rxchecksum.dll"
    ${File} "${BINDIR}\" "rxwinsys.dll"
    ${File} "${BINDIR}\" "oodialog.dll"
    ${File} "${BINDIR}\" "orexxole.dll"
@@ -602,7 +672,7 @@ Added: svn:eol-style
    ${File} "${BINDIR}\" "mime.cls"
    ${File} "${BINDIR}\" "smtp.cls"
    ${File} "${BINDIR}\" "rxregexp.cls"
-+  ${File} "${BINDIR}\" "crc32.cls"
++  ${File} "${BINDIR}\" "checksum.cls"
    ${File} "${BINDIR}\" "rxftp.cls"
    ${File} "${BINDIR}\" "csvStream.cls"
    ${File} "${BINDIR}\" "orexxole.cls"

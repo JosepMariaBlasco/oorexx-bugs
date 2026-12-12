@@ -1,6 +1,6 @@
 --- /dev/null
-+++ b/ooRexx/extensions/crc32/crc32.testGroup
-@@ -0,0 +1,491 @@
++++ b/ooRexx/extensions/checksum/checksum.testGroup
+@@ -0,0 +1,538 @@
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
 +/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
@@ -41,7 +41,7 @@
 +  parse source . . fileSpec
 +
 +  group = .TestGroup~new(fileSpec)
-+  group~add(.crc32.testGroup)
++  group~add(.checksum.testGroup)
 +
 +  if group~isAutomatedTest then return group
 +
@@ -51,14 +51,14 @@
 +-- End of entry point.
 +
 +::requires "ooTest.frm"     -- load the ooRexxUnit classes
-+::requires "crc32.cls"
++::requires "checksum.cls"
 +
-+::class "crc32.testGroup" subclass ooTestCase public
++::class "checksum.testGroup" subclass ooTestCase public
 +
 +-- a new temporary file with the given contents
 +::method tempFile
 +  use strict arg contents
-+  file = .File~new("crc32-test-" || random(1, 99999) || "-" || date("S") || time("L")~changeStr(":", "")~changeStr(".", "") || ".bin", .File~temporaryPath)
++  file = .File~new("checksum-test-" || random(1, 99999) || "-" || date("S") || time("L")~changeStr(":", "")~changeStr(".", "") || ".bin", .File~temporaryPath)
 +  s = .Stream~new(file~absolutePath)
 +  s~open("write replace")
 +  s~charout(contents)
@@ -74,11 +74,11 @@
 +syntax:
 +  return .true
 +
-+-- does .CRC32~of(data) raise a 93.989?
++-- does .Checksum["CRC32"]~of(data) raise a 93.989?
 +::method ofFails
 +  use strict arg data
 +  signal on syntax
-+  .CRC32~of(data)
++  .Checksum["CRC32"]~of(data)
 +  return .false
 +syntax:
 +  return condition("O")~code == 93.989
@@ -89,35 +89,82 @@
 +  return xrange('00'x, 'FA'x)~copies(n % 251 + 1)~left(n)
 +
 +--------------------------------------------------------------------------
++-- the class
++--------------------------------------------------------------------------
++
++::method test_algorithm_by_name
++  c = .Checksum["CRC32"]
++  self~assertSame(c, .Checksum["crc32"])
++  self~assertSame(c, .Checksum["Crc32"])
++  name = "CRC32"
++  self~assertSame(c, .Checksum[name])
++  self~assertSame("CBF43926", .Checksum[name]~of("123456789"))
++
++::method test_algorithms
++  a = .Checksum~algorithms
++  self~assertTrue(a~isA(.Array))
++  self~assertSame(1, a~items)
++  self~assertSame("CRC32", a[1])
++  do name over a
++    self~assertTrue(.Checksum[name]~isSubclassOf(.Checksum), name)
++  end
++
++::method test_instances
++  crc = .Checksum["CRC32"]~new
++  self~assertTrue(crc~isA(.Checksum))
++  self~assertSame(.Checksum["CRC32"], crc~class)
++  self~assertSame("CRC32", crc~class~id)
++
++::method test_subclass_not_public
++  -- the algorithms are private classes of the package
++  self~assertSame(".CRC32", .CRC32)
++
++::method test_error_unknown_algorithm
++  self~expectSyntax((93.914, 1, "CRC32", "MD5"))
++  .Checksum["MD5"]
++
++::method test_error_algorithm_omitted
++  self~expectSyntax(93.901)
++  .Checksum[]
++
++::method test_error_abstract_new
++  self~expectSyntax((98.989, "Checksum"))
++  .Checksum~new
++
++::method test_error_abstract_of
++  self~expectSyntax((98.989, "Checksum"))
++  .Checksum~of("abc")
++
++--------------------------------------------------------------------------
 +-- check values
 +--------------------------------------------------------------------------
 +
 +::method test_check_values
-+  self~assertSame("00000000", .CRC32~of)
-+  self~assertSame("00000000", .CRC32~of(""))
-+  self~assertSame("CBF43926", .CRC32~of("123456789"))
-+  self~assertSame("414FA339", .CRC32~of("The quick brown fox jumps over the lazy dog"))
-+  self~assertSame("29058C73", .CRC32~of(xrange('00'x, 'FF'x)))
-+  self~assertSame("EB8CD683", .CRC32~of("The quick brown fox jumps over the lazy dog. "~copies(20000)))
-+  self~assertSame("1DE30809", .CRC32~of(self~bytes(3000001)))
++  self~assertSame("00000000", .Checksum["CRC32"]~of)
++  self~assertSame("00000000", .Checksum["CRC32"]~of(""))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of("123456789"))
++  self~assertSame("414FA339", .Checksum["CRC32"]~of("The quick brown fox jumps over the lazy dog"))
++  self~assertSame("29058C73", .Checksum["CRC32"]~of(xrange('00'x, 'FF'x)))
++  self~assertSame("EB8CD683", .Checksum["CRC32"]~of("The quick brown fox jumps over the lazy dog. "~copies(20000)))
++  self~assertSame("1DE30809", .Checksum["CRC32"]~of(self~bytes(3000001)))
 +
 +::method test_result_format
 +  -- eight upper-case hexadecimal digits, leading zeros kept
 +  do s over "", "a", "ab", "abc", "123456789", xrange('00'x, 'FF'x)
-+    r = .CRC32~of(s)
++    r = .Checksum["CRC32"]~of(s)
 +    self~assertSame(8, r~length)
 +    self~assertTrue(r~verify("0123456789ABCDEF") = 0, r)
 +  end
 +
 +::method test_new
-+  c = .CRC32~new
++  c = .Checksum["CRC32"]~new
 +  self~assertSame("00000000", c~string)
 +  self~assertSame("00000000", "" || c)
 +  self~expectSyntax(93.902)
-+  .CRC32~new("x")
++  .Checksum["CRC32"]~new("x")
 +
 +::method test_string_usable_as_string
-+  c = .CRC32~new~append("123456789")
++  c = .Checksum["CRC32"]~new~append("123456789")
 +  self~assertSame("CRC: CBF43926", "CRC:" c)
 +  self~assertSame("CBF43926", c~string)
 +
@@ -127,15 +174,15 @@
 +
 +::method test_split_append
 +  s = "The quick brown fox jumps over the lazy dog"
-+  whole = .CRC32~of(s)
++  whole = .Checksum["CRC32"]~of(s)
 +  do i = 0 to s~length
-+    c = .CRC32~new
++    c = .Checksum["CRC32"]~new
 +    c~append(s~left(i))
 +    c~append(s~substr(i + 1))
 +    self~assertSame(whole, c~string, "split at" i)
 +  end
 +  -- every byte separately
-+  c = .CRC32~new
++  c = .Checksum["CRC32"]~new
 +  do i = 1 to s~length
 +    c~append(s~subchar(i))
 +  end
@@ -145,9 +192,9 @@
 +  -- pieces of every length from 1 to 20, so that the eight-byte loop starts
 +  -- and ends at every offset
 +  s = self~bytes(1000)
-+  whole = .CRC32~of(s)
++  whole = .Checksum["CRC32"]~of(s)
 +  do len = 1 to 20
-+    c = .CRC32~new
++    c = .Checksum["CRC32"]~new
 +    do i = 1 to s~length by len
 +      c~append(s~substr(i, min(len, s~length - i + 1)))   -- SUBSTR would pad the last piece
 +    end
@@ -155,61 +202,61 @@
 +  end
 +
 +::method test_several_arguments
-+  self~assertSame(.CRC32~of("abc"), .CRC32~of("ab", "c"))
-+  self~assertSame(.CRC32~of("abc"), .CRC32~of("a", "b", "c"))
-+  self~assertSame(.CRC32~of("123456789"), .CRC32~new~append("1234", "5", "6789")~string)
-+  self~assertSame(.CRC32~of("abc"), .CRC32~of("", "abc", ""))
++  self~assertSame(.Checksum["CRC32"]~of("abc"), .Checksum["CRC32"]~of("ab", "c"))
++  self~assertSame(.Checksum["CRC32"]~of("abc"), .Checksum["CRC32"]~of("a", "b", "c"))
++  self~assertSame(.Checksum["CRC32"]~of("123456789"), .Checksum["CRC32"]~new~append("1234", "5", "6789")~string)
++  self~assertSame(.Checksum["CRC32"]~of("abc"), .Checksum["CRC32"]~of("", "abc", ""))
 +
 +::method test_append_chained
-+  self~assertSame("CBF43926", .CRC32~new~append("12345")~append("6789")~string)
++  self~assertSame("CBF43926", .Checksum["CRC32"]~new~append("12345")~append("6789")~string)
 +
 +::method test_mutablebuffer
 +  mb = .MutableBuffer~new("12345")
-+  self~assertSame(.CRC32~of("12345"), .CRC32~of(mb))
++  self~assertSame(.Checksum["CRC32"]~of("12345"), .Checksum["CRC32"]~of(mb))
 +  mb~append("6789")
-+  self~assertSame("CBF43926", .CRC32~of(mb))
-+  self~assertSame("CBF43926", .CRC32~of(.MutableBuffer~new("1234"), "56789"))
-+  self~assertSame("00000000", .CRC32~of(.MutableBuffer~new))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(mb))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.MutableBuffer~new("1234"), "56789"))
++  self~assertSame("00000000", .Checksum["CRC32"]~of(.MutableBuffer~new))
 +
 +::method test_string_subclass
-+  self~assertSame("CBF43926", .CRC32~of(.crc32.testString~new("123456789")))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.checksum.testString~new("123456789")))
 +
 +::method test_numbers
-+  self~assertSame(.CRC32~of("123"), .CRC32~of(123))
-+  self~assertSame(.CRC32~of("12"), .CRC32~of(10 + 2))
++  self~assertSame(.Checksum["CRC32"]~of("123"), .Checksum["CRC32"]~of(123))
++  self~assertSame(.Checksum["CRC32"]~of("12"), .Checksum["CRC32"]~of(10 + 2))
 +
 +::method test_array
-+  self~assertSame("CBF43926", .CRC32~of(.array~of("1234", "5", "6789")))
-+  self~assertSame("00000000", .CRC32~of(.array~new))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.array~of("1234", "5", "6789")))
++  self~assertSame("00000000", .Checksum["CRC32"]~of(.array~new))
 +  -- empty positions are skipped
 +  a = .array~new
 +  a[1] = "1234"
 +  a[4] = "56789"
-+  self~assertSame("CBF43926", .CRC32~of(a))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(a))
 +  a = .array~of("12", , "345", , , "6789")
-+  self~assertSame("CBF43926", .CRC32~of(a))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(a))
 +
 +::method test_other_ordered_collections
-+  self~assertSame("CBF43926", .CRC32~of(.list~of("1234", "5", "6789")))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.list~of("1234", "5", "6789")))
 +  q = .queue~new
 +  q~queue("1234"); q~queue("56789")
-+  self~assertSame("CBF43926", .CRC32~of(q))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(q))
 +  cq = .circularQueue~new(3)
 +  cq~queue("1"); cq~queue("23456"); cq~queue("789")
-+  self~assertSame("CBF43926", .CRC32~of(cq))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(cq))
 +
 +::method test_nested_collections
 +  inner = .list~of("5", .MutableBuffer~new("67"))
-+  self~assertSame("CBF43926", .CRC32~of(.array~of("1234", inner, .array~of(.array~of("8"), "9"))))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.array~of("1234", inner, .array~of(.array~of("8"), "9"))))
 +  -- the same collection twice is not a loop
 +  ab = .array~of("a", "b")
-+  self~assertSame(.CRC32~of("abab"), .CRC32~of(.array~of(ab, ab)))
-+  self~assertSame(.CRC32~of("abab"), .CRC32~of(ab, ab))
++  self~assertSame(.Checksum["CRC32"]~of("abab"), .Checksum["CRC32"]~of(.array~of(ab, ab)))
++  self~assertSame(.Checksum["CRC32"]~of("abab"), .Checksum["CRC32"]~of(ab, ab))
 +
 +::method test_readlines_is_not_the_file
 +  f = self~tempFile("one" || .endOfLine || "two" || .endOfLine)
-+  self~assertSame(.CRC32~of("onetwo"), .CRC32~of(.File~readLines(f)))
-+  self~assertNotSame(.CRC32~of(f), .CRC32~of(.File~readLines(f)))
++  self~assertSame(.Checksum["CRC32"]~of("onetwo"), .Checksum["CRC32"]~of(.File~readLines(f)))
++  self~assertNotSame(.Checksum["CRC32"]~of(f), .Checksum["CRC32"]~of(.File~readLines(f)))
 +  f~delete
 +
 +::method test_stem
@@ -218,49 +265,49 @@
 +  s.1 = "1234"
 +  s.2 = .MutableBuffer~new("5")
 +  s.3 = .array~of("67", "89")
-+  self~assertSame("CBF43926", .CRC32~of(s.))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s.))
 +  -- missing elements are skipped, not their default value
 +  t. = "default"
 +  t.0 = 4
 +  t.1 = "1234"
 +  t.4 = "56789"
-+  self~assertSame("CBF43926", .CRC32~of(t.))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(t.))
 +  u.0 = 0
-+  self~assertSame("00000000", .CRC32~of(u.))
++  self~assertSame("00000000", .Checksum["CRC32"]~of(u.))
 +  -- only 1 to stem.0
 +  v.0 = 1
 +  v.1 = "123456789"
 +  v.2 = "more"
-+  self~assertSame("CBF43926", .CRC32~of(v.))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(v.))
 +
 +::method test_error_stem_no_count
 +  s.1 = "a"
 +  self~expectSyntax(98.998)
-+  .CRC32~of(s.)
++  .Checksum["CRC32"]~of(s.)
 +
 +::method test_error_stem_bad_count
 +  s.0 = "x"
 +  self~expectSyntax(26.904)
-+  .CRC32~of(s.)
++  .Checksum["CRC32"]~of(s.)
 +
 +::method test_error_stem_negative_count
 +  s.0 = -1
 +  self~expectSyntax(26.904)
-+  .CRC32~of(s.)
++  .Checksum["CRC32"]~of(s.)
 +
 +::method test_input_stream
 +  -- an InputStream that is not a Stream: read with CHARIN until CHARS is 0
-+  self~assertSame("CBF43926", .CRC32~of(.crc32.testInputStream~new("123456789")))
-+  self~assertSame("CBF43926", .CRC32~of("1234", .crc32.testInputStream~new("56789")))
-+  self~assertSame("00000000", .CRC32~of(.crc32.testInputStream~new("")))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.checksum.testInputStream~new("123456789")))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of("1234", .checksum.testInputStream~new("56789")))
++  self~assertSame("00000000", .Checksum["CRC32"]~of(.checksum.testInputStream~new("")))
 +
 +::method test_monitor
 +  f = self~tempFile("123456789")
 +  s = .Stream~new(f~absolutePath)~~open("read")
 +  m = .Monitor~new(s)
-+  self~assertSame("CBF43926", .CRC32~of(m))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(m))
 +  s~close
-+  self~assertSame("CBF43926", .CRC32~of(.Monitor~new(.crc32.testInputStream~new("123456789"))))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.Monitor~new(.checksum.testInputStream~new("123456789"))))
 +  f~delete
 +
 +::method test_rexxqueue
@@ -268,13 +315,13 @@
 +  q = .RexxQueue~new(name)
 +  q~queue("1234")
 +  q~queue("56789")
-+  self~assertSame("CBF43926", .CRC32~of(q))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(q))
 +  -- like ADDRESS WITH INPUT USING, it is emptied
 +  self~assertSame(0, q~queued)
 +  q~delete
 +
 +::method test_makearray_object
-+  self~assertSame("CBF43926", .CRC32~of(.crc32.testLines~new))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(.checksum.testLines~new))
 +
 +::method test_error_unordered_collections
 +  do c over .directory~new, .table~new, .set~new, .bag~new, .relation~new, .stringTable~new, .identityTable~new
@@ -286,21 +333,21 @@
 +  s.1 = "a"
 +  s.2 = s.
 +  self~expectSyntax((93.988, 1))
-+  .CRC32~of(s.)
++  .Checksum["CRC32"]~of(s.)
 +
 +--------------------------------------------------------------------------
 +-- string, reset, copy
 +--------------------------------------------------------------------------
 +
 +::method test_string_does_not_stop
-+  c = .CRC32~new
++  c = .Checksum["CRC32"]~new
 +  c~append("12345")
-+  self~assertSame(.CRC32~of("12345"), c~string)
++  self~assertSame(.Checksum["CRC32"]~of("12345"), c~string)
 +  c~append("6789")
 +  self~assertSame("CBF43926", c~string)
 +
 +::method test_reset
-+  c = .CRC32~new~append("garbage")
++  c = .Checksum["CRC32"]~new~append("garbage")
 +  c~reset
 +  self~assertSame("00000000", c~string)
 +  c~append("123456789")
@@ -309,12 +356,12 @@
 +  c~reset("x")
 +
 +::method test_copy
-+  c = .CRC32~new~append("12345")
++  c = .Checksum["CRC32"]~new~append("12345")
 +  d = c~copy
 +  c~append("6789")
 +  d~append("abcd")
 +  self~assertSame("CBF43926", c~string)
-+  self~assertSame(.CRC32~of("12345abcd"), d~string)
++  self~assertSame(.Checksum["CRC32"]~of("12345abcd"), d~string)
 +
 +--------------------------------------------------------------------------
 +-- files and streams
@@ -322,39 +369,39 @@
 +
 +::method test_file_empty
 +  f = self~tempFile("")
-+  self~assertSame("00000000", .CRC32~of(f))
++  self~assertSame("00000000", .Checksum["CRC32"]~of(f))
 +  f~delete
 +
 +::method test_file_small
 +  f = self~tempFile("123456789")
-+  self~assertSame("CBF43926", .CRC32~of(f))
-+  self~assertSame("CBF43926", .CRC32~new~append(f)~string)
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(f))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~new~append(f)~string)
 +  -- twice: the file is closed after the first
-+  self~assertSame(.CRC32~of("123456789123456789"), .CRC32~of(f, f))
++  self~assertSame(.Checksum["CRC32"]~of("123456789123456789"), .Checksum["CRC32"]~of(f, f))
 +  f~delete
 +
 +::method test_file_binary
 +  -- no line-end or codepage conversion
 +  s = xrange('00'x, 'FF'x) || "0d0a"x || "0a"x || "0d"x || "1a"x
 +  f = self~tempFile(s)
-+  self~assertSame(.CRC32~of(s), .CRC32~of(f))
++  self~assertSame(.Checksum["CRC32"]~of(s), .Checksum["CRC32"]~of(f))
 +  f~delete
 +
 +::method test_file_large
 +  -- larger than the internal buffer (1 MB)
 +  s = self~bytes(3000001)
 +  f = self~tempFile(s)
-+  self~assertSame("1DE30809", .CRC32~of(f))
-+  self~assertSame(.CRC32~of("x" || s || "y"), .CRC32~of("x", f, "y"))
++  self~assertSame("1DE30809", .Checksum["CRC32"]~of(f))
++  self~assertSame(.Checksum["CRC32"]~of("x" || s || "y"), .Checksum["CRC32"]~of("x", f, "y"))
 +  f~delete
 +
 +::method test_stream_from_start
 +  f = self~tempFile("123456789")
 +  s = .Stream~new(f~absolutePath)
-+  self~assertSame("CBF43926", .CRC32~of(s))     -- opened by append
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s))     -- opened by append
 +  s~close
 +  s = .Stream~new(f~absolutePath)~~open("read")
-+  self~assertSame("CBF43926", .CRC32~of(s))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s))
 +  s~close
 +  f~delete
 +
@@ -362,7 +409,7 @@
 +  f = self~tempFile("abc123456789")
 +  s = .Stream~new(f~absolutePath)~~open("read")
 +  self~assertSame("abc", s~charin(, 3))
-+  self~assertSame("CBF43926", .CRC32~of(s))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s))
 +  -- closed at the end
 +  self~assertSame("UNKNOWN", s~state)
 +  f~delete
@@ -371,14 +418,14 @@
 +  -- the example of the documentation: a new Stream object reads from the start
 +  f = self~tempFile("123456789")
 +  s = .Stream~new(f~absolutePath)
-+  self~assertSame("CBF43926", .CRC32~of(s))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s))
 +  self~assertSame("UNKNOWN", s~state)
 +  -- opened by the caller: closed too
 +  s~open("read")
-+  self~assertSame("CBF43926", .CRC32~of(s))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s))
 +  self~assertSame("UNKNOWN", s~state)
 +  -- and it can be used again: it is opened again, from the start
-+  self~assertSame("CBF43926", .CRC32~of(s))
++  self~assertSame("CBF43926", .Checksum["CRC32"]~of(s))
 +  f~delete
 +
 +::method test_stream_large
@@ -386,7 +433,7 @@
 +  f = self~tempFile(str)
 +  s = .Stream~new(f~absolutePath)~~open("read")
 +  self~assertSame(1, s~charin(, 1)~length)
-+  self~assertSame(.CRC32~of(str~substr(2)), .CRC32~of(s))
++  self~assertSame(.Checksum["CRC32"]~of(str~substr(2)), .Checksum["CRC32"]~of(s))
 +  s~close
 +  f~delete
 +
@@ -394,7 +441,7 @@
 +  do n over 0, 1, 7, 8, 9, 65535, 65536, 65537, 1048575, 1048576, 1048577
 +    s = self~bytes(n)
 +    f = self~tempFile(s)
-+    self~assertSame(.CRC32~of(s), .CRC32~of(f), "length" n)
++    self~assertSame(.Checksum["CRC32"]~of(s), .Checksum["CRC32"]~of(f), "length" n)
 +    f~delete
 +  end
 +
@@ -404,61 +451,61 @@
 +
 +::method test_error_wrong_class
 +  self~expectSyntax((93.989, 1, "a String, a MutableBuffer, a File, an InputStream, a Monitor, a Stem, an OrderedCollection or an object with a MAKEARRAY method", "an Object"))
-+  .CRC32~of(.object~new)
++  .Checksum["CRC32"]~of(.object~new)
 +
 +::method test_error_wrong_class_argument_number
 +  self~expectSyntax((93.989, 3, "a String, a MutableBuffer, a File, an InputStream, a Monitor, a Stem, an OrderedCollection or an object with a MAKEARRAY method", "a Directory"))
-+  .CRC32~new~append("a", "b", .array~of("c", .directory~new))
++  .Checksum["CRC32"]~new~append("a", "b", .array~of("c", .directory~new))
 +
 +::method test_error_wrong_class_in_collection
 +  self~expectSyntax(93.989)
-+  .CRC32~of("a", .array~of("b", .directory~new))
++  .Checksum["CRC32"]~of("a", .array~of("b", .directory~new))
 +
 +::method test_error_crc32_object
-+  -- a .CRC32 is not data, although it has a STRING method
++  -- a .Checksum["CRC32"] is not data, although it has a STRING method
 +  self~expectSyntax(93.989)
-+  .CRC32~of(.CRC32~new)
++  .Checksum["CRC32"]~of(.Checksum["CRC32"]~new)
 +
 +::method test_error_directory_collection
 +  -- a Directory is not an OrderedCollection
 +  self~expectSyntax(93.989)
-+  .CRC32~of(.directory~new)
++  .Checksum["CRC32"]~of(.directory~new)
 +
 +::method test_error_omitted
 +  self~expectSyntax(93.903)
-+  .CRC32~of("a", , "b")
++  .Checksum["CRC32"]~of("a", , "b")
 +
 +::method test_error_omitted_append
 +  self~expectSyntax(93.903)
-+  .CRC32~new~append(, "b")
++  .Checksum["CRC32"]~new~append(, "b")
 +
 +::method test_error_file_not_found
 +  self~expectSyntax(98.999)
-+  .CRC32~of(.File~new("crc32-no-such-file-" || random(1, 99999), .File~temporaryPath))
++  .Checksum["CRC32"]~of(.File~new("checksum-no-such-file-" || random(1, 99999), .File~temporaryPath))
 +
 +::method test_error_directory
 +  -- a Stream cannot open a directory: the error of a File that cannot be
 +  -- opened, with the result of OPEN
 +  self~expectSyntax(98.999)
-+  .CRC32~of(.File~new(.File~temporaryPath))
++  .Checksum["CRC32"]~of(.File~new(.File~temporaryPath))
 +
 +::method test_error_loop
 +  a = .array~of("a")
 +  a[2] = a
 +  self~expectSyntax((93.988, 1))
-+  .CRC32~of(a)
++  .Checksum["CRC32"]~of(a)
 +
 +::method test_error_loop_indirect
 +  a = .array~of("a")
 +  l = .list~of("b", a)
 +  a~append(l)
 +  self~expectSyntax((93.988, 1))
-+  .CRC32~of(l)
++  .Checksum["CRC32"]~of(l)
 +
 +::method test_error_receiver_unchanged
-+  c = .CRC32~new~append("12345")
++  c = .Checksum["CRC32"]~new~append("12345")
 +  before = c~string
-+  do bad over .object~new, .array~of("x", .object~new), .File~new("crc32-no-such-file", .File~temporaryPath)
++  do bad over .object~new, .array~of("x", .object~new), .File~new("checksum-no-such-file", .File~temporaryPath)
 +    self~assertTrue(self~appendFails(c, bad))
 +    self~assertSame(before, c~string)
 +  end
@@ -466,10 +513,10 @@
 +  self~assertSame("CBF43926", c~string)
 +
 +
-+::class "crc32.testString" subclass String
++::class "checksum.testString" subclass String
 +
 +-- an InputStream that is not a Stream, over a string
-+::class "crc32.testInputStream" subclass InputStream
++::class "checksum.testInputStream" subclass InputStream
 +::method init
 +  expose data pos
 +  use strict arg data
@@ -489,11 +536,11 @@
 +  return 0
 +
 +-- not a collection, with a MAKEARRAY method
-+::class "crc32.testLines"
++::class "checksum.testLines"
 +::method makeArray
 +  return .array~of("1234", "56789")
 
-Property changes on: ooRexx/extensions/crc32/crc32.testGroup
+Property changes on: ooRexx/extensions/checksum/checksum.testGroup
 ___________________________________________________________________
 Added: svn:eol-style
 ## -0,0 +1 ##
