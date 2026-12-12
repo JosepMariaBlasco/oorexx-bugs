@@ -91,19 +91,22 @@ jobs:
       - name: Probe
         if: inputs.probe != ''
         continue-on-error: true
+        # macOS has no timeout(1): the step's limit stands in for it
+        timeout-minutes: 20
         run: |
           rexx -v | head -1
           for k in 1 2 3 4 5; do
             echo "=== run $k" | tee -a probe.log
-            timeout 300 rexx repo/probes/${{ inputs.probe }} ${{ inputs.probeargs }} < /dev/null 2>&1 | tee -a probe.log
+            rexx repo/probes/${{ inputs.probe }} ${{ inputs.probeargs }} < /dev/null 2>&1 | tee -a probe.log
           done
       - name: Test group
         continue-on-error: true
+        timeout-minutes: 30
         run: |
           cd src-${{ matrix.variant }}/test
           for k in $(seq ${{ inputs.repeat }}); do
             echo "=== run $k" | tee -a $GITHUB_WORKSPACE/group.log
-            timeout 900 rexx testOORexx.rex -s -S -f $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1
+            rexx testOORexx.rex -s -S -f $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1
           done
           grep -E "^=== run|Tests ran|Failures:|Errors:|Test: " $GITHUB_WORKSPACE/group.log
       - name: Full suite
