@@ -1,5 +1,6 @@
---- a/CMakeLists.txt
-+++ b/CMakeLists.txt
+diff -ruN a/main/CMakeLists.txt b/main/CMakeLists.txt
+--- a/CMakeLists.txt	2026-12-12 15:32:02.769078066 +0100
++++ b/CMakeLists.txt	2026-12-12 15:32:02.864420038 +0100
 @@ -605,6 +605,7 @@
  set (build_extensions_dateparser_dir ${build_extensions_dir}/dateparser)
  set (build_extensions_rxmath_dir ${build_extensions_dir}/rxmath)
@@ -70,8 +71,9 @@
     install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxsock.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
         CONFIGURATIONS Debug RelWithDebInfo)
     install(FILES ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/rxsubcom.pdb COMPONENT Core DESTINATION ${INSTALL_EXECUTABLE_DIR}
---- a/api/oorexxerrors.h
-+++ b/api/oorexxerrors.h
+diff -ruN a/main/api/oorexxerrors.h b/main/api/oorexxerrors.h
+--- a/api/oorexxerrors.h	2026-12-12 15:32:02.769263558 +0100
++++ b/api/oorexxerrors.h	2026-12-12 15:32:03.005314829 +0100
 @@ -638,6 +638,8 @@
  #define Rexx_Error_Incorrect_method_variable_name                         93985
  #define Rexx_Error_Incorrect_method_error_number                          93986
@@ -81,9 +83,10 @@
  #define Rexx_Error_No_method                                              97000
  #define Rexx_Error_No_method_name                                         97001
  #define Rexx_Error_No_method_private                                      97002
---- /dev/null
-+++ b/extensions/checksum/checksum.cls
-@@ -0,0 +1,283 @@
+diff -ruN a/main/extensions/checksum/checksum.cls b/main/extensions/checksum/checksum.cls
+--- a/extensions/checksum/checksum.cls	1970-01-01 01:00:00.000000000 +0100
++++ b/extensions/checksum/checksum.cls	2026-12-12 15:32:02.916709087 +0100
+@@ -0,0 +1,294 @@
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
 +/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
@@ -124,11 +127,11 @@
 +/******************************************************************************/
 +/* checksum.cls: the .Checksum class (RFE #687)                               */
 +/*                                                                            */
-+/*   say .Checksum["CRC32"]~of("123456789")             -- CBF43926           */
++/*   say .Checksum["CRC32"]~for("123456789")            -- CBF43926           */
 +/*   crc = .Checksum["CRC32"]~new                                             */
 +/*   crc~append("12345")~append("6789")                                       */
 +/*   say crc                                             -- CBF43926          */
-+/*   say .Checksum["CRC32"]~of(.Stream~new("download.zip"))  -- a whole file  */
++/*   say .Checksum["CRC32"]~for(.Stream~new("download.zip")) -- a whole file  */
 +/*                                                                            */
 +/* .Checksum is abstract.  .Checksum[name] returns the class of an            */
 +/* algorithm, a private subclass of .Checksum; .Checksum~algorithms lists     */
@@ -138,7 +141,7 @@
 +/*   upper-case hexadecimal digits.  It detects accidental changes in data;   */
 +/*   it is not a cryptographic hash.                                          */
 +/*                                                                            */
-+/* The data that can be given to APPEND and OF, any number of arguments:      */
++/* The data that can be given to APPEND and FOR, any number of arguments:     */
 +/*   - a String: its characters;                                              */
 +/*   - a MutableBuffer: its current contents;                                 */
 +/*   - a Stream: from its current read position to its end (opened for        */
@@ -170,13 +173,24 @@
 +    raise syntax 93.914 array(1, algorithms~allIndexes~sort~makeString("L", ", "), name)
 +  return class
 +
++/* .Checksum~name: the same as .Checksum[name], for a name that is a valid  */
++/* message name (Rony). Anything else is a message .Checksum does not      */
++/* understand: another receiver (a subclass), arguments, or no such name.  */
++::method unknown class
++  use arg name, args
++  if self == .Checksum, args~items == 0 then do
++    class = checksumAlgorithms()[name]
++    if class \== .nil then return class
++  end
++  raise syntax 97.1 array(self, name)
++
 +/* the names of the algorithms, sorted */
 +::method algorithms class
 +  use strict arg
 +  return checksumAlgorithms()~allIndexes~sort
 +
-+/* OF(data, ...): the checksum of the data */
-+::method of class
++/* FOR(data, ...): the checksum of the data */
++::method for class
 +  algorithm = checksumAlgorithmOf(self)
 +  state = checksumAppend(algorithm, checksumInitial(algorithm), arg(1, "A"), arg())
 +  return checksumFinish(algorithm, state)
@@ -367,15 +381,9 @@
 +  if failed then
 +    raise syntax 98.974 array(stream~qualify)
 +  return state
-
-Property changes on: extensions/checksum/checksum.cls
-___________________________________________________________________
-Added: svn:eol-style
-## -0,0 +1 ##
-+native
-\ No newline at end of property
---- /dev/null
-+++ b/extensions/checksum/rxchecksum.cpp
+diff -ruN a/main/extensions/checksum/rxchecksum.cpp b/main/extensions/checksum/rxchecksum.cpp
+--- a/extensions/checksum/rxchecksum.cpp	1970-01-01 01:00:00.000000000 +0100
++++ b/extensions/checksum/rxchecksum.cpp	2026-12-12 15:32:02.916465174 +0100
 @@ -0,0 +1,164 @@
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
@@ -541,15 +549,9 @@ Added: svn:eol-style
 +
 +// package loading stub.
 +OOREXX_GET_PACKAGE(rxchecksum);
-
-Property changes on: extensions/checksum/rxchecksum.cpp
-___________________________________________________________________
-Added: svn:eol-style
-## -0,0 +1 ##
-+native
-\ No newline at end of property
---- a/interpreter/messages/RexxErrorCodes.h
-+++ b/interpreter/messages/RexxErrorCodes.h
+diff -ruN a/main/interpreter/messages/RexxErrorCodes.h b/main/interpreter/messages/RexxErrorCodes.h
+--- a/interpreter/messages/RexxErrorCodes.h	2026-12-12 15:32:02.784165474 +0100
++++ b/interpreter/messages/RexxErrorCodes.h	2026-12-12 15:32:02.976387285 +0100
 @@ -640,6 +640,8 @@
  Error_Incorrect_method_variable_name                         = 93985,
  Error_Incorrect_method_error_number                          = 93986,
@@ -559,8 +561,9 @@ Added: svn:eol-style
  Error_No_method                                              = 97000,
  Error_No_method_name                                         = 97001,
  Error_No_method_private                                      = 97002,
---- a/interpreter/messages/RexxErrorMessages.h
-+++ b/interpreter/messages/RexxErrorMessages.h
+diff -ruN a/main/interpreter/messages/RexxErrorMessages.h b/main/interpreter/messages/RexxErrorMessages.h
+--- a/interpreter/messages/RexxErrorMessages.h	2026-12-12 15:32:02.784208977 +0100
++++ b/interpreter/messages/RexxErrorMessages.h	2026-12-12 15:32:02.976428260 +0100
 @@ -642,6 +642,8 @@
      MESSAGE(Error_Incorrect_method_variable_name, "Incorrect variable name; found \"&1\".")
      MESSAGE(Error_Incorrect_method_error_number, "Method argument &1 must be an error number nn.nnn; found \"&2\".")
@@ -570,8 +573,9 @@ Added: svn:eol-style
      MESSAGE(Error_No_method, "Object method not found.")
      MESSAGE(Error_No_method_name, "Object \"&1\" does not understand message \"&2\".")
      MESSAGE(Error_No_method_private, "Object \"&1\" cannot accept private message \"&2\" from this context.")
---- a/interpreter/messages/RexxMessageNumbers.h
-+++ b/interpreter/messages/RexxMessageNumbers.h
+diff -ruN a/main/interpreter/messages/RexxMessageNumbers.h b/main/interpreter/messages/RexxMessageNumbers.h
+--- a/interpreter/messages/RexxMessageNumbers.h	2026-12-12 15:32:02.784256486 +0100
++++ b/interpreter/messages/RexxMessageNumbers.h	2026-12-12 15:32:02.976474998 +0100
 @@ -818,6 +818,8 @@
  #define Error_Invalid_argument_data_msg                              898
  #define Error_Invalid_argument_omitted_when_msg                      899
@@ -581,8 +585,9 @@ Added: svn:eol-style
  
  
  #endif
---- a/interpreter/messages/RexxMessageTable.h
-+++ b/interpreter/messages/RexxMessageTable.h
+diff -ruN a/main/interpreter/messages/RexxMessageTable.h b/main/interpreter/messages/RexxMessageTable.h
+--- a/interpreter/messages/RexxMessageTable.h	2026-12-12 15:32:02.784293818 +0100
++++ b/interpreter/messages/RexxMessageTable.h	2026-12-12 15:32:02.976508193 +0100
 @@ -641,6 +641,8 @@
        MINOR(Error_Incorrect_method_variable_name)
        MINOR(Error_Incorrect_method_error_number)
@@ -592,8 +597,9 @@ Added: svn:eol-style
    MAJOR(Error_No_method)
        MINOR(Error_No_method_name)
        MINOR(Error_No_method_private)
---- a/interpreter/messages/errnums.xml
-+++ b/interpreter/messages/errnums.xml
+diff -ruN a/main/interpreter/messages/errnums.xml b/main/interpreter/messages/errnums.xml
+--- a/interpreter/messages/errnums.xml	2026-12-12 15:32:02.784331700 +0100
++++ b/interpreter/messages/errnums.xml	2026-12-12 15:32:02.976547093 +0100
 @@ -3949,6 +3949,18 @@
  <para>Object variable <emphasis role="italic">variable</emphasis> must be an instance of the <emphasis role="italic">class</emphasis> class.</para>
  </listitem>
@@ -613,8 +619,9 @@ Added: svn:eol-style
  </variablelist>
  </section>
  <section id="ERR97">
---- a/interpreter/messages/rexxmsg.xml
-+++ b/interpreter/messages/rexxmsg.xml
+diff -ruN a/main/interpreter/messages/rexxmsg.xml b/main/interpreter/messages/rexxmsg.xml
+--- a/interpreter/messages/rexxmsg.xml	2026-12-12 15:32:02.784441448 +0100
++++ b/interpreter/messages/rexxmsg.xml	2026-12-12 15:32:02.977420253 +0100
 @@ -5595,6 +5595,24 @@
          <SymbolicName>Error_Incorrect_method_object_variable</SymbolicName>
          <Text>Object variable <Sub position="1" name="variable"/> must be an instance of the <Sub position="2" name="class"/> class.</Text>
@@ -640,8 +647,9 @@ Added: svn:eol-style
      </Subcodes>
    </Message>
    <Message>
---- a/platform/windows/install/cpack.nsi
-+++ b/platform/windows/install/cpack.nsi
+diff -ruN a/main/platform/windows/install/cpack.nsi b/main/platform/windows/install/cpack.nsi
+--- a/platform/windows/install/cpack.nsi	2026-12-12 15:32:02.787043860 +0100
++++ b/platform/windows/install/cpack.nsi	2026-12-12 15:32:02.989577399 +0100
 @@ -324,6 +324,7 @@
    ${File} "${BINDIR}\" "rxsock.dll"
    ${File} "${BINDIR}\" "oosockets.dll"
@@ -658,8 +666,9 @@ Added: svn:eol-style
    ${File} "${BINDIR}\" "rxftp.cls"
    ${File} "${BINDIR}\" "csvStream.cls"
    ${File} "${BINDIR}\" "orexxole.cls"
---- a/platform/windows/install/oorexx.nsi
-+++ b/platform/windows/install/oorexx.nsi
+diff -ruN a/main/platform/windows/install/oorexx.nsi b/main/platform/windows/install/oorexx.nsi
+--- a/platform/windows/install/oorexx.nsi	2026-12-12 15:32:02.787171353 +0100
++++ b/platform/windows/install/oorexx.nsi	2026-12-12 15:32:02.989845967 +0100
 @@ -322,6 +322,7 @@
    ${File} "${BINDIR}\" "rxsock.dll"
    ${File} "${BINDIR}\" "oosockets.dll"
