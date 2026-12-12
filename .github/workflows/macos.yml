@@ -1,0 +1,126 @@
+name: macos
+
+# Builds a revision with and without a patch set on macOS (Apple silicon)
+# and runs a test group, optionally a probe and the full suite.
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        required: true
+      patchset:
+        description: directory under patches/
+        required: true
+      group:
+        description: test group to run (path under test/trunk)
+        default: ooRexx/extensions/rxsock/socketClass.testGroup
+      repeat:
+        description: how many times to run the test group
+        default: "3"
+      probe:
+        description: "Rexx program under probes/ to run five times (empty: none)"
+        default: ""
+      probeargs:
+        description: arguments for the probe
+        default: ""
+      suite:
+        description: run the full suite too (yes/no)
+        default: "no"
+
+env:
+  REV: ${{ inputs.rev }}
+  PATCHSET: ${{ inputs.patchset }}
+  GROUP: ${{ inputs.group }}
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    # Debian's packages, not Ubuntu's: ubuntu.com's archives are sometimes down
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export trunk and apply the patch set
+        run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion patch ca-certificates > /dev/null && break
+            sleep 20
+          done
+          lvl=$(svn info -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk --show-item last-changed-revision)
+          echo "build level $lvl"
+          for variant in clean patched; do
+            svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk src-$variant/main
+            svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/test/trunk src-$variant/test
+            echo $lvl > src-$variant/bldlvl.txt
+          done
+          if [ -f patches/$PATCHSET/main.patch ]; then (cd src-patched/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
+          if [ -f patches/$PATCHSET/test.patch ]; then (cd src-patched/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
+          if [ -f patches/$PATCHSET/test.patch ]; then (cd src-clean/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
+          tar czf src-clean.tgz src-clean; tar czf src-patched.tgz src-patched
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources-macos
+          path: "*.tgz"
+
+  macos:
+    needs: source
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [clean, patched]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources-macos
+      - name: Unpack
+        run: tar xzf src-${{ matrix.variant }}.tgz
+      - name: Build
+        run: |
+          mkdir build && cd build
+          cmake -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=$(cat ../src-${{ matrix.variant }}/bldlvl.txt) \
+                -DCMAKE_INSTALL_PREFIX=$GITHUB_WORKSPACE/inst ../src-${{ matrix.variant }}/main > ../cmake.log 2>&1 || { cat ../cmake.log; exit 1; }
+          grep "Revision Number" ../cmake.log || true
+          make -j3 > ../make.log 2>&1 || { tail -50 ../make.log; exit 1; }
+          make install > ../install.log 2>&1 || { tail -50 ../install.log; exit 1; }
+          grep -i "warning:" ../make.log | grep -i rxsock || true
+          echo "$GITHUB_WORKSPACE/inst/bin" >> $GITHUB_PATH
+          echo "DYLD_LIBRARY_PATH=$GITHUB_WORKSPACE/inst/lib" >> $GITHUB_ENV
+      - name: Probe
+        if: inputs.probe != ''
+        continue-on-error: true
+        run: |
+          rexx -v | head -1
+          for k in 1 2 3 4 5; do
+            echo "=== run $k" | tee -a probe.log
+            timeout 300 rexx repo/probes/${{ inputs.probe }} ${{ inputs.probeargs }} < /dev/null 2>&1 | tee -a probe.log
+          done
+      - name: Test group
+        continue-on-error: true
+        run: |
+          cd src-${{ matrix.variant }}/test
+          for k in $(seq ${{ inputs.repeat }}); do
+            echo "=== run $k" | tee -a $GITHUB_WORKSPACE/group.log
+            timeout 900 rexx testOORexx.rex -s -S -f $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1
+          done
+          grep -E "^=== run|Tests ran|Failures:|Errors:|Test: " $GITHUB_WORKSPACE/group.log
+      - name: Full suite
+        if: inputs.suite == 'yes'
+        continue-on-error: true
+        timeout-minutes: 60
+        run: |
+          cd src-${{ matrix.variant }}/test
+          rexx testOORexx.rex -s < /dev/null > $GITHUB_WORKSPACE/suite.log 2>&1
+          grep -E "Tests ran|Failures:|Errors:|Test: " $GITHUB_WORKSPACE/suite.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-logs-${{ matrix.variant }}
+          path: |
+            cmake.log
+            make.log
+            probe.log
+            group.log
+            suite.log
