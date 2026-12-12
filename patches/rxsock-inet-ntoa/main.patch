@@ -1,0 +1,96 @@
+Index: extensions/rxsock/rxsock.cpp
+===================================================================
+--- a/extensions/rxsock/rxsock.cpp	(revision 13980)
++++ b/extensions/rxsock/rxsock.cpp	(working copy)
+@@ -349,10 +349,25 @@
+     /*---------------------------------------------------------------
+      * set address
+      *---------------------------------------------------------------*/
+-    stem.setValue("ADDR", context->String(inet_ntoa(pSockAddr->sin_addr)));
++    stem.setValue("ADDR", addrToString(context, pSockAddr->sin_addr));
+ }
+ 
+ /*------------------------------------------------------------------
++ * an IPv4 address in dotted decimal, as inet_ntoa() writes it
++ * (inet_ntoa() returns a static buffer, which some systems, macOS
++ * among them, share between all threads; native routines run at the
++ * same time on several threads, so the address is formatted here)
++ *------------------------------------------------------------------*/
++RexxStringObject addrToString(RexxCallContext *context, in_addr addr)
++{
++    const unsigned char *bytes = (const unsigned char *)&addr;   // network byte order
++    char text[16];                                                // "255.255.255.255"
++
++    snprintf(text, sizeof(text), "%u.%u.%u.%u", bytes[0], bytes[1], bytes[2], bytes[3]);
++    return context->String(text);
++}
++
++/*------------------------------------------------------------------
+  * serialise use of the non-reentrant resolver calls
+  *------------------------------------------------------------------*/
+ std::mutex &resolverLock()
+@@ -410,13 +425,13 @@
+      *  variablename.addr.0 is the count and variablename.addr.n each one
+      *---------------------------------------------------------------*/
+     addr.s_addr = host.addrs.empty() ? 0 : host.addrs[0];
+-    stem.setValue("ADDR", context->String(inet_ntoa(addr)));
++    stem.setValue("ADDR", addrToString(context, addr));
+ 
+     for (count = 0; count < host.addrs.size(); count++)
+     {
+         snprintf(szBuffer, sizeof(szBuffer), "ADDR.%d", (int)count + 1);
+         addr.s_addr = host.addrs[count];
+-        stem.setValue(szBuffer, context->String(inet_ntoa(addr)));
++        stem.setValue(szBuffer, addrToString(context, addr));
+     }
+     stem.setValue("ADDR.0", context->WholeNumber(count));
+ }
+Index: extensions/rxsock/rxsock.h
+===================================================================
+--- a/extensions/rxsock/rxsock.h	(revision 13980)
++++ b/extensions/rxsock/rxsock.h	(working copy)
+@@ -82,6 +82,7 @@
+  * convert a sockaddr to a stemmed variable
+  *------------------------------------------------------------------*/
+ void sockAddrToStem(RexxCallContext *context, sockaddr_in *pSockAddr, StemManager &stem);
++RexxStringObject addrToString(RexxCallContext *context, in_addr addr);
+ 
+ /*------------------------------------------------------------------
+  * convert a hostent to a stemmed variable
+Index: extensions/rxsock/rxsockfn.cpp
+===================================================================
+--- a/extensions/rxsock/rxsockfn.cpp	(revision 13980)
++++ b/extensions/rxsock/rxsockfn.cpp	(working copy)
+@@ -403,7 +403,7 @@
+         return context->String("0.0.0.0");
+     }
+     ia.s_addr = (*(uint32_t *)pHostEnt->h_addr);// in network byte order already
+-    return context->String(inet_ntoa(ia));
++    return addrToString(context, ia);
+ #elif defined(HAVE_GETIFADDRS)
+     struct ifaddrs* tifaddrs;
+     if (getifaddrs(&tifaddrs)) {
+@@ -430,7 +430,7 @@
+       }
+     }
+     freeifaddrs(tifaddrs);
+-    return context->String(inet_ntoa(ia));
++    return addrToString(context, ia);
+ #elif !defined(WIN32)                                 // temporary measure to cater for all *NIXes
+ #define h_addr h_addr_list[0]                 // NOTE the #else never active -> REVISE
+ 
+@@ -459,12 +459,12 @@
+         setErrno(context, false);
+         return context->String("0.0.0.0");
+     }
+-    return context->String(inet_ntoa(ia));
++    return addrToString(context, ia);
+ #else
+     ia.s_addr = htonl(gethostid());
+     // set the errno information
+     setErrno(context, true);
+-    return context->String(inet_ntoa(ia));
++    return addrToString(context, ia);
+ #endif
+ }
+ 
