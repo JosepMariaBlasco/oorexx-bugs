@@ -1,0 +1,92 @@
+name: sanitizers
+
+# Builds ooRexx from SVN with AddressSanitizer and UndefinedBehaviorSanitizer
+# (Linux, gcc), runs the test suite one group per process, and lists the
+# sanitizers' reports in the run's summary, apart from those already known
+# (sanitizers/known.txt). The job fails if there is a report not listed there.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+      patchset:
+        description: directory under patches/ (empty for none)
+        default: ""
+      groups:
+        description: test groups, space-separated paths under test/trunk (empty for all)
+        default: ""
+
+env:
+  REV: ${{ inputs.rev || 'HEAD' }}
+  PATCHSET: ${{ inputs.patchset }}
+  GROUPS: ${{ inputs.groups }}
+
+jobs:
+  sanitizers:
+    runs-on: ubuntu-latest
+    # Debian's packages, not Ubuntu's: ubuntu.com's archives are sometimes down
+    container: debian:bookworm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 600 apt-get install -y -qq subversion patch cmake g++ make python3 ca-certificates > /dev/null && break
+            sleep 20
+          done
+          gcc --version | head -1
+      - name: Export trunk and apply the patch set
+        run: |
+          rev=$(svn info -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk --show-item last-changed-revision)
+          echo "main/trunk at r$rev"
+          echo "LVL=$rev" >> $GITHUB_ENV
+          svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk src/main
+          svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/test/trunk src/test
+          if [ -n "$PATCHSET" ]; then
+            if [ -f patches/$PATCHSET/main.patch ]; then (cd src/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
+            if [ -f patches/$PATCHSET/test.patch ]; then (cd src/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
+          fi
+      - name: Build
+        run: |
+          # vptr: the interpreter restores its objects from rexx.img with the
+          # virtual tables patched in, which UBSan's vptr check takes for errors
+          F="-fsanitize=address,undefined -fno-sanitize=vptr -fsanitize-recover=address,undefined -fno-omit-frame-pointer -g"
+          L="-fsanitize=address,undefined"
+          mkdir build && cd build
+          cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DORX_BLD_LVL=$LVL \
+                -DCMAKE_C_FLAGS="$F" -DCMAKE_CXX_FLAGS="$F" \
+                -DCMAKE_EXE_LINKER_FLAGS="$L" -DCMAKE_SHARED_LINKER_FLAGS="$L" -DCMAKE_MODULE_LINKER_FLAGS="$L" \
+                ../src/main > ../cmake.log 2>&1 || (cat ../cmake.log; exit 1)
+          # rexx.img is built by running the sanitized interpreter
+          ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 make -j$(nproc) > ../make.log 2>&1 || (tail -50 ../make.log; exit 1)
+          ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 bin/rexx -v
+      - name: Test groups, one process each
+        run: sanitizers/run.sh build src/test logs $GROUPS
+      - name: Summary
+        run: |
+          {
+            echo "ooRexx r$LVL${PATCHSET:+ with patches/$PATCHSET}, $(gcc --version | head -1)"
+            echo
+            awk 'NF==5 {n++; t+=$2; f+=$3; e+=$4; if ($1!=0 || $3!=0 || $4!=0) bad=bad "\n| " $5 " | " $1 " | " $2 " | " $3 " | " $4 " |"}
+                 END {print n " groups, " t " tests, " f " failures, " e " errors\n"
+                      if (bad != "") print "| group | rc | tests | failures | errors |\n|---|---|---|---|---|" bad}' logs/summary.txt
+            echo
+          } >> $GITHUB_STEP_SUMMARY
+          if python3 -I sanitizers/summarize.py logs src/main sanitizers/known.txt > reports.md; then echo "NEW=0" >> $GITHUB_ENV; else echo "NEW=1" >> $GITHUB_ENV; fi
+          cat reports.md >> $GITHUB_STEP_SUMMARY
+          cat reports.md
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sanitizer-logs
+          path: |
+            logs
+            make.log
+      - name: Fail on new reports
+        if: env.NEW != '0'
+        run: |
+          echo "Sanitizer reports not in sanitizers/known.txt: see the summary"
+          exit 1

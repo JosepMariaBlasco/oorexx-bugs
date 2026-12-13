@@ -1,0 +1,17 @@
+# Sanitizer reports already known on trunk, one per line:
+#   kind<TAB>file<TAB>what (a substring of the message; may be empty)
+# A report matches if its kind and the file of its first ooRexx frame match.
+# Lines move with every commit, so files, not lines. Found 13/12/2026 (r14004).
+#
+# ASan's frames are much bigger than normal ones: the deep-recursion tests
+# (SPECIAL, CALL, FORWARD, TRACE, Object...) overflow the stack. Not a bug.
+stack-overflow		
+# UBSan: undefined but harmless today (see the findings of 13/12/2026)
+nonnull-attribute	interpreter/execution/CPPCode.cpp	null pointer passed as argument 2
+nonnull-attribute	interpreter/classes/StringClass.hpp	null pointer passed as argument 2
+shift	interpreter/classes/NumberStringMath2.cpp	left shift of negative value
+shift	interpreter/classes/IntegerClass.cpp	left shift of negative value
+alignment	interpreter/classes/StringClass.cpp	misaligned address
+null	interpreter/concurrency/Activity.cpp	member call on null pointer
+null	interpreter/execution/RexxActivation.cpp	member call on null pointer
+overflow	interpreter/runtime/RexxUtilCommon.cpp	signed integer overflow

@@ -21,6 +21,12 @@ material.
   of a revision with a patch set (target `nsis_template_installer`, NSIS and
   the PDFs from SourceForge) and runs one test group. Run it with
   `gh workflow run windows-installer.yml -f patchset=... -f suffix=...`.
+- `.github/workflows/sanitizers.yml`: builds a revision (with a patch set,
+  optionally) with AddressSanitizer and UBSan on Linux (gcc, `debian:bookworm`),
+  runs the test groups one process each (`sanitizers/run.sh`), and lists the
+  reports in the run's summary (`sanitizers/summarize.py`); it fails on a
+  report not in `sanitizers/known.txt`. About 1-2 hours for the whole suite:
+  `gh api -X POST repos/JosepMariaBlasco/oorexx-bugs/actions/workflows/sanitizers.yml/dispatches -f ref=main -f inputs[rev]=HEAD`.
 - The `source` job of both runs in a `debian:bookworm` container: on
   11/11/2026 ubuntu.com's package archives did not resolve from the runners.
 
