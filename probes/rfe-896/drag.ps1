@@ -74,7 +74,7 @@ if ($h -eq [IntPtr]::Zero) {
   Write-Output "[$Mode] windows with a title: $($wins -join ' | ')"
   if (-not $p.HasExited) { $p.Kill() }
   Start-Sleep -Milliseconds 500
-  foreach ($f in $log, $so, $se) { if (Test-Path $f) { Write-Output "[$Mode] $f:"; Get-Content $f } }
+  foreach ($f in $log, $so, $se) { if (Test-Path $f) { Write-Output "[$Mode] ${f}:"; Get-Content $f } }
   exit 1
 }
 Start-Sleep -Milliseconds 500
@@ -103,6 +103,6 @@ try {
 
 [void][Drop]::PostMessage($h, 0x0111, [IntPtr]1, [IntPtr]::Zero)   # WM_COMMAND IDOK
 if (-not $p.WaitForExit(15000)) { $p.Kill(); Write-Output "[$Mode] rexx did not end; killed" }
-foreach ($f in $so, $se) { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "[$Mode] $f:"; Get-Content $f } }
+foreach ($f in $so, $se) { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "[$Mode] ${f}:"; Get-Content $f } }
 Write-Output "[$Mode] log:"
 Get-Content $log | ForEach-Object { Write-Output "  $_" }
