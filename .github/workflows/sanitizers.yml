@@ -27,7 +27,10 @@ jobs:
   sanitizers:
     runs-on: ubuntu-latest
     # Debian's packages, not Ubuntu's: ubuntu.com's archives are sometimes down
-    container: debian:bookworm
+    # privileged: to set vm.mmap_rnd_bits (see "Address space randomization")
+    container:
+      image: debian:bookworm
+      options: --privileged
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
@@ -63,6 +66,13 @@ jobs:
           # rexx.img is built by running the sanitized interpreter
           ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 make -j$(nproc) > ../make.log 2>&1 || (tail -50 ../make.log; exit 1)
           ASAN_OPTIONS=detect_leaks=0:detect_odr_violation=0 bin/rexx -v
+      - name: Address space randomization
+        run: |
+          # The runners randomize mmap with 32 bits; gcc 12's ASan cannot handle
+          # it and loops forever printing AddressSanitizer:DEADLYSIGNAL (run
+          # 49119539467: 8 to 73 GB of it per group). 28 bits is the old default.
+          echo "vm.mmap_rnd_bits was $(cat /proc/sys/vm/mmap_rnd_bits)"
+          sysctl -w vm.mmap_rnd_bits=28
       - name: Test groups, one process each
         run: sanitizers/run.sh build src/test logs $GROUPS
       - name: Summary
