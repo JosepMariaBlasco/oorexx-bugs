@@ -1,0 +1,43 @@
+# RFE #896 (ooDialog connectDropFiles): takes the patched build of a windows
+# run (artifact oorexx-patched) and drops files on an ooDialog dialog with a
+# real OLE drag (probes/rfe-896/drag.ps1), in each way of connecting.
+name: rfe-896
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: windows run id (patch set rfe-896)
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  drop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh run download ${{ inputs.run }} -R ${{ github.repository }} -n oorexx-patched -D oorexx
+          ls oorexx/bin | grep -i -E "rexx.exe|oodialog" || true
+      - name: Drop
+        shell: powershell
+        continue-on-error: true
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:PATH"
+          New-Item -ItemType Directory -Force out | Out-Null
+          & rexx -v
+          foreach ($m in 'init', 'later', 'sync', 'none') {
+            & powershell -STA -NoProfile -ExecutionPolicy Bypass -File probes\rfe-896\drag.ps1 -Mode $m -Rexx "$env:GITHUB_WORKSPACE\oorexx\bin\rexx.exe" -OutDir out
+          }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rfe-896
+          path: out/
