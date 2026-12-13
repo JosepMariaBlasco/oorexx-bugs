@@ -58,17 +58,23 @@ New-Item -ItemType Directory -Force $dir | Out-Null
 $files = @('one.txt', 'two words.txt', 'three.dat') | ForEach-Object {
   $f = Join-Path $dir $_; Set-Content $f "rfe 896"; $f }
 
-$p = Start-Process -FilePath $Rexx -ArgumentList "`"$PSScriptRoot\dropdlg.rex`" $Mode `"$log`"" -PassThru -NoNewWindow
+$so = Join-Path (Resolve-Path $OutDir) "rexx-$Mode.out"
+$se = Join-Path (Resolve-Path $OutDir) "rexx-$Mode.err"
+$p = Start-Process -FilePath $Rexx -ArgumentList "`"$PSScriptRoot\dropdlg.rex`" $Mode `"$log`"" -PassThru -NoNewWindow -RedirectStandardOutput $so -RedirectStandardError $se
 $title = "RFE 896 drop check $Mode"
 $h = [IntPtr]::Zero
-for ($i = 0; $i -lt 100 -and $h -eq [IntPtr]::Zero; $i++) {
+for ($i = 0; $i -lt 300 -and $h -eq [IntPtr]::Zero; $i++) {
   Start-Sleep -Milliseconds 200
   if ($p.HasExited) { break }
   $h = [Drop]::FindWindow($null, $title)
 }
 if ($h -eq [IntPtr]::Zero) {
   Write-Output "[$Mode] no dialog (rexx exited: $($p.HasExited))"
-  if (Test-Path $log) { Get-Content $log }
+  $wins = Get-Process | Where-Object { $_.MainWindowTitle } | ForEach-Object { "$($_.ProcessName): $($_.MainWindowTitle)" }
+  Write-Output "[$Mode] windows with a title: $($wins -join ' | ')"
+  if (-not $p.HasExited) { $p.Kill() }
+  Start-Sleep -Milliseconds 500
+  foreach ($f in $log, $so, $se) { if (Test-Path $f) { Write-Output "[$Mode] $f:"; Get-Content $f } }
   exit 1
 }
 Start-Sleep -Milliseconds 500
@@ -97,5 +103,6 @@ try {
 
 [void][Drop]::PostMessage($h, 0x0111, [IntPtr]1, [IntPtr]::Zero)   # WM_COMMAND IDOK
 if (-not $p.WaitForExit(15000)) { $p.Kill(); Write-Output "[$Mode] rexx did not end; killed" }
+foreach ($f in $so, $se) { if ((Test-Path $f) -and (Get-Item $f).Length) { Write-Output "[$Mode] $f:"; Get-Content $f } }
 Write-Output "[$Mode] log:"
 Get-Content $log | ForEach-Object { Write-Output "  $_" }
