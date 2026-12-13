@@ -94,7 +94,8 @@ public static class Drop {
 $log = Join-Path (Resolve-Path $OutDir) "dropdlg-$Mode.log"
 $dir = Join-Path $env:TEMP "rfe896"
 New-Item -ItemType Directory -Force $dir | Out-Null
-$files = @('one.txt', 'two words.txt', 'three.dat') | ForEach-Object {
+$intl = @(('caf' + [char]0xE9 + '.txt'), ([string][char]0x65E5 + [char]0x672C + '.txt'))
+$files = @('one.txt', 'two words.txt', 'three.dat') + $intl | ForEach-Object {
   $f = Join-Path $dir $_; Set-Content $f "rfe 896"; $f }
 
 $so = Join-Path (Resolve-Path $OutDir) "rexx-$Mode.out"
@@ -125,6 +126,7 @@ $targets = [ordered]@{
   'list box (101), 3 files'   = @([Drop]::Center($h, 101), $files)
   'empty space, one file'     = @([Drop]::Client($h, 3, 3), @($files[1]))
   'disabled button (102)'     = @([Drop]::Center($h, 102), @($files[2]))
+  'list box, two names not ASCII' = @([Drop]::Center($h, 101), @($files[3], $files[4]))
 }
 foreach ($k in $targets.Keys) {
   $pt = $targets[$k][0]

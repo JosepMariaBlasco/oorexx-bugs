@@ -62,6 +62,11 @@ return 0
   do f over files
     names = names || f || ";"
   end
+  hex = ""
+  do f over files
+    hex = hex || f~substr(f~lastPos("\") + 1)~c2x || ";"
+  end
+  .dropLog~lineout("hex|" || hex)
   .dropLog~lineout("drop|" || files~items || "|" || point~x || "|" || point~y || "|" || id || "|" || cls || "|" || names)
   lb = self~newListBox(101)
   do f over files
