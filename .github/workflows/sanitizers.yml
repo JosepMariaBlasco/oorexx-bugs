@@ -34,7 +34,7 @@ jobs:
       - name: Tools
         run: |
           for try in 1 2 3; do
-            timeout 300 apt-get update -qq > /dev/null && timeout 600 apt-get install -y -qq subversion patch cmake g++ make python3 ca-certificates > /dev/null && break
+            timeout 300 apt-get update -qq > /dev/null && timeout 600 apt-get install -y -qq subversion patch cmake g++ make python3 ca-certificates libncurses-dev libssl3 openssl > /dev/null && break
             sleep 20
           done
           gcc --version | head -1
