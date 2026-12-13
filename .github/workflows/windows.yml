@@ -114,10 +114,11 @@ jobs:
         run: |
           set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
           cd src-${{ matrix.variant }}\test
-          rem diagnostic: what -f's search (SysFileTree FOS) finds for the group
-          rexx -e "call SysFileTree '%GROUP%', 'f.', 'FOS'; say 'SysFileTree finds' f.0':'; do i = 1 to f.0; say ' ' f.i; end"
-          rexx -e "call SysFileTree '%GROUP:/=\%', 'f.', 'FOS'; say 'with backslashes,' f.0':'; do i = 1 to f.0; say ' ' f.i; end"
-          rexx testOORexx.rex -s -S -f %GROUP% < NUL > %GITHUB_WORKSPACE%\group.log 2>&1
+          rem run the group itself: -f also searches the subdirectories, and a group
+          rem with a namesake in one (SysFileTree's under platform\windows) gave
+          rem "No test containers found"
+          set PATH=%CD%\framework;%PATH%
+          rexx %GROUP% < NUL > %GITHUB_WORKSPACE%\group.log 2>&1
           type %GITHUB_WORKSPACE%\group.log
       - name: Full suite
         shell: cmd

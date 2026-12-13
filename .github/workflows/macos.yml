@@ -107,7 +107,9 @@ jobs:
           for k in $(seq ${{ inputs.repeat }}); do
             echo "=== run $k" | tee -a $GITHUB_WORKSPACE/group.log
             # a failing test makes rexx's rc nonzero, and the step's bash stops at it
-            rexx testOORexx.rex -s -S -f $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1 || true
+            # the group itself: -f also searches the subdirectories, and a group with
+            # a namesake in one (SysFileTree's under platform/windows) gave "No test containers found"
+            PATH=$PWD/framework:$PATH rexx $GROUP < /dev/null >> $GITHUB_WORKSPACE/group.log 2>&1 || true
           done
           grep -E "^=== run|Tests ran|Failures:|Errors:|Test: " $GITHUB_WORKSPACE/group.log
       - name: Full suite

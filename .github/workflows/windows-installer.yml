@@ -123,7 +123,11 @@ jobs:
           set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
           rexx -v
           cd src\test
-          rexx testOORexx.rex -s -S -f %GROUP% < NUL > %GITHUB_WORKSPACE%\group.log 2>&1
+          rem run the group itself: -f also searches the subdirectories, and a group
+          rem with a namesake in one (SysFileTree's under platform\windows) gave
+          rem "No test containers found"
+          set PATH=%CD%\framework;%PATH%
+          rexx %GROUP% < NUL > %GITHUB_WORKSPACE%\group.log 2>&1
           type %GITHUB_WORKSPACE%\group.log
       - name: Installer
         shell: cmd
