@@ -29,6 +29,7 @@ public static class Drop {
   [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   public const int GWL_EXSTYLE = -20, WS_EX_ACCEPTFILES = 0x10;
 
+  public static IntPtr Find(string title) { return FindWindow(null, title); }
   public static bool Accepts(IntPtr h) { return (GetWindowLong(h, GWL_EXSTYLE) & WS_EX_ACCEPTFILES) != 0; }
 
   public static POINT Center(IntPtr h, int id) {
@@ -66,7 +67,7 @@ $h = [IntPtr]::Zero
 for ($i = 0; $i -lt 300 -and $h -eq [IntPtr]::Zero; $i++) {
   Start-Sleep -Milliseconds 200
   if ($p.HasExited) { break }
-  $h = [Drop]::FindWindow($null, $title)
+  $h = [Drop]::Find($title)
 }
 if ($h -eq [IntPtr]::Zero) {
   Write-Output "[$Mode] no dialog (rexx exited: $($p.HasExited))"

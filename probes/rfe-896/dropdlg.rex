@@ -9,9 +9,10 @@
            sync   as init, with willReply 'SYNC'
            none   no connectDropFiles (the dialog must not accept files) */
 parse arg mode logFile
+logFile = logFile~strip~strip("B", '"')
 if logFile == "" then logFile = "dropdlg-"mode".log"
 .local~dropLog = .stream~new(logFile)
-.dropLog~open("WRITE REPLACE")
+if .dropLog~open("WRITE REPLACE") \== "READY:" then say "dropdlg: cannot open" logFile
 dlg = .DropCheck~new(mode)
 if dlg~initCode <> 0 then do
   .dropLog~lineout("error|the dialog could not be created ("dlg~initCode")")
