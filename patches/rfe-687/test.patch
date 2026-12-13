@@ -1,7 +1,8 @@
-diff -ruN a/test/ooRexx/extensions/checksum/checksum.testGroup b/test/ooRexx/extensions/checksum/checksum.testGroup
---- a/ooRexx/extensions/checksum/checksum.testGroup	1970-01-01 01:00:00.000000000 +0100
-+++ b/ooRexx/extensions/checksum/checksum.testGroup	2026-12-12 15:32:03.128807972 +0100
-@@ -0,0 +1,562 @@
+Index: ooRexx/extensions/checksum/checksum.testGroup
+===================================================================
+--- a/ooRexx/extensions/checksum/checksum.testGroup	(nonexistent)
++++ b/ooRexx/extensions/checksum/checksum.testGroup	(working copy)
+@@ -0,0 +1,576 @@
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
 +/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
@@ -159,6 +160,20 @@ diff -ruN a/test/ooRexx/extensions/checksum/checksum.testGroup b/test/ooRexx/ext
 +::method test_error_abstract_for
 +  self~expectSyntax((98.989, "Checksum"))
 +  .Checksum~for("abc")
++
++::method test_subclass_of_algorithm
++  -- a subclass of an algorithm inherits it, whatever its name
++  mine = .Checksum["CRC32"]~subclass("Mine")
++  self~assertSame("CBF43926", mine~for("123456789"))
++  crc = mine~new~append("12345")~append("6789")
++  self~assertTrue(crc~isA(.Checksum))
++  self~assertSame("CBF43926", crc~string)
++
++::method test_error_subclass_without_algorithm
++  -- a subclass of .Checksum that is not a subclass of an algorithm has none
++  mine = .Checksum~subclass("Mine")
++  self~expectSyntax((98.989, "Mine"))
++  mine~new
 +
 +--------------------------------------------------------------------------
 +-- check values
@@ -564,3 +579,14 @@ diff -ruN a/test/ooRexx/extensions/checksum/checksum.testGroup b/test/ooRexx/ext
 +::class "checksum.testLines"
 +::method makeArray
 +  return .array~of("1234", "56789")
+
+Property changes on: ooRexx/extensions/checksum/checksum.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
