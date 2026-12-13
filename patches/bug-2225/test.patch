@@ -1,0 +1,46 @@
+Index: ooRexx/extensions/hostemu/hostemu.testGroup
+===================================================================
+--- a/ooRexx/extensions/hostemu/hostemu.testGroup	(revision 14007)
++++ b/ooRexx/extensions/hostemu/hostemu.testGroup	(working copy)
+@@ -207,6 +207,41 @@
+   self~assertEquals(0, rc)
+   self~assertFalse(var('stem.0'), "with EXECIO option SKIP, stem.0 shouldn't have been set")
+ 
++-- a STEM name too long to be a variable name: rc 2008, and nothing is left
++-- open (it overflowed a fixed buffer, and could abort the process)
++::method test_execio_diskr_stem_too_long
++  address "hostemu"
++  do length over 251, 252, 400, 1000
++    "execio * diskr" self~diskrFile "(finis stem" copies("A", length - 1)"."
++    self~assertEquals(2008, rc, "STEM name of" length "characters")
++  end
++  -- the file was not left open: reading it again starts at the beginning
++  "execio * diskr" self~diskrFile "(finis stem STEM."
++  self~assertEquals(0, rc)
++  self~assertSameList(self~diskrLines, self~toArray(stem.))
++
++-- DISKW with a STEM name too long to be a variable name: rc 2008
++::method test_execio_diskw_stem_too_long
++  address "hostemu"
++  "execio * diskw" self~diskwFile "(finis stem" copies("A", 400)"."
++  self~assertEquals(2008, rc)
++  self~assertFalse(.File~new(self~diskwFile~strip(, '"'))~exists, "nothing should have been written")
++
++-- a token of 1024 characters or more is a bad PLIST, rc 24 (a token of
++-- exactly 1024 characters wrote one byte past the lexer's buffer)
++::method test_execio_token_too_long
++  address "hostemu"
++  call on error name badPlist   -- a bad PLIST raises ERROR
++  do length over 1024, 1025, 2000
++    "execio * diskr" copies("f", length) "(finis stem STEM."
++    self~assertEquals(24, rc, "token of" length "characters")
++    "execio * diskr" '"'copies("f", length)'"' "(finis stem STEM."
++    self~assertEquals(24, rc, "quoted token of" length "characters")
++  end
++  return
++badPlist:
++  return
++
+ -- skip lines, then read remaining file into stem
+ ::method test_execio_diskr_skip_then_stem
+   address "hostemu"

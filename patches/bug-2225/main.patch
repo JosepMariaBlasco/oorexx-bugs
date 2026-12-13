@@ -1,0 +1,139 @@
+Index: extensions/hostemu/cmdparse.cpp
+===================================================================
+--- a/extensions/hostemu/cmdparse.cpp	(revision 14007)
++++ b/extensions/hostemu/cmdparse.cpp	(working copy)
+@@ -1552,13 +1552,17 @@
+ 
+ /* Line 1455 of yacc.c  */
+ #line 192 "..\\..\\cmdparse.ypp"
+-    { strcpy (ExecIO_Options.aStem, (yyvsp[(2) - (2)].strval)); ;}
++    { /* a name that does not fit is not a valid symbol */
++                               if (strlen ((yyvsp[(2) - (2)].strval)) < sizeof (ExecIO_Options.aStem))
++                                  strcpy (ExecIO_Options.aStem, (yyvsp[(2) - (2)].strval));
++                               else
++                                  ExecIO_Options.fStemTooLong = true; ;}
+     break;
+ 
+   case 41:
+ 
+ /* Line 1455 of yacc.c  */
+-#line 197 "..\\..\\cmdparse.ypp"
++#line 201 "..\\..\\cmdparse.ypp"
+     { ExecIO_Options.lDirection = 1; ;}
+     break;
+ 
+@@ -1565,7 +1569,7 @@
+ 
+ 
+ /* Line 1455 of yacc.c  */
+-#line 1569 "..\\..\\cmdparse.cpp"
++#line 1573 "..\\..\\cmdparse.cpp"
+       default: break;
+     }
+   YY_SYMBOL_PRINT ("-> $$ =", yyr1[yyn], &yyval, &yyloc);
+@@ -1777,7 +1781,7 @@
+ 
+ 
+ /* Line 1675 of yacc.c  */
+-#line 201 "..\\..\\cmdparse.ypp"
++#line 205 "..\\..\\cmdparse.ypp"
+ 
+ 
+ 
+@@ -1817,7 +1821,7 @@
+          {
+          if (*(prxCmd -> strptr + lCmdPtr) == '\0')
+             return 0;
+-         if (idx == 1024)
++         if (idx == sizeof (token) - 1)
+             return 0;
+          token[idx] = *(prxCmd -> strptr + lCmdPtr);
+          lCmdPtr++;
+@@ -1841,7 +1845,7 @@
+       while (*(prxCmd -> strptr + lCmdPtr) != ' ' &&
+        *(prxCmd -> strptr + lCmdPtr) != '\0')
+          {
+-         if (idx == 1024)
++         if (idx == sizeof (token) - 1)
+             return 0;
+          token[idx] = *(prxCmd -> strptr + lCmdPtr);
+          lCmdPtr++;
+Index: extensions/hostemu/cmdparse.ypp
+===================================================================
+--- a/extensions/hostemu/cmdparse.ypp	(revision 14007)
++++ b/extensions/hostemu/cmdparse.ypp	(working copy)
+@@ -189,7 +189,11 @@
+    ;
+ 
+ stem :
+-      STEM CONSTANT          { strcpy (ExecIO_Options.aStem, $2); }
++      STEM CONSTANT          { /* a name that does not fit is not a valid symbol */
++                               if (strlen ($2) < sizeof (ExecIO_Options.aStem))
++                                  strcpy (ExecIO_Options.aStem, $2);
++                               else
++                                  ExecIO_Options.fStemTooLong = true; }
+    ;
+ 
+ data :
+@@ -237,7 +241,7 @@
+          {
+          if (*(prxCmd -> strptr + lCmdPtr) == '\0')
+             return 0;
+-         if (idx == 1024)
++         if (idx == sizeof (token) - 1)
+             return 0;
+          token[idx] = *(prxCmd -> strptr + lCmdPtr);
+          lCmdPtr++;
+@@ -261,7 +265,7 @@
+       while (*(prxCmd -> strptr + lCmdPtr) != ' ' &&
+        *(prxCmd -> strptr + lCmdPtr) != '\0')
+          {
+-         if (idx == 1024)
++         if (idx == sizeof (token) - 1)
+             return 0;
+          token[idx] = *(prxCmd -> strptr + lCmdPtr);
+          lCmdPtr++;
+Index: extensions/hostemu/hostemu.h
+===================================================================
+--- a/extensions/hostemu/hostemu.h	(revision 14007)
++++ b/extensions/hostemu/hostemu.h	(working copy)
+@@ -99,6 +99,7 @@
+    bool fRW;                        /* DISKR or DISKW                 */
+    char aFilename [1024];           /* ddname (filename)              */
+    char aStem [251];                /* stem variable name             */
++   bool fStemTooLong;               /* STEM name does not fit in aStem */
+    bool fFinis;                     /* FINIS option                   */
+    long lStartRcd;                  /* start record number            */
+    long lDirection;                 /* FIFO, LIFO or SKIP option      */
+Index: extensions/hostemu/platform/unix/hostemu.cpp
+===================================================================
+--- a/extensions/hostemu/platform/unix/hostemu.cpp	(revision 14007)
++++ b/extensions/hostemu/platform/unix/hostemu.cpp	(working copy)
+@@ -283,6 +283,11 @@
+          RexxSetTrace(getpid(), pthread_self());
+          }
+       else if (lStmtType == EXECIO_STMT) {
++         /* a STEM name that does not fit is not a valid variable name */
++         if (ExecIO_Options.fStemTooLong) {
++            rc = ERR_EXECIO_VAR_INVALID;
++            goto return_point;
++            }
+          /* check to see if the file is already open */
+          pll = Search_LL(ExecIO_Options.aFilename);
+          if (pll == NULL) {
+Index: extensions/hostemu/platform/windows/hostemu.cpp
+===================================================================
+--- a/extensions/hostemu/platform/windows/hostemu.cpp	(revision 14007)
++++ b/extensions/hostemu/platform/windows/hostemu.cpp	(working copy)
+@@ -282,6 +282,11 @@
+          RexxSetTrace(GetCurrentProcessId(), GetCurrentThreadId());
+          }
+       else if (lStmtType == EXECIO_STMT) {
++         /* a STEM name that does not fit is not a valid variable name */
++         if (ExecIO_Options.fStemTooLong) {
++            rc = ERR_EXECIO_VAR_INVALID;
++            goto return_point;
++            }
+          /* check to see if the file is already open */
+          pll = Search_LL(ExecIO_Options.aFilename);
+          if (pll == NULL) {
