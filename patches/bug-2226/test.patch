@@ -1,0 +1,25 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14015)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -2394,6 +2394,10 @@
+   max = 2 ** .RexxInfo~architecture - 1
+   self~assertTrue(self~command(s, "open", "read binary reclength" max))
+   self~assertFalse(self~command(s, "open", "read binary reclength" max + 1))
++  -- too big, but times 10 it wrapped around to a value that passed the old
++  -- overflow check, so it was taken as a (wrong) record length
++  wrapped = (.RexxInfo~architecture == 64)~?("30000000000000000000", "5000000000")
++  self~assertFalse(self~command(s, "open", "read binary reclength" wrapped))
+ 
+   -- forbidden combinations that always fail
+   self~assertFalse(self~command(s, "open", "read append"))
+@@ -2447,6 +2451,9 @@
+   self~assertFalse(self~command(s, "seek", ""))
+   self~assertFalse(self~command(s, "seek", "read char"))
+   self~assertFalse(self~command(s, "seek", 9223372036854775808)) -- 2^63
++  -- too big, but times 10 it wrapped around to a value that passed the old
++  -- overflow check (which was itself a signed overflow)
++  self~assertFalse(self~command(s, "seek", 25000000000000000000))
+   self~assertFalse(self~command(s, "seek", offset offset))
+   self~assertFalse(self~command(s, "seek", "=+1"))
+   self~assertFalse(self~command(s, "seek", "=+1"))
