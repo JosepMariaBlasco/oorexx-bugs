@@ -1,8 +1,8 @@
 # drag.ps1 -- RFE #896 (ooDialog connectDropFiles), for CI.
 # Starts dropdlg.rex in a mode, then drops files on it with a real OLE
-# drag (DoDragDrop with CF_HDROP, as Explorer does), with no mouse button
-# down: OLE then drops at once where the cursor is.  A window that has
-# WS_EX_ACCEPTFILES and no registered IDropTarget gets WM_DROPFILES.
+# drag (DoDragDrop with CF_HDROP, as Explorer does), the mouse driven with
+# SendInput.  A window that has WS_EX_ACCEPTFILES and no registered
+# IDropTarget gets WM_DROPFILES.
 # Run with Windows PowerShell (STA).
 param(
   [Parameter(Mandatory)] [string] $Mode,
@@ -39,16 +39,54 @@ public static class Drop {
   public static POINT Client(IntPtr h, int x, int y) {
     POINT p; p.X = x; p.Y = y; ClientToScreen(h, ref p); return p;
   }
-  // Drops the files at p; returns the DragDropEffects OLE reports.
+  [StructLayout(LayoutKind.Sequential)] struct MOUSEINPUT { public int dx, dy; public uint data, flags, time; public IntPtr extra; }
+  [StructLayout(LayoutKind.Sequential)] struct INPUT { public uint type; public MOUSEINPUT mi; }
+  [DllImport("user32.dll")] static extern uint SendInput(uint n, INPUT[] i, int size);
+  const uint MOVE = 1, LEFTDOWN = 2, LEFTUP = 4, ABSOLUTE = 0x8000;
+  static void Mouse(uint flags, int x, int y) {
+    var i = new INPUT[1];
+    i[0].type = 0;
+    i[0].mi.dx = (int)((x * 65535L) / (Screen.PrimaryScreen.Bounds.Width - 1));
+    i[0].mi.dy = (int)((y * 65535L) / (Screen.PrimaryScreen.Bounds.Height - 1));
+    i[0].mi.flags = flags | ABSOLUTE | MOVE;
+    SendInput(1, i, Marshal.SizeOf(typeof(INPUT)));
+  }
+  // A real drag, as a user makes it: the left button goes down on a small
+  // source window, whose MouseDown starts DoDragDrop with CF_HDROP; the mouse
+  // then moves to p in steps and the button goes up there.
   public static string DropAt(POINT p, string[] files) {
-    SetCursorPos(p.X, p.Y);
-    var data = new DataObject(DataFormats.FileDrop, files);
-    var src = new Control();
-    // a tiny move after the loop has started, in case OLE waits for a message
-    var t = new System.Threading.Timer(_ => { SetCursorPos(p.X + 1, p.Y); SetCursorPos(p.X, p.Y); }, null, 300, System.Threading.Timeout.Infinite);
-    var e = src.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Link | DragDropEffects.Move);
-    t.Dispose();
-    return e.ToString();
+    string result = "none";
+    var f = new Form();
+    f.FormBorderStyle = FormBorderStyle.None; f.TopMost = true; f.ShowInTaskbar = false;
+    f.StartPosition = FormStartPosition.Manual; f.Location = new System.Drawing.Point(0, 0);
+    f.Size = new System.Drawing.Size(60, 60);
+    f.MouseDown += (s, e) => {
+      var data = new DataObject(DataFormats.FileDrop, files);
+      result = f.DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Link | DragDropEffects.Move).ToString();
+      f.BeginInvoke(new Action(f.Close));
+    };
+    f.Shown += (s, e) => {
+      var t = new System.Threading.Thread(() => {
+        System.Threading.Thread.Sleep(300);
+        Mouse(0, 30, 30);
+        System.Threading.Thread.Sleep(100);
+        Mouse(LEFTDOWN, 30, 30);
+        System.Threading.Thread.Sleep(200);
+        for (int k = 1; k <= 20; k++) {
+          Mouse(0, 30 + (p.X - 30) * k / 20, 30 + (p.Y - 30) * k / 20);
+          System.Threading.Thread.Sleep(30);
+        }
+        System.Threading.Thread.Sleep(300);
+        Mouse(0, p.X, p.Y);
+        System.Threading.Thread.Sleep(200);
+        Mouse(LEFTUP, p.X, p.Y);
+        System.Threading.Thread.Sleep(1500);
+        try { f.BeginInvoke(new Action(f.Close)); } catch { }
+      });
+      t.IsBackground = true; t.Start();
+    };
+    Application.Run(f);
+    return result;
   }
 }
 '@
