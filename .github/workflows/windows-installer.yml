@@ -119,6 +119,7 @@ jobs:
       - name: Test group
         shell: cmd
         continue-on-error: true
+        timeout-minutes: 30
         run: |
           set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
           rexx -v
