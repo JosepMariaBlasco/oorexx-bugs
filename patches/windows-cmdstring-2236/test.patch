@@ -1,0 +1,38 @@
+Index: ooRexx/base/keyword/ADDRESS.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/ADDRESS.testGroup	(revision 14057)
++++ b/ooRexx/base/keyword/ADDRESS.testGroup	(working copy)
+@@ -261,6 +261,33 @@
+    error:
+    self~assertFail("an invalid environment shouldn't raise ERROR")
+ 
++-- [bugs:#2236] Windows: a command longer than the 8092-byte buffer where
++-- the cmd.exe command line is built.  Before the fix, if it contained "cmd"
++-- it was copied into that buffer anyway; leading blanks were left out of the
++-- size of the buffer but copied.  Either killed the interpreter.
++-- The commands are longer than the buffer (minus COMSPEC and " /c "), so that
++-- one is allocated, but short enough for cmd.exe (8191 characters at most).
++::method longCommandLength
++   return 8135 - value("COMSPEC", , "ENVIRONMENT")~length
++
++::method test_cmd_long_command_with_cmd
++   if \self~isWindows then
++     return
++   target = self~longCommandLength
++   command = "echo cmd"
++   command ||= copies(" x", (target - command~length - 6) % 2) || " > nul"
++   address cmd (command)
++   self~assertSame(0, rc)
++
++::method test_cmd_long_command_leading_blanks
++   if \self~isWindows then
++     return
++   target = self~longCommandLength
++   command = copies(" ", 200) || "echo"
++   command ||= copies(" x", (target - command~length - 6) % 2) || " > nul"
++   address cmd (command)
++   self~assertSame(0, rc)
++
+ ::method test_environment_max_length
+    environment = "x"~copies(250)
+    address value environment
