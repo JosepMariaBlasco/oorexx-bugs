@@ -1,0 +1,122 @@
+Index: interpreter/concurrency/Activity.cpp
+===================================================================
+--- x/interpreter/concurrency/Activity.cpp	(revision 14035)
++++ x/interpreter/concurrency/Activity.cpp	(working copy)
+@@ -1959,7 +1959,7 @@
+             {
+                 // not a string: its default name, which runs no Rexx code
+                 Protected<RexxString> text = isOfClassType(String, line) ? (RexxString *)line : line->defaultName();
+-                currentRexxFrame->displayUsingTraceOutput(this, text);
++                RexxActivation::displayUsingTraceOutput(this, currentRexxFrame, text);
+             }
+         }
+     }
+@@ -1997,7 +1997,7 @@
+ 
+     // and finally the primary error message
+     text = text->concat((RexxString *)exobj->get(GlobalNames::ERRORTEXT));
+-    currentRexxFrame->displayUsingTraceOutput(this, text);
++    RexxActivation::displayUsingTraceOutput(this, currentRexxFrame, text);
+ 
+     // now add the secondary message if we have one.
+     RexxString *secondary = (RexxString *)exobj->get(GlobalNames::MESSAGE);
+@@ -2012,7 +2012,7 @@
+         text = text->concat(secondary);
+ 
+         // and write that out also
+-        currentRexxFrame->displayUsingTraceOutput(this, text);
++        RexxActivation::displayUsingTraceOutput(this, currentRexxFrame, text);
+     }
+ }
+ 
+@@ -2040,7 +2040,7 @@
+     text = text->concatWith((exobj->get(GlobalNames::RC))->requestString(), ' ');
+     text = text->concatWithCstring(":  ");
+     text = text->concatWith((RexxString *)exobj->get(GlobalNames::ERRORTEXT), ' ');
+-    currentRexxFrame->displayUsingTraceOutput(this, text);
++    RexxActivation::displayUsingTraceOutput(this, currentRexxFrame, text);
+ 
+ 
+     // now any secondary message
+@@ -2051,7 +2051,7 @@
+         text = text->concatWith((RexxString *)exobj->get(GlobalNames::CODE), ' ');
+         text = text->concatWithCstring(":  ");
+         text = text->concat(secondary);
+-        currentRexxFrame->displayUsingTraceOutput(this, text);
++        RexxActivation::displayUsingTraceOutput(this, currentRexxFrame, text);
+     }
+ }
+ 
+Index: interpreter/execution/RexxActivation.cpp
+===================================================================
+--- x/interpreter/execution/RexxActivation.cpp	(revision 14035)
++++ x/interpreter/execution/RexxActivation.cpp	(working copy)
+@@ -6645,6 +6645,22 @@
+  */
+ void RexxActivation::processTraceInfo(Activity *activity, RexxString *traceLine, TracePrefix tracePrefix, RexxString *tag, RexxObject *value)
+ {
++   processTraceInfo(activity, this, traceLine, tracePrefix, tag, value);
++}
++
++
++/** Builds the trace object for a trace line and writes the line out.
++ *
++ * @param activity the current activity
++ * @param activation the activation the line belongs to, or NULL if there is
++ *        none (an error displayed after the Rexx frames are gone)
++ * @param traceLine the trace line to display
++ * @param tracePrefix the kind of trace taking place
++ * @param tag optional RexxString, e.g. the traced variable name
++ * @param value optional RexxObject, e.g. the traced variable value
++ */
++void RexxActivation::processTraceInfo(Activity *activity, RexxActivation *activation, RexxString *traceLine, TracePrefix tracePrefix, RexxString *tag, RexxObject *value)
++{
+    // make sure this is a real string value (likely, since we constructed it in the first place)
+    Protected<RexxString> pline = traceLine->stringTrace();
+    // Building and writing out a trace line runs Rexx code: TraceObject (and
+@@ -6654,18 +6670,20 @@
+    // again, recursively, until the C stack ran out: the activations created
+    // while this runs are never traced.
+    TraceCodeMarker marker(activity);
+-   Protected<StringTable> traceObject=createTraceObject(activity, this, pline, tracePrefix, tag, value);
+-   activity->traceOutput(this, pline, traceObject);
++   Protected<StringTable> traceObject=createTraceObject(activity, activation, pline, tracePrefix, tag, value);
++   activity->traceOutput(activation, pline, traceObject);
+ }
+ 
+ 
+ /** Outputs the line using the trace output destination.
+  *
++ * @param activity the current activity
++ * @param activation the current Rexx activation, or NULL if there is none
+  * @param traceLine the trace line to display
+  */
+-void RexxActivation::displayUsingTraceOutput(Activity *activity, RexxString *traceLine)
++void RexxActivation::displayUsingTraceOutput(Activity *activity, RexxActivation *activation, RexxString *traceLine)
+ {
+-   processTraceInfo(activity, traceLine, TRACE_OUTPUT, NULLOBJECT, NULLOBJECT);
++   processTraceInfo(activity, activation, traceLine, TRACE_OUTPUT, NULLOBJECT, NULLOBJECT);
+ }
+ 
+ 
+Index: interpreter/execution/RexxActivation.hpp
+===================================================================
+--- x/interpreter/execution/RexxActivation.hpp	(revision 14035)
++++ x/interpreter/execution/RexxActivation.hpp	(working copy)
+@@ -678,7 +678,7 @@
+    // marker used for tagged traces to separate tag from the value
+    static const char *ASSIGNMENT_MARKER;
+ 
+-   void displayUsingTraceOutput(Activity *, RexxString *);
++   static void displayUsingTraceOutput(Activity *, RexxActivation *, RexxString *);
+ 
+    static StringTable *getStackFrameAsStringTable(StackFrameClass *);
+ 
+@@ -686,6 +686,7 @@
+ 
+     static StringTable * createTraceObject(Activity *, RexxActivation *, RexxString *line, TracePrefix tracePrefix, RexxString *tag, RexxObject *value);
+     void processTraceInfo(Activity *, RexxString *traceLine, TracePrefix tracePrefix, RexxString *tag, RexxObject *value);
++    static void processTraceInfo(Activity *, RexxActivation *, RexxString *traceLine, TracePrefix tracePrefix, RexxString *tag, RexxObject *value);
+ 
+     ActivationSettings   settings;      // inherited REXX settings
+     ExpressionStack      stack;         // current evaluation stack
