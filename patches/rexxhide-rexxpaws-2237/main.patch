@@ -1,0 +1,92 @@
+Index: utilities/platform/windows/rexxhide/rexxhide.cpp
+===================================================================
+--- a/utilities/platform/windows/rexxhide/rexxhide.cpp	(revision 14059)
++++ b/utilities/platform/windows/rexxhide/rexxhide.cpp	(working copy)
+@@ -63,14 +63,15 @@
+ {
+     int32_t rc;                          /* actually running program RC       */
+     const char *program_name;            /* name to run                       */
+-    CHAR  arg_buffer[8192];              /* starting argument buffer         */
++    CHAR  message[8192];                 // the error message, cut if longer
+     CONSTRXSTRING arguments;             /* rexxstart argument                */
+     size_t argcount;
+ 
+     rc = 0;                              /* set default return                */
+ 
+-    strcpy(arg_buffer, lpCmdLine);
+-    getArguments(&program_name, arg_buffer, &argcount, &arguments);
++    // getArguments() copies what it returns: no need to copy the command line,
++    // which can be longer than any fixed buffer
++    getArguments(&program_name, lpCmdLine, &argcount, &arguments);
+ 
+     if (program_name == NULL)
+     {
+@@ -139,7 +140,8 @@
+             pgmThrdInst->DecodeConditionInfo(condition, &conditionInfo);
+             wholenumber_t minorCode = conditionInfo.code - (conditionInfo.rc * 1000);
+ 
+-            sprintf(arg_buffer, "Error %zd.%1zd running %s line %zd\n\n%s\n%s", conditionInfo.rc, minorCode,
++            // the error text and the message can be of any length (inserts are not cut)
++            snprintf(message, sizeof(message), "Error %zd.%1zd running %s line %zd\n\n%s\n%s", conditionInfo.rc, minorCode,
+                 pgmThrdInst->StringData(conditionInfo.program), conditionInfo.position,
+                 pgmThrdInst->StringData(conditionInfo.errortext), pgmThrdInst->StringData(conditionInfo.message));
+ 
+@@ -148,7 +150,7 @@
+             struct tm *local = localtime(&now);
+             strftime(title, sizeof(title) - 1, "%F %T  Open Object Rexx Execution Error", local);
+ 
+-            MessageBox(NULL, arg_buffer, title, MB_OK | MB_ICONHAND);
++            MessageBox(NULL, message, title, MB_OK | MB_ICONHAND);
+ 
+             pgmInst->Terminate();
+             return -rc;   // well, the negation of the error number is the return code
+Index: utilities/platform/windows/rexxpaws/rexxpaws.cpp
+===================================================================
+--- a/utilities/platform/windows/rexxpaws/rexxpaws.cpp	(revision 14059)
++++ b/utilities/platform/windows/rexxpaws/rexxpaws.cpp	(working copy)
+@@ -81,7 +81,7 @@
+     int32_t   i;                         /* loop counter                      */
+     int32_t  rc;                         /* actually running program RC       */
+     const char *program_name;            /* name to run                       */
+-    char  arg_buffer[8192];              /* starting argument buffer          */
++    char *arg_buffer;                    /* starting argument buffer          */
+ 
+     rc = 0;                              /* set default return                */
+ 
+@@ -93,6 +93,20 @@
+     */
+     set_pause_at_exit();
+ 
++    // the argument string is all the arguments but the first one, with
++    // blanks between them: it can be longer than any fixed buffer
++    size_t bufferSize = 1;
++    for (i = 2; i < argc; i++)
++    {
++        bufferSize += strlen(argv[i]) + 1;
++    }
++    arg_buffer = (char *)malloc(bufferSize);
++    if (arg_buffer == NULL)
++    {
++        printf("REXXPAWS: not enough memory for the arguments\n");
++        return -1;
++    }
++
+     arg_buffer[0] = '\0';                /* default to no argument string     */
+     program_name = NULL;                 /* no program to run yet             */
+ 
+@@ -117,6 +131,7 @@
+         /* give a simple error message       */
+ #undef printf
+         printf("Syntax: REXXPAWS ProgramName [parameter_1....parameter_n]\n");
++        free(arg_buffer);
+         return -1;
+     }
+     else                                 /* real program execution            */
+@@ -139,6 +154,7 @@
+         {
+             rxargs = pgmThrdInst->NewArray(0);
+         }
++        free(arg_buffer);                // String() made a copy
+ 
+         // set up the C args into the .local environment
+         dir = (RexxDirectoryObject)pgmThrdInst->GetLocalEnvironment();

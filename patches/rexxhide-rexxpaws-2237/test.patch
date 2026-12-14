@@ -1,0 +1,184 @@
+Index: ooRexx/utilities/platform/windows/rexxhide/rexxhide.testGroup
+===================================================================
+--- a/ooRexx/utilities/platform/windows/rexxhide/rexxhide.testGroup	(nonexistent)
++++ b/ooRexx/utilities/platform/windows/rexxhide/rexxhide.testGroup	(working copy)
+@@ -0,0 +1,79 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++  parse source . . s
++
++  group = .TestGroup~new(s)
++  group~add(.rexxhide.testGroup)
++
++  if group~isAutomatedTest then return group
++
++  testResult = group~suite~execute~~print
++
++return testResult
++
++::requires 'ooTest.frm'
++
++-- the test program: writes how long its argument string is to the file named
++-- like itself with ".out" added (rexxhide has no console)
++::resource "argLength"
++parse source . . me
++call lineout me".out", length(arg(1))
++call lineout me".out"
++::END
++
++::class "rexxhide.testGroup" public subclass ooTestCase
++
++::constant isWindows (.File~separator == "\")
++
++-- [bugs:#2237] rexxhide copied its command line into an 8192-byte buffer on the stack
++-- without looking at its length: a longer one killed it.
++-- ADDRESS PATH runs it with CreateProcess, whose command lines can be up to
++-- 32767 characters (cmd.exe takes no more than 8191).
++-- (An error message longer than the buffer cannot be tested: rexxhide shows it
++-- in a message box and waits.)
++::method test_long_argument
++   if \self~isWindows then
++     return
++   program = .TemporaryTestFile~new(self, "rexxhide-argLength.rex")
++   program~createFromResource("argLength")
++   output = .TemporaryTestFile~new(self, "rexxhide-argLength.rex.out")
++   longArg = copies("x", 9000)
++   address path ("rexxhide" program~quotedName longArg)
++   self~assertSame(0, rc)
++   self~assertTrue(output~exists)
++   self~assertEquals(9000, output~arrayIn[1])
+
+Property changes on: ooRexx/utilities/platform/windows/rexxhide/rexxhide.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
+Index: ooRexx/utilities/platform/windows/rexxpaws/rexxpaws.testGroup
+===================================================================
+--- a/ooRexx/utilities/platform/windows/rexxpaws/rexxpaws.testGroup	(nonexistent)
++++ b/ooRexx/utilities/platform/windows/rexxpaws/rexxpaws.testGroup	(working copy)
+@@ -0,0 +1,73 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++  parse source . . s
++
++  group = .TestGroup~new(s)
++  group~add(.rexxpaws.testGroup)
++
++  if group~isAutomatedTest then return group
++
++  testResult = group~suite~execute~~print
++
++return testResult
++
++::requires 'ooTest.frm'
++
++-- the test program: says how long its argument string is
++::resource "argLength"
++say length(arg(1))
++::END
++
++::class "rexxpaws.testGroup" public subclass ooTestCase
++
++::constant isWindows (.File~separator == "\")
++
++-- [bugs:#2237] rexxpaws put its arguments together in an 8192-byte buffer on the stack
++-- without looking at their length: a longer argument string killed it.
++-- ADDRESS PATH runs it with CreateProcess, whose command lines can be up to
++-- 32767 characters (cmd.exe takes no more than 8191).
++::method test_long_argument
++   if \self~isWindows then
++     return
++   program = .TemporaryTestFile~new(self, "rexxpaws-argLength.rex")
++   program~createFromResource("argLength")
++   longArg = copies("x", 9000)
++   -- rexxpaws waits for ENTER before it ends
++   address path ("rexxpaws" program~quotedName longArg) with input using ("") output stem out.
++   self~assertSame(0, rc)
++   self~assertEquals(9000, out.1)
+
+Property changes on: ooRexx/utilities/platform/windows/rexxpaws/rexxpaws.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
