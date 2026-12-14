@@ -1,0 +1,13 @@
+Index: rexxapi/client/LocalMacroSpaceManager.hpp
+===================================================================
+--- x/rexxapi/client/LocalMacroSpaceManager.hpp	(revision 14042)
++++ x/rexxapi/client/LocalMacroSpaceManager.hpp	(working copy)
+@@ -127,7 +127,7 @@
+ class MacroSpaceFile
+ {
+ public:
+-    MacroSpaceFile(const char *name) : fileName(name), fileInst(NULL) { ; }
++    MacroSpaceFile(const char *name) : creating(false), fileName(name), fileInst(NULL) { ; }
+ 
+     ~MacroSpaceFile();
+     void close();
