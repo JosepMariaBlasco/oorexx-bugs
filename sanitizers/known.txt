@@ -12,6 +12,4 @@ nonnull-attribute	interpreter/classes/StringClass.hpp	null pointer passed as arg
 shift	interpreter/classes/NumberStringMath2.cpp	left shift of negative value
 shift	interpreter/classes/IntegerClass.cpp	left shift of negative value
 alignment	interpreter/classes/StringClass.cpp	misaligned address
-null	interpreter/concurrency/Activity.cpp	member call on null pointer
-null	interpreter/execution/RexxActivation.cpp	member call on null pointer
 overflow	interpreter/runtime/RexxUtilCommon.cpp	signed integer overflow
