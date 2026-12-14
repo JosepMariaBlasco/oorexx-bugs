@@ -1,0 +1,149 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsProgramManager.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/WindowsProgramManager.testGroup	(nonexistent)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/WindowsProgramManager.testGroup	(working copy)
+@@ -0,0 +1,133 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++  parse source . . s
++
++  group = .TestGroup~new(s)
++  group~restrictOS("WINDOWS")
++  group~addWithSuite(.WindowsProgramManager.testGroup, .WindowsProgramManagerSuite)
++
++  if group~isAutomatedTest then return group
++
++  testResult = group~suite~execute~~print
++
++return group
++-- End of entry point.
++
++/* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -*\
++\* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -*/
++::requires 'ooTest.frm'
++
++::class 'WindowsProgramManagerSuite' subclass ooTestSuite
++
++::method setUp
++  use strict arg testResult
++
++  if \ isSubClassOf(testResult~class, "ooTestCollectingParameter") then
++     raise syntax 88.914 array ("1 'testResult'", "ooTestCollectingParameter")
++
++  signal on any name loadErr
++  .context~package~loadPackage('winsystm.cls')
++  return
++
++loadErr:
++  err = .ExceptionData~new(timeStamp(), s, .ExceptionData~TRAP)
++  err~setLine(sigl)
++  err~conditionObject = condition('O')
++  err~msg = "Could not load 'winsystm.cls' the package needed for this test group."
++  err~severity = "Unrecoverable"
++
++  testResult~addException(err)
++  testResult~stop
++  return
++
++-- End of class WindowsProgramManagerSuite
++
++
++::class "WindowsProgramManager.testGroup" subclass ooTestCase public
++
++-- None of these tests creates, changes or deletes anything: the names do not
++-- exist, or are too long to be used.
++
++-- A shortcut that does not exist: DeleteFile's ERROR_FILE_NOT_FOUND (2), or
++-- ERROR_PATH_NOT_FOUND (3) if the desktop folder could not be found.
++::method test_deleteDesktopIcon_no_such_icon
++  pm = .WindowsProgramManager~new
++  rc = pm~deleteDesktopIcon("ooRexx test: no such icon")
++  self~assertTrue(rc == 2 | rc == 3, "rc was" rc)
++
++-- The shortcut's path name is built in a buffer of MAX_PATH characters. A
++-- longer name overflowed it (the process died); now it is
++-- ERROR_FILENAME_EXCED_RANGE (206).
++::method test_deleteDesktopIcon_long_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(206, pm~deleteDesktopIcon(copies("x", 2000)))
++  self~assertEquals(206, pm~deleteDesktopIcon(copies("x", 2000), "COMMON"))
++
++-- The same buffer, when adding a shortcut: now it just fails (1).
++::method test_addDesktopIcon_long_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(1, pm~addDesktopIcon(copies("x", 2000), "notepad.exe"))
++
++::method test_addShortCut_long_name
++  pm = .WindowsProgramManager~new
++  name = .file~temporaryPath || copies("x", 2000)
++  self~assertEquals(1, pm~addShortCut(name, "notepad.exe"))
++  self~assertFalse(.file~new(name".lnk")~exists)
++
++-- Program Manager commands are built in a buffer of 512 characters. Longer
++-- names overflowed it; now the command is not sent, and it fails (1).
++::method test_deleteGroup_long_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(1, pm~deleteGroup(copies("x", 1000)))
++
++::method test_showGroup_long_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(1, pm~showGroup(copies("x", 1000), "MIN"))
++
++::method test_deleteItem_long_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(1, pm~deleteItem(copies("x", 1000)))
++
++-- An empty name sent an uninitialized buffer as the command; now it fails (1).
++::method test_deleteGroup_empty_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(1, pm~deleteGroup(""))
++
++::method test_deleteItem_empty_name
++  pm = .WindowsProgramManager~new
++  self~assertEquals(1, pm~deleteItem(""))
+
+Property changes on: WindowsProgramManager.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
