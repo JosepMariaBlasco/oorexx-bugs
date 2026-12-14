@@ -1,0 +1,29 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(revision 14068)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(working copy)
+@@ -507,7 +507,24 @@
+   self~expectSyntax((88.907, 5, 1, 1, 2))
+   l~readRecords("BACKWARDS", , "System", l~getFirst(, "System"), 2)
+ 
++-- The substitution strings of a record were kept in an array of 100 on the
++-- stack. Reading a record with more overflowed it; now they are all read.
++-- Writes one information event to the Application log.
++::method test_readRecords_many_strings
++  l = .WindowsEventLog~new
++  args = .array~new   -- arguments 1 (server) and 6 (data) omitted
++  args[2] = "ooRexxTest"; args[3] = 4; args[4] = 0; args[5] = 1
++  do i = 1 to 150
++    args[6 + i] = "s"i
++  end
++  self~assertSame(0, l~sendWith("write", args))
++  self~assertSame(0, l~readRecords("FORWARDS", , "Application", l~getLast( , "Application"), 1))
++  event = l~events[1]
++  self~assertTrue(event~pos("'ooRexxTest'") > 0, event~left(200))
++  self~assertTrue(event~pos("'s1 s2 s3 ") > 0, event~left(200))
++  self~assertTrue(event~pos(" s149 s150 '") > 0, event~right(200))
+ 
++
+ -- helper method: ignore log names known to have issues
+ ::method removeKnownIssues
+   use strict arg array

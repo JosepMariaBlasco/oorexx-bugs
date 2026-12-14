@@ -1,0 +1,22 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(revision 14068)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(working copy)
+@@ -507,7 +507,17 @@
+   self~expectSyntax((88.907, 5, 1, 1, 2))
+   l~readRecords("BACKWARDS", , "System", l~getFirst(, "System"), 2)
+ 
++-- Bytes from 0x80 up in the binary data of a record were read as "ff" (a
++-- signed char). Writes one information event to the Application log.
++::method test_readRecords_binary_data
++  l = .WindowsEventLog~new
++  self~assertSame(0, l~write( , "ooRexxTest", 4, 0, 1, '00 7F 80 FE'x, "binary data test"))
++  self~assertSame(0, l~readRecords("FORWARDS", , "Application", l~getLast( , "Application"), 1))
++  event = l~events[1]
++  self~assertTrue(event~pos("'ooRexxTest'") > 0, event)
++  self~assertTrue(event~pos("'007f80fe'") > 0, event)
+ 
++
+ -- helper method: ignore log names known to have issues
+ ::method removeKnownIssues
+   use strict arg array
