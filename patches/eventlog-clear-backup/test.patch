@@ -1,0 +1,19 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(revision 14068)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/WindowsEventLog.testGroup	(working copy)
+@@ -507,7 +507,14 @@
+   self~expectSyntax((88.907, 5, 1, 1, 2))
+   l~readRecords("BACKWARDS", , "System", l~getFirst(, "System"), 2)
+ 
++-- The backup file name is copied to a buffer of MAX_PATH characters. A longer
++-- one overflowed it; now it is ERROR_FILENAME_EXCED_RANGE (206), and the log
++-- is not cleared.
++::method test_clear_long_backup_name
++  l = .WindowsEventLog~new
++  self~assertSame(206, l~clear( , , copies("x", 5000)))
+ 
++
+ -- helper method: ignore log names known to have issues
+ ::method removeKnownIssues
+   use strict arg array
