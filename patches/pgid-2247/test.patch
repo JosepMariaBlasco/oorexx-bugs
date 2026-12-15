@@ -1,0 +1,19 @@
+Index: ooRexx/base/rexxutil/SysQueryProcess.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysQueryProcess.testGroup	(revision 14100)
++++ b/ooRexx/base/rexxutil/SysQueryProcess.testGroup	(working copy)
+@@ -132,6 +132,14 @@
+   self~assertTrue(group > 0, "PGID is" group)
+   self~assertSame(real, group)
+ 
++-- bug #2247: a program that leads a process group of its own (as one started
++-- from an interactive shell does) got the group of its parent
++::method test_pgid_of_a_group_leader
++  if self~isWindows | .ooRexxUnit.isHosted then return
++  self~assertSame("0 1", self~run(.array~of( -
++    "say SysSetpgid(0, 0) (SysQueryProcess('PGID') == SysQueryProcess('PID'))", -
++    "::requires 'rxunixsys' library")))
++
+ -- the processor time is that of this process: it grows as the program works
+ ::method test_ptime_grows
+   before = self~processorTime
