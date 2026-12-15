@@ -1,0 +1,58 @@
+Index: ooRexx/extensions/platform/windows/ole/OLEObject.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(revision 14071)
++++ b/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(working copy)
+@@ -188,6 +188,24 @@
+     fso~OpenTextFile(file, 1, .true)~Close
+     fso~DeleteFile(file)
+ 
++::method 'test_typed_safe_arrays'
++    -- A Rexx array passed as a typed safe array (an OLEVariant of type
++    -- "VT_xx,VT_ARRAY"), stored in a Scripting.Dictionary and read back.
++    -- Each element used to be put as the first bytes of its VARIANT (a
++    -- VT_I4 array got 3s, VT_VARIANT's vt; a VT_BSTR array, strings read
++    -- from the stack), and read into the union of a VARIANT (a DECIMAL
++    -- wrote 8 bytes past it, on the stack).
++    d = .OLEObject~new("Scripting.Dictionary")
++    self~assertEquals("1 2 3", typedEcho(d, "VT_VARIANT", 1, 2, 3))
++    self~assertEquals("1 2 3", typedEcho(d, "VT_I4", 1, 2, 3))
++    self~assertEquals("-1 7", typedEcho(d, "VT_I2", -1, 7))
++    self~assertEquals("1.5 -2.25", typedEcho(d, "VT_R8", 1.5, -2.25))
++    -- (integers: a string is made a DECIMAL in the user's locale)
++    self~assertEquals("7 12345678901234567890", typedEcho(d, "VT_DECIMAL", 7, 12345678901234567890))
++    self~assertEquals("a|b c||", typedEcho(d, "VT_BSTR", "a", "b c", ""))
++    -- an element that cannot be made of the array's type is an error
++    self~assertEquals("92.903", typedEcho(d, "VT_I4", 1, "abc"))
++
+ ::routine newWatchedRecordset
+     -- a client-side Recordset with three records: "one", "two", "three".
+     -- The subclass of OLEObject is made here, at run time: a ::CLASS
+@@ -256,5 +274,28 @@
+     return co~code co~additional[1]
+ 
+ 
++-- a Rexx array of the arguments from the third one on, put in d as an
++-- OLEVariant of type "vt,VT_ARRAY" and read back: its items, separated by
++-- blanks (or by "|" after each one, for VT_BSTR); or the code of the
++-- syntax error raised
++::routine typedEcho
++    use arg d, vt
++    items = .array~new
++    do i = 3 to arg()
++        items~append(arg(i))
++    end
++    key = vt || d~Count
++    signal on syntax
++    d~Add(key, .OLEVariant~new(items, vt",VT_ARRAY"))
++    out = ""
++    do x over d~Item(key)
++        if vt == "VT_BSTR" then out = out || x"|"
++        else out = out x
++    end
++    return out~strip("L")
++syntax:
++    return condition("o")~code
++
++
+ ::options novalue error
+ 

@@ -1,0 +1,98 @@
+Index: extensions/platform/windows/ole/orexxole.cpp
+===================================================================
+--- a/extensions/platform/windows/ole/orexxole.cpp	(revision 14071)
++++ b/extensions/platform/windows/ole/orexxole.cpp	(working copy)
+@@ -1510,6 +1510,14 @@
+     EmbeddedVT = V_VT(pVariant) & VT_TYPEMASK;
+     lDimensions = SafeArrayGetDim(pSafeArray);
+ 
++    // An element of a VT_RECORD array is a structure of any size: it cannot
++    // be read into a VARIANT.
++    if ( EmbeddedVT == VT_RECORD )
++    {
++        context->RaiseException1(Rexx_Error_Variant2Rexx, context->String("VT_ARRAY of VT_RECORD"));
++        return NULLOBJECT;
++    }
++
+     /* alloc an array of lDimensions LONGs to hold the indices */
+     lpIndices=(PLONG) ORexxOleAlloc(sizeof(LONG)*lDimensions);
+     /* alloc an array of lDimensions LONGs to hold the upper bound */
+@@ -1565,10 +1573,17 @@
+         V_VT(&sVariant) = EmbeddedVT;
+ 
+         // if (EmbeddedVT == VT_VARIANT || EmbeddedVT == VT_BSTR)  // treat VT_BSTR like VT_VARIANT
++        // SafeArrayGetElement() writes the element where pTarget points: a
++        // whole VARIANT, a DECIMAL (which takes the whole VARIANT, its vt
++        // too), or a value of the union, which is at most 8 bytes.
+         if (EmbeddedVT == VT_VARIANT)
+         {
+             pTarget = (PVOID) &sVariant;
+         }
++        else if (EmbeddedVT == VT_DECIMAL)
++        {
++            pTarget = (PVOID) &(V_DECIMAL(&sVariant));
++        }
+         else
+         {
+             pTarget = (PVOID) &(V_NONE(&sVariant));
+@@ -1575,6 +1590,10 @@
+         }
+ 
+         hResult = SafeArrayGetElement(pSafeArray, lpIndices, pTarget);
++        if (hResult == S_OK && EmbeddedVT == VT_DECIMAL)
++        {
++            V_VT(&sVariant) = VT_DECIMAL;   // the DECIMAL overwrote it
++        }
+         if (hResult == S_OK)
+         {
+             /* create a new REXX object from the result */
+@@ -2289,8 +2308,48 @@
+             }
+         }
+ 
++        // An element of a typed array must be of its type: Rexx2Variant()
++        // leaves a string as a VT_BSTR when it cannot convert it.
++        if ( ArrayVt != VT_VARIANT && V_VT(&sVariant) != ArrayVt )
++        {
++            if ( FAILED(VariantChangeType(&sVariant, &sVariant, 0, ArrayVt)) )
++            {
++                VariantClear(&sVariant);
++                ORexxOleFree(pArrayBounds);
++                ORexxOleFree(lpIndices);
++                context->RaiseException1(Rexx_Error_Rexx2Variant, RexxItem);
++                return false;
++            }
++        }
++
++        // SafeArrayPutElement() takes a pointer to the element, except for
++        // VT_BSTR, VT_DISPATCH and VT_UNKNOWN, where it takes the element
++        // itself (the string or the interface pointer).
++        void *pElement;
++        switch ( ArrayVt )
++        {
++            case VT_VARIANT :
++                pElement = &sVariant;
++                break;
++            case VT_BSTR :
++                pElement = V_BSTR(&sVariant);
++                break;
++            case VT_DISPATCH :
++                pElement = V_DISPATCH(&sVariant);
++                break;
++            case VT_UNKNOWN :
++                pElement = V_UNKNOWN(&sVariant);
++                break;
++            case VT_DECIMAL :
++                pElement = &(V_DECIMAL(&sVariant));
++                break;
++            default :
++                pElement = &(V_NONE(&sVariant));
++                break;
++        }
++
+         /* set into the SafeArray */
+-        hResult = SafeArrayPutElement(pSafeArray, lpIndices, &sVariant);
++        hResult = SafeArrayPutElement(pSafeArray, lpIndices, pElement);
+         if (FAILED(hResult))
+         {
+             // safearrayputelement failed - action required?
