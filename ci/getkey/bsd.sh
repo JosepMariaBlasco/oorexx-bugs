@@ -27,7 +27,7 @@ for s in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.S
 os.execvp(sys.argv[1], sys.argv[1:])
 R
 DFL="python3 $PWD/dfl.py"
-LIMIT=90 step "python pty" $DFL python3 ci/getkey/cases.py
+LIMIT=60 step "python pty" $DFL python3 ci/getkey/cases.py
 step "ctrl-z" $DFL python3 ci/getkey/ctrlz.py
 cd test; export PATH=$PWD:$PWD/framework:$PATH
 LIMIT=120 step "the test group, signals as inherited" rexx testOORexx.rex -s -R ooRexx/base/rexxutil/platform/unix -F SysGetKey.testGroup
