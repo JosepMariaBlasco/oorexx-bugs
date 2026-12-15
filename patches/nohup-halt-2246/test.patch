@@ -1,0 +1,73 @@
+Index: ooRexx/base/keyword/SIGNAL.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/SIGNAL.testGroup	(revision 14096)
++++ b/ooRexx/base/keyword/SIGNAL.testGroup	(working copy)
+@@ -344,5 +344,51 @@
+   self~assertFail
+   lbl:
+ 
++-- [bugs:#2246] on Unix, a program that starts with SIGHUP ignored, as nohup
++-- does, ended at once with SIGINT or SIGTERM, without raising HALT.  The
++-- program runs in a child process and sends the signal to itself.
++::method test_halt_sigint_under_nohup
++  if \self~haltBySignal("INT", "") then return
++  self~assertTrue(self~haltBySignal("INT", "trap '' HUP;"), "SIGINT with SIGHUP ignored")
+ 
++::method test_halt_sigterm_under_nohup
++  if \self~haltBySignal("TERM", "") then return
++  self~assertTrue(self~haltBySignal("TERM", "trap '' HUP;"), "SIGTERM with SIGHUP ignored")
++
++::method test_sighup_ignored_under_nohup
++  if self~noSignals then return
++  self~assertSame("end", self~signalOutput("HUP", "trap '' HUP;"))
++
++-- no signals on Windows, or in a WebAssembly host
++::method noSignals private
++  return .ooRexxUnit.OSName == "WINDOWS" | .ooRexxUnit.isHosted
++
++-- does the signal raise HALT?  Without a setup this is the control: if it
++-- does not, the tests themselves run with that signal ignored
++::method haltBySignal private
++  use strict arg signal, setup
++  if self~noSignals then return .false
++  return self~signalOutput(signal, setup) == "HALT 3"
++
++-- the output of a program that gets the signal after a second; setup is run
++-- by the shell that starts it.  Through a file: a pipe would stay open while
++-- the background command runs.  "true", as a return code that is not 0 would
++-- be a SYNTAX condition here (::OPTIONS ALL)
++::method signalOutput private
++  use strict arg signal, setup
++  program = .TemporaryTestFile~new(self, "signal_" || self~getName~lower || ".tmp.rex")~create(.array~of( -
++    "signal on halt", -
++    "'sh -c ""sleep 1; kill -"signal"' SysQueryProcess('PID')'"" >/dev/null 2>&1 </dev/null &'", -
++    "call SysSleep 3", -
++    "say 'end'", -
++    "exit", -
++    "halt: say 'HALT' sigl"))
++  file = SysTempFileName(.File~temporaryPath~string"/signal?????")
++  address sh "(" setup "exec rexx" program~quotedName ") >'"file"' 2>&1 </dev/null; true"
++  program~delete
++  output = .Stream~new(file)~~open("read")~arrayIn
++  call SysFileDelete file
++  return output~makeString("L", ",")
++
++
+ ::options all syntax
+Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(revision 14096)
++++ b/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(working copy)
+@@ -84,9 +84,9 @@
+   program~delete
+   return output~makeString("L", ",")
+ 
+--- does the signal raise HALT without SysGetKey?  It does not when the tests
+--- run with SIGHUP ignored (nohup, or a service): the interpreter then sets no
+--- signal handlers, and there is nothing to test
++-- does the signal raise HALT without SysGetKey?  It does not when it was
++-- already ignored when the tests started (SIGHUP under nohup, for example):
++-- then there is nothing to test
+ ::method haltWorks private
+   use strict arg signal
+   return self~runWithoutTerminal(.array~of( -
