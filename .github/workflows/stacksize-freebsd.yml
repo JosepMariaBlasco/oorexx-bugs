@@ -1,0 +1,36 @@
+name: stacksize-freebsd
+
+# CALL.testGroup on FreeBSD with the default stack limit and with 8 MB, in
+# VMs with little and with enough memory. Plain trunk, no patches.
+# See ci/stacksize-freebsd.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14073"
+
+jobs:
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        mem: [2048, 8192]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and measure in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          mem: ${{ matrix.mem }}
+          prepare: pkg install -y cmake subversion
+          run: sh ci/stacksize-freebsd.sh ${{ inputs.rev }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stacksize-freebsd-${{ matrix.mem }}
+          path: stacksize
