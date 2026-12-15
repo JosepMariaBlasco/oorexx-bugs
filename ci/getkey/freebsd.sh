@@ -20,12 +20,20 @@ step() {
     else wait $p; echo "rc=$? in $i s"; fi
     cat -v $OUT/step.log | tail -60
 }
-python3 -V
-LIMIT=90 step "python pty" python3 ci/getkey/cases.py
-step "ctrl-z" python3 ci/getkey/ctrlz.py
+# what init's rc leaves ignored is inherited by everything started over ssh
+python3 -c "import signal; print('inherited:', {s.name: str(signal.getsignal(s)) for s in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM, signal.SIGTSTP)})"
+cat > dfl.py <<'R'
+import os, signal, sys
+for s in (signal.SIGHUP, signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGTSTP): signal.signal(s, signal.SIG_DFL)
+os.execvp(sys.argv[1], sys.argv[1:])
+R
+DFL="python3 $PWD/dfl.py"
+LIMIT=90 step "python pty" $DFL python3 ci/getkey/cases.py
+step "ctrl-z" $DFL python3 ci/getkey/ctrlz.py
 step "script, no rexx, stdin ends later" sh -c "(sleep 2; printf k; sleep 3) | script -q /dev/null sh -c 'echo =a; sleep 1; echo =b'"
 step "script, no rexx, a key is read" sh -c "(sleep 2; printf 'k\n'; sleep 3) | script -q /dev/null sh -c 'echo =a; read x; echo =b \$x'"
 echo 'say "=key ["SysGetKey("NOECHO")"]"' > k.rex
 step "script and SysGetKey" sh -c "(sleep 2; printf k; sleep 3) | script -q /dev/null rexx k.rex"
 cd test; export PATH=$PWD:$PWD/framework:$PATH
-LIMIT=120 step "the test group" rexx testOORexx.rex -s -R ooRexx/base/rexxutil/platform/unix -F SysGetKey.testGroup
+LIMIT=120 step "the test group, signals as inherited" rexx testOORexx.rex -s -R ooRexx/base/rexxutil/platform/unix -F SysGetKey.testGroup
+LIMIT=120 step "the test group, default signals" $DFL rexx testOORexx.rex -s -R ooRexx/base/rexxutil/platform/unix -F SysGetKey.testGroup

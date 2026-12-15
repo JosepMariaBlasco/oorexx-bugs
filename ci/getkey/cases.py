@@ -19,10 +19,13 @@ def case(name,opt,act,expect):
     while p.poll() is None and time.time()-t<4: time.sleep(.05)
     st=subprocess.check_output(['ps','-o','state=','-p',str(p.pid)],text=True).strip() if p.poll() is None else None
     if st: p.kill(); p.wait()
-    after=termios.tcgetattr(s); os.set_blocking(m,False)
+    # (the BSDs revoke the terminal when its session leader ends)
+    try: after=termios.tcgetattr(s)
+    except termios.error: after=None
+    os.set_blocking(m,False)
     try: out=os.read(m,9999)
-    except BlockingIOError: out=b""
-    print(f"{name:34} rc={p.returncode} {'HUNG '+st if st else ''} tty={'ok' if after==before else 'CHANGED'} {notes} {out}")
+    except OSError: out=b""
+    print(f"{name:34} rc={p.returncode} {'HUNG '+st if st else ''} tty={'ok' if after==before else 'revoked' if after is None else 'CHANGED'} {notes} {out}")
 w=lambda b:(lambda m,s,p:os.write(m,b) and None)
 def sig(x): return lambda m,s,p:os.kill(p.pid,x)
 def keythen(x):

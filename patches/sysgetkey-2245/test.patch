@@ -2,7 +2,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 ===================================================================
 --- a/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(nonexistent)
 +++ b/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(working copy)
-@@ -0,0 +1,189 @@
+@@ -0,0 +1,210 @@
 +#!/usr/bin/env rexx
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
@@ -62,7 +62,9 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +::method noProcesses private
 +  return .ooRexxUnit.isHosted
 +
-+-- the program: its first lines, and the helper SIGNALAFTER
++-- the program: its first lines, and the helper SIGNALAFTER.  Its background
++-- commands are "sh -c", not "( )": a subshell may keep a copy of the standard
++-- output that it inherited (FreeBSD), and who reads that would wait for it
 +::method program private
 +  use strict arg lines
 +  source = lines~section(1)
@@ -73,9 +75,10 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +    "signalAfter: procedure", -
 +    "  parse arg seconds, signal", -
 +    "  pid = SysQueryProcess('PID')", -
-+    "  '(sleep' seconds'; kill -'signal pid') >/dev/null 2>&1 </dev/null &'", -
-+    "  '(i=0; while kill -0' pid'; do sleep 1; i=$((i+1));' -", -
-+    "    'if [ $i -ge 15 ]; then kill -KILL' pid'; fi; done) >/dev/null 2>&1 </dev/null &'", -
++    "  background = '>/dev/null 2>&1 </dev/null &'", -
++    "  'sh -c ""sleep' seconds'; kill -'signal pid'""' background", -
++    "  'sh -c ""for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do' -", -
++    "    'sleep 1; kill -0' pid '|| exit; done; kill -KILL' pid'""' background", -
 +    "  return"))
 +  return .TemporaryTestFile~new(self, "getkey_" || self~getName~lower || ".tmp.rex")~create(source)
 +
@@ -87,6 +90,16 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +  call issueCmd "rexx" program~quotedName "2>&1 </dev/null", output
 +  program~delete
 +  return output~makeString("L", ",")
++
++-- does the signal raise HALT without SysGetKey?  It does not when the tests
++-- run with SIGHUP ignored (nohup, or a service): the interpreter then sets no
++-- signal handlers, and there is nothing to test
++::method haltWorks private
++  use strict arg signal
++  return self~runWithoutTerminal(.array~of( -
++    "signal on halt", -
++    "call signalAfter 1, '"signal"'", -
++    "call SysSleep 10")) == "HALT 3"
 +
 +-- run on a pseudo-terminal, made by script(1); .nil without one.  The key,
 +-- if any, is typed after two seconds
@@ -106,10 +119,13 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +    "rexx" program~quotedName, -
 +    "b=`settings`", -
 +    'if [ "$a" = "$b" ]; then echo =restored; else echo =changed $a, $b; fi'))
-+  if .RexxInfo~platform~caselessEquals("LINUX") then
-+    script = 'script -qec "sh' command~string'" /dev/null'
-+  else
-+    script = 'script -q /dev/null sh' command~string
++  -- each script(1) has its own syntax
++  select case .RexxInfo~platform~upper
++    when "LINUX" then script = 'script -qec "sh' command~string'" /dev/null'
++    when "OPENBSD" then script = 'script -c "sh' command~string'" /dev/null'
++    otherwise
++      script = 'script -q /dev/null sh' command~string
++  end
 +  output = .array~new
 +  call issueCmd "(sleep 2; printf '"key"'; sleep 3) |" script "2>&1", output
 +  program~delete
@@ -125,6 +141,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +
 +::method test_int_after_getkey
 +  if self~noProcesses then return
++  if \self~haltWorks('INT') then return
 +  self~assertSame("key [],HALT 5", self~runWithoutTerminal(.array~of( -
 +    "signal on halt", -
 +    "key = SysGetKey()", -
@@ -134,6 +151,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +
 +::method test_term_after_getkey
 +  if self~noProcesses then return
++  if \self~haltWorks('TERM') then return
 +  self~assertSame("key [],HALT 5", self~runWithoutTerminal(.array~of( -
 +    "signal on halt", -
 +    "key = SysGetKey()", -
@@ -143,6 +161,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +
 +::method test_hup_after_getkey
 +  if self~noProcesses then return
++  if \self~haltWorks('HUP') then return
 +  self~assertSame("key [],HALT 5", self~runWithoutTerminal(.array~of( -
 +    "signal on halt", -
 +    "key = SysGetKey()", -
@@ -161,6 +180,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +
 +::method test_signal_after_getkey_on_terminal
 +  if self~noProcesses then return
++  if \self~haltWorks('INT') then return
 +  actual = self~runOnTerminal(.array~of( -
 +    "signal on halt name interrupted", -
 +    "key = SysGetKey('NOECHO')", -
@@ -175,6 +195,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +-- a HALT ends the wait for the key
 +::method test_signal_while_waiting_on_terminal
 +  if self~noProcesses then return
++  if \self~haltWorks('INT') then return
 +  actual = self~runOnTerminal(.array~of( -
 +    "signal on halt name interrupted", -
 +    "call signalAfter 1, 'INT'", -
