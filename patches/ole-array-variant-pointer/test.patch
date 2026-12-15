@@ -1,0 +1,25 @@
+Index: ooRexx/extensions/platform/windows/ole/OLEObject.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(revision 14073)
++++ b/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(working copy)
+@@ -188,7 +188,19 @@
+     fso~OpenTextFile(file, 1, .true)~Close
+     fso~DeleteFile(file)
+ 
+-::routine newWatchedRecordset
++::method 'test_array_to_variant_pointer'
++    -- A Rexx array passed to a VARIANT* parameter (VT_PTR in the type
++    -- library) raised 5 ("System resources exhausted"): it was made a safe
++    -- array of VT_PTR, which SafeArrayCreate() refuses.
++    -- Scripting.Dictionary's Add(Key, Item): both are VARIANT*.
++    d = .OLEObject~new("Scripting.Dictionary")
++    d~Add("k", .array~of(1, "two", 3))
++    a = d~Item("k")
++    self~assertSame(3, a~items)
++    self~assertEquals(1, a[1])
++    self~assertEquals("two", a[2])
++    self~assertEquals(3, a[3])
++
+     -- a client-side Recordset with three records: "one", "two", "three".
+     -- The subclass of OLEObject is made here, at run time: a ::CLASS
+     -- directive naming OLEObject as its superclass would stop this file
