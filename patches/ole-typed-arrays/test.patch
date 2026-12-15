@@ -1,6 +1,6 @@
 Index: ooRexx/extensions/platform/windows/ole/OLEObject.testGroup
 ===================================================================
---- a/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(revision 14071)
+--- a/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(revision 14073)
 +++ b/ooRexx/extensions/platform/windows/ole/OLEObject.testGroup	(working copy)
 @@ -188,6 +188,24 @@
      fso~OpenTextFile(file, 1, .true)~Close

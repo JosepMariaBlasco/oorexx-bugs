@@ -1,6 +1,6 @@
 Index: extensions/platform/windows/ole/orexxole.cpp
 ===================================================================
---- a/extensions/platform/windows/ole/orexxole.cpp	(revision 14071)
+--- a/extensions/platform/windows/ole/orexxole.cpp	(revision 14073)
 +++ b/extensions/platform/windows/ole/orexxole.cpp	(working copy)
 @@ -1510,6 +1510,14 @@
      EmbeddedVT = V_VT(pVariant) & VT_TYPEMASK;
@@ -96,3 +96,17 @@ Index: extensions/platform/windows/ole/orexxole.cpp
          if (FAILED(hResult))
          {
              // safearrayputelement failed - action required?
+@@ -4316,6 +4375,13 @@
+                             {
+                                 converted = SuccessReturn;
+                             }
++                            else
++                            {
++                                // It raised an exception: going on with the
++                                // default conversion would raise another one
++                                // (5, from SafeArrayCreate) over it.
++                                converted = ExceptionReturn;
++                            }
+                         }
+                     }
+ 
