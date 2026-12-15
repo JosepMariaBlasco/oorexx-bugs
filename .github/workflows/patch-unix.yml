@@ -1,6 +1,6 @@
 name: patch-unix
 
-# A patch set (patches/<set>) on macOS and OpenBSD: trunk built with and
+# A patch set (patches/<set>) on macOS, OpenBSD and FreeBSD: trunk built with and
 # without it, some test groups and optionally the full suite with both.
 # See ci/patch-unix.sh.
 
@@ -37,6 +37,24 @@ jobs:
         if: always()
         with:
           name: patch-unix-openbsd
+          path: patch-unix
+
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg install -y cmake subversion
+          run: sh ci/patch-unix.sh ${{ inputs.rev }} ${{ inputs.patchset }} "${{ inputs.groups }}" ${{ inputs.full }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: patch-unix-freebsd
           path: patch-unix
 
   macos:

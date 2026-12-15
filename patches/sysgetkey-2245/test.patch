@@ -2,7 +2,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 ===================================================================
 --- a/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(nonexistent)
 +++ b/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(working copy)
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,189 @@
 +#!/usr/bin/env rexx
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
@@ -95,14 +95,17 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +  if issueCmd("command -v script >/dev/null 2>&1 && command -v stty >/dev/null 2>&1", .array~new) \= 0 then
 +    return .nil
 +  program = self~program(lines)
-+  -- "stty -g" before and after: the settings of the terminal are restored
++  -- the settings of the terminal, before and after, must be the same, except
++  -- for "pendin": the BSDs and macOS set it themselves when a terminal goes
++  -- back to canonical mode
 +  command = .TemporaryTestFile~new(self, "getkey_" || self~getName~lower || ".tmp.sh")
 +  command~create(.array~of( -
-+    "a=`stty -g`", -
++    "settings() { stty -a | tr -s ' \t' '\n\n' | grep -v -e pendin -e '^$'; }", -
++    "a=`settings`", -
 +    "echo =ready", -
 +    "rexx" program~quotedName, -
-+    "b=`stty -g`", -
-+    'if [ "$a" = "$b" ]; then echo =restored; else echo =changed; fi'))
++    "b=`settings`", -
++    'if [ "$a" = "$b" ]; then echo =restored; else echo =changed $a, $b; fi'))
 +  if .RexxInfo~platform~caselessEquals("LINUX") then
 +    script = 'script -qec "sh' command~string'" /dev/null'
 +  else
