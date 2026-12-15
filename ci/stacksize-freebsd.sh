@@ -1,9 +1,9 @@
 #!/bin/sh
 # How long does CALL.testGroup take on FreeBSD, and how much of it is the
 # recursion of its stack size tests? Plain trunk, no patches. Each thing is
-# run with the default stack limit and with 8 MB (Linux's usual one).
+# run with each of the stack limits given (FreeBSD's default is 524288).
 #
-# Usage: stacksize-freebsd.sh <revision>
+# Usage: stacksize-freebsd.sh <revision> "<stack KB> <stack KB> ..."
 REV=$1
 OUT=$PWD/stacksize; mkdir -p $OUT
 {
@@ -63,5 +63,4 @@ all() {
     one "$1" rexx $D
     (cd $t && one "$1" rexx testOORexx.rex -R ooRexx/base/keyword -F CALL.testGroup)
 }
-(ulimit -Ss 8192; all "8 MB stack")
-all "default stack"
+for kb in ${2:-8192 65536}; do (ulimit -Ss $kb; all "$((kb/1024)) MB stack"); done

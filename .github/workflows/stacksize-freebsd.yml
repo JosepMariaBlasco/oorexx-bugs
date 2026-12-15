@@ -10,6 +10,9 @@ on:
       rev:
         description: ooRexx SVN revision
         default: "14073"
+      stacks:
+        description: stack limits to try, in KB
+        default: "8192 65536"
 
 jobs:
   freebsd:
@@ -18,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mem: [2048, 8192]
+        mem: [1024, 2048, 8192]
     steps:
       - uses: actions/checkout@v4
       - name: Build and measure in a FreeBSD VM
@@ -28,7 +31,7 @@ jobs:
           usesh: true
           mem: ${{ matrix.mem }}
           prepare: pkg install -y cmake subversion
-          run: sh ci/stacksize-freebsd.sh ${{ inputs.rev }}
+          run: sh ci/stacksize-freebsd.sh ${{ inputs.rev }} "${{ inputs.stacks }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
