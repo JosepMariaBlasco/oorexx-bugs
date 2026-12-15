@@ -2,7 +2,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 ===================================================================
 --- a/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(nonexistent)
 +++ b/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(working copy)
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,213 @@
 +#!/usr/bin/env rexx
 +/*----------------------------------------------------------------------------*/
 +/*                                                                            */
@@ -62,9 +62,7 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +::method noProcesses private
 +  return .ooRexxUnit.isHosted
 +
-+-- the program: its first lines, and the helper SIGNALAFTER.  Its background
-+-- commands are "sh -c", not "( )": a subshell may keep a copy of the standard
-+-- output that it inherited (FreeBSD), and who reads that would wait for it
++-- the program: its first lines, and the helper SIGNALAFTER
 +::method program private
 +  use strict arg lines
 +  source = lines~section(1)
@@ -107,6 +105,8 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +  use strict arg lines, key = ""
 +  if issueCmd("command -v script >/dev/null 2>&1 && command -v stty >/dev/null 2>&1", .array~new) \= 0 then
 +    return .nil
++  -- the script(1) of OpenBSD needs a terminal as its standard input
++  if .RexxInfo~platform~caselessEquals("OPENBSD") then return .nil
 +  program = self~program(lines)
 +  -- the settings of the terminal, before and after, must be the same, except
 +  -- for "pendin": the BSDs and macOS set it themselves when a terminal goes
@@ -119,13 +119,10 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +    "rexx" program~quotedName, -
 +    "b=`settings`", -
 +    'if [ "$a" = "$b" ]; then echo =restored; else echo =changed $a, $b; fi'))
-+  -- each script(1) has its own syntax
-+  select case .RexxInfo~platform~upper
-+    when "LINUX" then script = 'script -qec "sh' command~string'" /dev/null'
-+    when "OPENBSD" then script = 'script -c "sh' command~string'" /dev/null'
-+    otherwise
-+      script = 'script -q /dev/null sh' command~string
-+  end
++  if .RexxInfo~platform~caselessEquals("LINUX") then
++    script = 'script -qec "sh' command~string'" /dev/null'
++  else
++    script = 'script -q /dev/null sh' command~string
 +  output = .array~new
 +  call issueCmd "(sleep 2; printf '"key"'; sleep 3) |" script "2>&1", output
 +  program~delete
@@ -206,11 +203,17 @@ Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
 +  if actual == .nil then return
 +  self~assertSame("HALT 3,restored", actual)
 +
-+-- run a command, its output in an array; returns its return code
++-- run a command, its output in an array; returns its return code.  Through a
++-- file, not with ADDRESS WITH: on FreeBSD the background commands of
++-- SIGNALAFTER keep the pipe open, and it would wait for them
 +::routine issueCmd
 +  use strict arg command, output
-+  address sh command with output using (output) error using (.array~new)
-+  return rc
++  file = SysTempFileName(.File~temporaryPath~string"/getkey?????")
++  address sh "{" command"; } >'"file"' 2>&1"
++  code = rc
++  output~appendAll(.Stream~new(file)~~open("read")~arrayIn)
++  call SysFileDelete file
++  return code
 +
 +::options novalue syntax
 

@@ -1,0 +1,34 @@
+name: getkey-bsd
+
+# #2245 (SysGetKey and signals) on FreeBSD and OpenBSD. See ci/getkey/bsd.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14077"
+
+jobs:
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg install -y cmake subversion python3
+          run: sh ci/getkey/bsd.sh ${{ inputs.rev }}
+  openbsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg_add -I cmake subversion python3
+          run: sh ci/getkey/bsd.sh ${{ inputs.rev }}
