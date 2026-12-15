@@ -1,0 +1,202 @@
+Index: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(nonexistent)
++++ b/ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup	(working copy)
+@@ -0,0 +1,186 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++parse source . . fileSpec
++group = .TestGroup~new(fileSpec)
++group~restrictOS("UNIX")
++group~add(.SysGetKey.testGroup)
++if group~isAutomatedTest then
++  return group
++else
++  return group~suite~execute~~print
++
++::requires 'ooTest.frm'
++::class SysGetKey.testGroup subclass ooTestCase public
++
++-- [bugs:#2245] SysGetKey replaced the handlers of twelve signals, the
++-- interpreter's own for HALT among them, and never put them back: the next
++-- SIGINT, SIGTERM or SIGHUP looped for ever.  Each program runs in a child
++-- process, which sends the signal to itself; should it hang, it is killed
++-- after some seconds, and the output is not the expected one.
++
++-- no processes or signals in a WebAssembly host
++::method noProcesses private
++  return .ooRexxUnit.isHosted
++
++-- the program: its first lines, and the helper SIGNALAFTER
++::method program private
++  use strict arg lines
++  source = lines~section(1)
++  source~appendAll(.array~of( -
++    "exit", -
++    "halt: say 'HALT' sigl", -
++    "  exit", -
++    "signalAfter: procedure", -
++    "  parse arg seconds, signal", -
++    "  pid = SysQueryProcess('PID')", -
++    "  '(sleep' seconds'; kill -'signal pid') >/dev/null 2>&1 </dev/null &'", -
++    "  '(i=0; while kill -0' pid'; do sleep 1; i=$((i+1));' -", -
++    "    'if [ $i -ge 15 ]; then kill -KILL' pid'; fi; done) >/dev/null 2>&1 </dev/null &'", -
++    "  return"))
++  return .TemporaryTestFile~new(self, "getkey_" || self~getName~lower || ".tmp.rex")~create(source)
++
++-- run with standard input that is not a terminal
++::method runWithoutTerminal private
++  use strict arg lines
++  program = self~program(lines)
++  output = .array~new
++  call issueCmd "rexx" program~quotedName "2>&1 </dev/null", output
++  program~delete
++  return output~makeString("L", ",")
++
++-- run on a pseudo-terminal, made by script(1); .nil without one.  The key,
++-- if any, is typed after two seconds
++::method runOnTerminal private
++  use strict arg lines, key = ""
++  if issueCmd("command -v script >/dev/null 2>&1 && command -v stty >/dev/null 2>&1", .array~new) \= 0 then
++    return .nil
++  program = self~program(lines)
++  -- "stty -g" before and after: the settings of the terminal are restored
++  command = .TemporaryTestFile~new(self, "getkey_" || self~getName~lower || ".tmp.sh")
++  command~create(.array~of( -
++    "a=`stty -g`", -
++    "echo =ready", -
++    "rexx" program~quotedName, -
++    "b=`stty -g`", -
++    'if [ "$a" = "$b" ]; then echo =restored; else echo =changed; fi'))
++  if .RexxInfo~platform~caselessEquals("LINUX") then
++    script = 'script -qec "sh' command~string'" /dev/null'
++  else
++    script = 'script -q /dev/null sh' command~string
++  output = .array~new
++  call issueCmd "(sleep 2; printf '"key"'; sleep 3) |" script "2>&1", output
++  program~delete
++  command~delete
++  -- only our own lines: a terminal echoes, and ends its lines with CR LF
++  ours = .array~new
++  do line over output
++    line = line~changeStr("0d"x, "")
++    if line~pos("=") > 0 then ours~append(line~substr(line~pos("=") + 1))
++  end
++  if ours[1] \== "ready" then return .nil  -- this script(1) does not work here
++  return ours~section(2)~makeString("L", ",")
++
++::method test_int_after_getkey
++  if self~noProcesses then return
++  self~assertSame("key [],HALT 5", self~runWithoutTerminal(.array~of( -
++    "signal on halt", -
++    "key = SysGetKey()", -
++    "say 'key ['key']'", -
++    "call signalAfter 1, 'INT'", -
++    "call SysSleep 10")))
++
++::method test_term_after_getkey
++  if self~noProcesses then return
++  self~assertSame("key [],HALT 5", self~runWithoutTerminal(.array~of( -
++    "signal on halt", -
++    "key = SysGetKey()", -
++    "say 'key ['key']'", -
++    "call signalAfter 1, 'TERM'", -
++    "call SysSleep 10")))
++
++::method test_hup_after_getkey
++  if self~noProcesses then return
++  self~assertSame("key [],HALT 5", self~runWithoutTerminal(.array~of( -
++    "signal on halt", -
++    "key = SysGetKey()", -
++    "say 'key ['key']'", -
++    "call signalAfter 1, 'HUP'", -
++    "call SysSleep 10")))
++
++-- Each line of the programs on a terminal starts with "=", see runOnTerminal
++::method test_key_on_terminal
++  if self~noProcesses then return
++  actual = self~runOnTerminal(.array~of( -
++    "key = SysGetKey('NOECHO')", -
++    "say '=key ['key']'"), "k")
++  if actual == .nil then return
++  self~assertSame("key [k],restored", actual)
++
++::method test_signal_after_getkey_on_terminal
++  if self~noProcesses then return
++  actual = self~runOnTerminal(.array~of( -
++    "signal on halt name interrupted", -
++    "key = SysGetKey('NOECHO')", -
++    "say '=key ['key']'", -
++    "call signalAfter 1, 'INT'", -
++    "call SysSleep 10", -
++    "exit", -
++    "interrupted: say '=HALT' sigl"), "k")
++  if actual == .nil then return
++  self~assertSame("key [k],HALT 5,restored", actual)
++
++-- a HALT ends the wait for the key
++::method test_signal_while_waiting_on_terminal
++  if self~noProcesses then return
++  actual = self~runOnTerminal(.array~of( -
++    "signal on halt name interrupted", -
++    "call signalAfter 1, 'INT'", -
++    "key = SysGetKey('NOECHO')", -
++    "say '=key ['key']'", -
++    "exit", -
++    "interrupted: say '=HALT' sigl"))
++  if actual == .nil then return
++  self~assertSame("HALT 3,restored", actual)
++
++-- run a command, its output in an array; returns its return code
++::routine issueCmd
++  use strict arg command, output
++  address sh command with output using (output) error using (.array~new)
++  return rc
++
++::options novalue syntax
+
+Property changes on: ooRexx/base/rexxutil/platform/unix/SysGetKey.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
