@@ -1,0 +1,28 @@
+Index: ooRexx/base/keyword/ADDRESS.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/ADDRESS.testGroup	(revision 14114)
++++ b/ooRexx/base/keyword/ADDRESS.testGroup	(working copy)
+@@ -465,6 +465,23 @@
+   address "" "" with input using .local
+   stream~close
+ 
++-- empty array items are ignored
++::method test_with_input_using_sparse_array
++  address "" self~inputToOutput with input using (.Array~of("a", , "c")) output stem out.
++  self~assertSame(2, out.0)
++  self~assertSame("a", out.1)
++  self~assertSame("c", out.2)
++
++-- the same for the Array that another object's MAKEARRAY returns; this used
++-- to crash, so it runs in a child rexx
++::method test_with_input_using_makearray_sparse_array
++  self~assertSame("2 a c", self~exportChild(( -
++    "address '' '"self~inputToOutput"' with input using (.lines~new) output stem out.", -
++    "say out.0 out.1 out.2", -
++    "::class lines", -
++    "::method makeArray", -
++    "  return .Array~of('a', , 'c')")))
++
+ ::method test_with_null_command_with_large_input
+   -- A null command (or any command that ignores stdin) may well finish before
+   -- some large input has been piped to the spawned command.  In this scenario,

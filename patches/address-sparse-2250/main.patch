@@ -1,0 +1,13 @@
+Index: interpreter/instructions/CommandIOConfiguration.cpp
+===================================================================
+--- a/interpreter/instructions/CommandIOConfiguration.cpp	(revision 14114)
++++ b/interpreter/instructions/CommandIOConfiguration.cpp	(working copy)
+@@ -371,6 +371,8 @@
+                 {
+                     reportException(Error_Execution_address_input_source, inputObject);
+                 }
++                // the array we got can be sparse: take only its items
++                array = array->makeArray();
+             }
+             return new ArrayInputSource(array);
+         }
