@@ -51,6 +51,14 @@ for v in main main-p; do
     done
 done
 
+# an optional program to run with both builds, with the CPU time that it takes
+if [ -f $HERE/patches/$SET/probe.rex ]; then
+    for v in main main-p; do
+        echo "probe $v:" | tee -a $OUT/summary.txt
+        run $v /usr/bin/time -p $TOP/build-$v/bin/rexx $HERE/patches/$SET/probe.rex < /dev/null 2>&1 | tee -a $OUT/summary.txt
+    done
+fi
+
 if [ "$FULL" = yes ]; then
     for v in main main-p; do
         run $v rexx testOORexx.rex -U < /dev/null 2>&1 | cat > $OUT/suite-$v.log

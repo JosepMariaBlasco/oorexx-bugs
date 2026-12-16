@@ -1,0 +1,43 @@
+Index: ooRexx/base/rexxutil/SysFileXXX.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysFileXXX.testGroup	(revision 14104)
++++ b/ooRexx/base/rexxutil/SysFileXXX.testGroup	(working copy)
+@@ -262,7 +262,38 @@
+   self~assertEquals(0, SysFileDelete(delete~name))
+   call directory current
+ 
++-- bug #2249: on Unix the code was always 13 (permission denied)
++::method test_filedelete_unix_not_found
++  if .File~separator == "\" then return
++  self~assertSame(2, SysFileDelete("does-not-exist"))             -- ENOENT
++  self~assertSame(2, SysFileDelete("does-not-exist/file"))        -- ENOENT
++  self~assertSame(20, SysFileDelete(self~existing~fullName"/file")) -- ENOTDIR
+ 
++-- bug #2249: a symbolic link is deleted, and what it names is left as it was.
++-- A broken link, and one to a read-only file, were not deleted
++::method test_filedelete_unix_link
++  if .File~separator == "\" then return
++  link = .TemporaryTestFile~new(self, "test_sysfile_link")
++  file = .TemporaryTestFile~new(self, "test_sysfile_target")~create("test")
++  readonly = .TemporaryTestFile~new(self, "test_sysfile_target_ro")~create("test")~~setReadOnly
++  do target over "does-not-exist", readonly~fullName, file~fullName, self~existingDir~fullName
++    do way over "SysFileDelete", "File~delete"
++      -- File~delete takes a link to a directory for a directory
++      if way == "File~delete", target == self~existingDir~fullName then iterate
++      address system "rm -f '"link~fullName"'; ln -s '"target"' '"link~fullName"'"
++      self~assertTrue(SysIsFileLink(link~fullName), "no link to" target)
++      if way == "SysFileDelete" then
++        self~assertSame(0, SysFileDelete(link~fullName), way "link to" target)
++      else
++        self~assertTrue(.File~new(link~fullName)~delete, way "link to" target)
++      self~assertFalse(SysIsFileLink(link~fullName), way "link to" target)
++    end
++  end
++  self~assertTrue(SysFileExists(file~fullName))
++  self~assertTrue(SysFileExists(readonly~fullName))
++  self~assertTrue(SysFileExists(self~existingDir~fullName))
++
++
+ -- SysMkDir
+ 
+ ::method test_mkdir_no_arg
