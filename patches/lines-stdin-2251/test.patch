@@ -1,0 +1,20 @@
+Index: ooRexx/base/bif/LINES.testGroup
+===================================================================
+--- a/ooRexx/base/bif/LINES.testGroup	(revision 14126)
++++ b/ooRexx/base/bif/LINES.testGroup	(working copy)
+@@ -323,4 +323,15 @@
+   self~assertSame("line1", first)
+   self~assertSame("line2", second)
+ 
++-- a device as the standard input may not know how many bytes are waiting: LINES and
++-- CHARS look for a character then (they answered from an uninitialised variable).
++-- In a child rexx, since the standard input is the matter.  Unix only.
++::method test_lines_stdin_device_unix
++  if .File~separator \== "/" then return
++  program = 'rexx -e "r = \"\"; do 6; r = r lines() || chars(); end; say r"'
++  address system program '< /dev/null' with output stem null.
++  self~assertSame("00 00 00 00 00 00", null.1~strip)
++  address system program '< /dev/zero' with output stem zero.
++  self~assertSame("11 11 11 11 11 11", zero.1~strip)
++
+ ::options novalue error
