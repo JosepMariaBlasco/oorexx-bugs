@@ -1,0 +1,59 @@
+Index: interpreter/platform/windows/SystemInterpreter.cpp
+===================================================================
+--- a/interpreter/platform/windows/SystemInterpreter.cpp	(revision 14128)
++++ b/interpreter/platform/windows/SystemInterpreter.cpp	(working copy)
+@@ -240,6 +240,18 @@
+     return LoadString(moduleHandle, (UINT)code, buffer, (int)bufferLength) != 0;
+ }
+ 
++static void probeLog(const char *what, int a, int b)
++{
++    char name[MAX_PATH];
++    if (GetEnvironmentVariable("ORX_CC_LOG", name, sizeof(name)) == 0) return;
++    char line[128];
++    int n = sprintf_s(line, sizeof(line), "%s(%d,%d)@%lu ", what, a, b, GetCurrentThreadId());
++    HANDLE h = CreateFile(name, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_ALWAYS, 0, NULL);
++    DWORD w;
++    WriteFile(h, line, n, &w, NULL);
++    CloseHandle(h);
++}
++
+ /**
+  * Process a signal based on current command handler settings.
+  *
+@@ -257,10 +269,22 @@
+         return true;   /* ignore signal */
+     }
+ 
++    // PROBE ONLY: ORX_CC = 0 (as in trunk), A (no GenerateConsoleCtrlEvent), B (neither)
++    char mode[8] = "0";
++    GetEnvironmentVariable("ORX_CC", mode, sizeof(mode));
++    probeLog("signal", (int)dwCtrlType, exceptionHostProcess != NULL);
+     if (exceptionHostProcess)
+     {
+-        GenerateConsoleCtrlEvent(CTRL_C_EVENT, exceptionHostProcessId);
+-        TerminateProcess(exceptionHostProcess, -1);
++        if (mode[0] == '0')
++        {
++            BOOL sent = GenerateConsoleCtrlEvent(CTRL_C_EVENT, exceptionHostProcessId);
++            probeLog("generate", sent, sent ? 0 : (int)GetLastError());
++        }
++        if (mode[0] != 'B')
++        {
++            BOOL ended = TerminateProcess(exceptionHostProcess, -1);
++            probeLog("terminate", ended, ended ? 0 : (int)GetLastError());
++        }
+     }
+     // if this is a ctrl_C, try to halt all of the activities.  If we hit this
+     // in a situation where we still have one pending, then we'll allow the system
+@@ -267,7 +291,9 @@
+     // to kill the process.
+     if (dwCtrlType == CTRL_C_EVENT)
+     {
+-        return Interpreter::haltAllActivities(OREF_NULL);
++        bool handled = Interpreter::haltAllActivities(OREF_NULL);
++        probeLog("halt", handled, 0);
++        return handled;
+     }
+     return true;      /* ignore signal */
+ }

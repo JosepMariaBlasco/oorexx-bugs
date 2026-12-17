@@ -1,0 +1,59 @@
+name: ctrlc-windows
+
+# Ctrl+C while rexx.exe waits for a command (Windows). See ci/ctrlc/run.py.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14128"
+      patchset:
+        description: directory under patches/
+        default: ctrlc-windows-probe
+      runs:
+        description: runs of each case
+        default: "10"
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export trunk and apply the patch set
+        run: |
+          apt-get update -qq > /dev/null && apt-get install -y -qq subversion patch ca-certificates > /dev/null
+          svn export -q -r ${{ inputs.rev }} https://svn.code.sf.net/p/oorexx/code-0/main/trunk main
+          (cd main && patch -p1 < $GITHUB_WORKSPACE/patches/${{ inputs.patchset }}/main.patch)
+          tar czf main.tgz main
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: main.tgz
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+      - shell: bash
+        run: tar xzf main.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=${{ inputs.rev }} ..\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1 || (type ..\ninja.log & exit /b 1)
+      - name: Measure
+        shell: cmd
+        run: |
+          set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
+          rexx -v
+          python ci\ctrlc\run.py ${{ inputs.runs }}
