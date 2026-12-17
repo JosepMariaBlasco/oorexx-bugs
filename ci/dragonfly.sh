@@ -26,9 +26,28 @@ rexx -e 'parse source s; say s; say .RexxInfo~platform .RexxInfo~executable' | t
 cd $T
 rexx testOORexx.rex -U -R ooRexx/extensions/platform -F SysUnix.testGroup < /dev/null > $OUT/sysunix.log 2>&1
 grep -E '^(Tests ran|Failures|Errors)|Test:' $OUT/sysunix.log | tee -a $OUT/summary.txt
+# The whole suite, one process per group: a group that hangs costs LIMIT
+# seconds, not the run (the first run hung, and told nothing).
+LIMIT=300
 if [ "$FULL" = yes ]; then
-    rexx testOORexx.rex -U < /dev/null 2>&1 | cat > $OUT/suite.log
-    grep -E '^(Tests ran|Failures|Errors)' $OUT/suite.log | tee -a $OUT/summary.txt
-    grep -A2 -E '^\[(failure|error)' $OUT/suite.log | grep 'Test:' | sort | tee -a $OUT/summary.txt
+    mkdir -p $OUT/groups
+    find ooRexx -name '*.testGroup' | sort > $OUT/groups.txt
+    ran=0; bad=0; hung=0
+    while read -r g; do
+        log=$OUT/groups/$(echo $g | tr '/' '_').log
+        rexx testOORexx.rex -U -s -f $g < /dev/null > $log 2>&1 &
+        pid=$!; t=0
+        while kill -0 $pid 2>/dev/null && [ $t -lt $LIMIT ]; do sleep 1; t=$((t+1)); done
+        if kill -0 $pid 2>/dev/null; then
+            kill -9 $pid; hung=$((hung+1)); echo "HUNG $g" | tee -a $OUT/summary.txt
+        fi
+        wait $pid 2>/dev/null; rc=$?
+        n=$(grep -E '^Tests ran:' $log | tail -1 | awk '{print $3}'); ran=$((ran+${n:-0}))
+        f=$(grep -A2 -E '^\[(failure|error)' $log | grep 'Test:' | awk '{print $2}' | tr '\n' ' ')
+        if [ -n "$f" ] || [ -z "$n" ]; then
+            bad=$((bad+1)); echo "rc=$rc ran=${n:--} $g: $f" | tee -a $OUT/summary.txt
+        fi
+    done < $OUT/groups.txt
+    echo "suite: $(wc -l < $OUT/groups.txt) groups, $ran tests, $bad groups with problems, $hung hung" | tee -a $OUT/summary.txt
 fi
 exit 0
