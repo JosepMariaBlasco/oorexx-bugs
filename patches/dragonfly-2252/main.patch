@@ -1,0 +1,52 @@
+Index: common/platform/unix/SysFile.cpp
+===================================================================
+--- a/common/platform/unix/SysFile.cpp	(revision 14128)
++++ b/common/platform/unix/SysFile.cpp	(working copy)
+@@ -62,7 +62,7 @@
+ # include <sys/filio.h>
+ #endif
+ 
+-#if defined (__APPLE__) || defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_OPENBSD)
++#if defined (__APPLE__) || defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_OPENBSD) || defined(OPSYS_DRAGONFLY)
+ # define lseek64 lseek
+ # define open64 open
+ // avoid warning: '(f)stat64' is deprecated: first deprecated in macOS 10.6
+Index: extensions/platform/unix/rxunixsys/rxunixsys.cpp
+===================================================================
+--- a/extensions/platform/unix/rxunixsys/rxunixsys.cpp	(revision 14128)
++++ b/extensions/platform/unix/rxunixsys/rxunixsys.cpp	(working copy)
+@@ -286,7 +286,7 @@
+ RexxRoutine0(RexxObjectPtr,
+              SysSetpgrp)
+ {
+-#if defined(OPENBSD) || defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD)
++#if defined(OPENBSD) || defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_DRAGONFLY)
+     return context->WholeNumberToObject((wholenumber_t)setpgrp(0, 0));
+ #else
+     return context->WholeNumberToObject((wholenumber_t)setpgrp());
+Index: extensions/platform/unix/rxunixsys/rxunixsys.h
+===================================================================
+--- a/extensions/platform/unix/rxunixsys/rxunixsys.h	(revision 14128)
++++ b/extensions/platform/unix/rxunixsys/rxunixsys.h	(working copy)
+@@ -92,7 +92,7 @@
+ #define ListXattr listxattr
+ #endif
+ 
+-#if defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_OPENBSD)
++#if defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_OPENBSD) || defined(OPSYS_DRAGONFLY)
+ #define stat64 stat
+ #endif
+ 
+Index: interpreter/platform/unix/SysFileSystem.hpp
+===================================================================
+--- a/interpreter/platform/unix/SysFileSystem.hpp	(revision 14128)
++++ b/interpreter/platform/unix/SysFileSystem.hpp	(working copy)
+@@ -53,7 +53,7 @@
+ #include <sys/stat.h>
+ 
+ 
+-#if defined (__APPLE__) || defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_OPENBSD)
++#if defined (__APPLE__) || defined(OPSYS_NETBSD) || defined(OPSYS_FREEBSD) || defined(OPSYS_OPENBSD) || defined(OPSYS_DRAGONFLY)
+ // avoid warning: '(f)stat64' is deprecated: first deprecated in macOS 10.6
+ #define stat64 stat
+ #define fstat64 fstat

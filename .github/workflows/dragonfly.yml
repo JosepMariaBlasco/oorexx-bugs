@@ -1,0 +1,35 @@
+name: dragonfly
+
+# ooRexx trunk on DragonFly BSD, without and with a patch set. See ci/dragonfly.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14128"
+      patchset:
+        description: directory under patches/
+        default: dragonfly-2252
+      full:
+        description: run the full suite (yes/no)
+        default: "yes"
+
+jobs:
+  dragonfly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in a DragonFly VM
+        uses: vmactions/dragonflybsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg install -y cmake subversion
+          run: sh ci/dragonfly.sh ${{ inputs.rev }} ${{ inputs.patchset }} ${{ inputs.full }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dragonfly
+          path: dragonfly
