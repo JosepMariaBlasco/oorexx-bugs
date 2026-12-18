@@ -1,0 +1,30 @@
+Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(revision 14136)
++++ b/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(working copy)
+@@ -141,7 +141,25 @@
+ 
+   self~assertTrue(microSeconds >= 500000, microSeconds)
+ 
++-- locate() is the directory of the caller's program, and the empty string if its
++-- name has no directory.  It used to crash then, so this runs in a child rexx.
++::method test_locate
+ 
++  src = .array~new
++  src[1] = "parse source . . me"
++  src[2] = "say locate() == filespec('Location', me)"
++  src[3] = "r = .Routine~new('noname', .array~of('return locate()', '::requires ""ooDialog.cls""'))"
++  src[4] = "say '[' || r~call || ']'"
++  src[5] = "::requires 'ooDialog.cls'"
++  name = addToFile(src, self~functionFileName)
++
++  address system 'rexx "'self~functionFileName'"' with output stem out. error stem err.
++  self~assertSame(0, rc)
++  self~assertSame(2, out.0)
++  self~assertSame(.true, out.1)
++  self~assertSame("[]", out.2)
++
++
+ -- End of class: Basic.testGroup
+ 
+ 
