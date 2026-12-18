@@ -1,0 +1,205 @@
+Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsRegistry.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/rxwinsys/WindowsRegistry.testGroup	(nonexistent)
++++ b/ooRexx/extensions/platform/windows/rxwinsys/WindowsRegistry.testGroup	(working copy)
+@@ -0,0 +1,189 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++  parse source . . s
++
++  group = .TestGroup~new(s)
++  group~restrictOS("WINDOWS")
++  group~addWithSuite(.WindowsRegistry.testGroup, .WindowsRegistrySuite)
++
++  if group~isAutomatedTest then return group
++
++  testResult = group~suite~execute~~print
++
++return group
++-- End of entry point.
++
++/* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -*\
++\* - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -*/
++::requires 'ooTest.frm'
++
++::class 'WindowsRegistrySuite' subclass ooTestSuite
++
++::method setUp
++  use strict arg testResult
++
++  if \ isSubClassOf(testResult~class, "ooTestCollectingParameter") then
++     raise syntax 88.914 array ("1 'testResult'", "ooTestCollectingParameter")
++
++  signal on any name loadErr
++  .context~package~loadPackage('winsystm.cls')
++  return
++
++loadErr:
++  err = .ExceptionData~new(timeStamp(), s, .ExceptionData~TRAP)
++  err~setLine(sigl)
++  err~conditionObject = condition('O')
++  err~msg = "Could not load 'winsystm.cls' the package needed for this test group."
++  err~severity = "Unrecoverable"
++
++  testResult~addException(err)
++  testResult~stop
++
++
++-- WindowsRegistry, on a key of the current user that is deleted at the end.
++::class 'WindowsRegistry.testGroup' public subclass ooTestCase
++
++::method setUp
++  expose registry name key
++  registry = .WindowsRegistry~new
++  name = 'Software\ooRexxTest_WindowsRegistry'
++  registry~delete(registry~Current_User, name)
++  key = registry~create(registry~Current_User, name)
++
++::method tearDown
++  expose registry name key
++  registry~close(key)
++  registry~delete(registry~Current_User, name)
++
++-- set, get, list and delete
++::method test_values
++  expose registry key
++
++  self~assertEquals(0, registry~setValue(key, 'text', 'some text', 'NORMAL'))
++  self~assertEquals(0, registry~setValue(key, 'number', 42, 'NUMBER'))
++  self~assertEquals(0, registry~setValue(key, 'bytes', '00FF10'x, 'BINARY'))
++
++  v. = registry~getValue(key, 'text')
++  self~assertSame('NORMAL', v.type)
++  self~assertSame('some text', v.data)
++  v. = registry~getValue(key, 'number')
++  self~assertSame('NUMBER', v.type)
++  self~assertSame('42', v.data)
++  v. = registry~getValue(key, 'bytes')
++  self~assertSame('BINARY', v.type)
++  self~assertSame('00FF10'x, v.data)
++
++  self~assertEquals(0, registry~deleteValue(key, 'bytes'))
++  self~assertSame('number:NUMBER:42 text:NORMAL:some text', self~list)
++
++-- the subkeys, and the numbers of subkeys and values
++::method test_query
++  expose registry key
++
++  registry~close(registry~create(key, 'one'))
++  registry~close(registry~create(key, 'two'))
++  registry~setValue(key, 'text', 'some text', 'NORMAL')
++  q. = registry~query(key)
++  registry~delete(key, 'one')
++  registry~delete(key, 'two')
++  self~assertSame('', q.class)
++  self~assertEquals(2, q.subkeys)
++  self~assertEquals(1, q.values)
++
++-- A string in the registry may have no ending null, and a number may have fewer
++-- than four bytes.  The string used to be followed by what was left of the value
++-- before it.
++::method test_unterminated_string
++  expose registry name key
++
++  file = .File~new('ooRexxTest_WindowsRegistry.reg', .File~temporaryPath)~absolutePath
++  s = .Stream~new(file)
++  s~open('write replace')
++  s~lineout('Windows Registry Editor Version 5.00')
++  s~lineout('')
++  s~lineout('[HKEY_CURRENT_USER\'name']')
++  s~lineout('"a"="'copies('x', 100)'"')
++  s~lineout('"b"=hex(1):41,00,42,00')
++  s~lineout('"c"=hex(4):07')
++  s~close
++  address system 'reg import "'file'"' with output stem out. error stem err.
++  importRC = rc
++  call SysFileDelete file
++  self~assertEquals(0, importRC)
++
++  v. = registry~getValue(key, 'b')
++  self~assertSame('NORMAL', v.type)
++  self~assertSame('AB', v.data)
++  v. = registry~getValue(key, 'c')
++  self~assertSame('NUMBER', v.type)
++  self~assertSame('7', v.data)
++  self~assertSame('a:NORMAL:'copies('x', 100)' b:NORMAL:AB c:NUMBER:7', self~list)
++
++-- The functions behind list and listValues copied the name of the stem to a buffer
++-- of a fixed size.  This used to crash, so it runs in a child rexx.
++::method test_long_stem_name
++
++  file = .File~new('ooRexxTest_WindowsRegistry.rex', .File~temporaryPath)~absolutePath
++  s = .Stream~new(file)
++  s~open('write replace')
++  s~lineout("say check('WSRegistryKey') check('WSRegistryValue')")
++  s~lineout("::routine check")
++  s~lineout("  signal on syntax")
++  s~lineout("  if arg(1) = 'WSRegistryKey' then return WSRegistryKey('LIST', 'CURRENT_USER', copies('x', 5000))")
++  s~lineout("  return WSRegistryValue('LIST', 'CURRENT_USER', copies('x', 5000))")
++  s~lineout("syntax: return condition('O')~code")
++  s~lineout("::requires 'winsystm.cls'")
++  s~lineout("::requires 'rxwinsys' LIBRARY")
++  s~close
++  address system 'rexx "'file'"' with output stem out. error stem err.
++  childRC = rc
++  call SysFileDelete file
++  self~assertEquals(0, childRC)
++  self~assertEquals(1, out.0)
++  self~assertSame('40.1 40.1', out.1)
++
++-- the values of the key, sorted by name
++::method list private
++  expose registry key
++
++  self~assertEquals(0, registry~listValues(key, v.))
++  values = .array~new
++  do i = 1 while v.i.name \== 'V.'i'.NAME'
++    values~append(v.i.name':'v.i.type':'v.i.data)
++  end
++  return values~sort~makeString('LINE', ' ')
+
+Property changes on: rxwinsys/WindowsRegistry.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
