@@ -131,8 +131,8 @@ Index: ooRexx/extensions/platform/windows/rxwinsys/WindowsRegistry.testGroup
 +  self~assertEquals(1, q.values)
 +
 +-- A string in the registry may have no ending null, and a number may have fewer
-+-- than four bytes.  The string used to be followed by what was left of the value
-+-- before it.
++-- than four bytes.  listValues used to take the missing bytes of the number from
++-- the value before it.
 +::method test_unterminated_string
 +  expose registry name key
 +
