@@ -1,0 +1,33 @@
+Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(revision 14144)
++++ b/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(working copy)
+@@ -176,7 +176,28 @@
+   self~assertSame(1, out.0)
+   self~assertSame("1 1", out.1)
+ 
++-- the keywords of the style and the state of a tool bar button
++::method test_tbbutton_keywords
+ 
++  src = .array~new
++  src[1] = "b = .TbButton~new(100, 'text', 'CHECK GROUP', 'CHECKED ENABLED')"
++  src[2] = "r = .array~of(b~style, b~state)"
++  src[3] = "do s over .array~of('CHECK', 'DROPDOWN', 'WHOLEDROPDOWN'); b~style = s; r~append(b~style); end"
++  src[4] = "b~state = 'CHECKED'; r~append(b~state)"
++  src[5] = "return r"
++  src[6] = "::requires 'ooDialog.cls'"
++  name = addToFile(src, self~functionFileName)
++
++  ret = 'ooDialogTest'()
++
++  self~assertSame("BUTTON CHECK GROUP CHECKGROUP", ret[1])
++  self~assertSame("CHECKED ENABLED", ret[2])
++  self~assertSame("BUTTON CHECK", ret[3])
++  self~assertSame("BUTTON DROPDOWN", ret[4])
++  self~assertSame("BUTTON WHOLEDROPDOWN", ret[5])
++  self~assertSame("CHECKED", ret[6])
++
++
+ -- End of class: Basic.testGroup
+ 
+ 
