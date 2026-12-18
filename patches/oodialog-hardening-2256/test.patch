@@ -1,0 +1,67 @@
+Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(revision 14146)
++++ b/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(working copy)
+@@ -200,5 +200,62 @@
+ 
+ -- End of class: Basic.testGroup
+ 
++-- The headers of a damaged bitmap file can have sizes that are not those of the
++-- file.  These files used to be loaded, or to write past the end of the memory
++-- allocated for them, so this runs in a child rexx.
++::method test_damaged_bitmap
+ 
++  src = .array~new
++  src[1]  = "parse source . . me"
++  src[2]  = "dlg = .UserDialog~new"
++  src[3]  = "call load dlg, me, 374, 54, 10, 10, 320         -- a good bitmap"
++  src[4]  = "call load dlg, me, 374, 390, 10, 10, 320        -- the bits are after the end of the file"
++  src[5]  = "call load dlg, me, 374, 54, 10000, 10000, 320   -- not enough bits for the size"
++  src[6]  = "call load dlg, me, 100000, 54, 10, 10, 320      -- the file is cut"
++  src[7]  = "::routine load"
++  src[8]  = "  use arg dlg, me, size, offset, width, height, count"
++  src[9]  = "  file = me'.bmp'"
++  src[10] = "  header = 'BM' || le4(size) || le4(0) || le4(offset)"
++  src[11] = "  info = le4(40) || le4(width) || le4(height) || '01001800'x || copies('00'x, 24)"
++  src[12] = "  call charout file, header || info || copies('B', count)"
++  src[13] = "  call stream file, 'c', 'close'"
++  src[14] = "  handle = dlg~loadBitmap(file)"
++  src[15] = "  say (handle \= 0) .SystemErrorCode"
++  src[16] = "  if handle \= 0 then dlg~removeBitmap(handle)"
++  src[17] = "  call SysFileDelete file"
++  src[18] = "::routine le4"
++  src[19] = "  return reverse(d2c(arg(1), 4))"
++  src[20] = "::requires 'ooDialog.cls'"
++  name = addToFile(src, self~functionFileName)
++
++  address system 'rexx "'self~functionFileName'"' with output stem out. error stem err.
++  self~assertSame(0, rc)
++  self~assertSame(4, out.0)
++  self~assertSame("1 0", out.1)
++  self~assertSame("0 13", out.2)
++  self~assertSame("0 13", out.3)
++  self~assertSame("0 13", out.4)
++
++-- The template of a dialog that expects one control has 1024 bytes: 40, plus two
++-- for each character of the title and of the font name.  It used to count 30, and
++-- a title that was a bit too long was written past the end.
++::method test_dialog_template_size
++
++  src = .array~new
++  src[1] = "say create(487)"
++  src[2] = "say create(488)"
++  src[3] = "::routine create"
++  src[4] = "  signal on syntax"
++  src[5] = "  return .UserDialog~new~create(10, 10, 100, 100, copies('t', arg(1)), , , 'Arial', 8, 1)"
++  src[6] = "syntax: return condition('O')~code"
++  src[7] = "::requires 'ooDialog.cls'"
++  name = addToFile(src, self~functionFileName)
++
++  address system 'rexx "'self~functionFileName'"' with output stem out. error stem err.
++  self~assertSame(0, rc)
++  self~assertSame(2, out.0)
++  self~assertSame("1", out.1)
++  self~assertSame("98.900", out.2)
++
++
+ ::options novalue error

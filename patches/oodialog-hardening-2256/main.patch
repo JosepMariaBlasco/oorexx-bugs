@@ -1,0 +1,1699 @@
+Index: extensions/platform/windows/oodialog/ooDialog.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/ooDialog.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/ooDialog.cpp	(working copy)
+@@ -3107,10 +3107,10 @@
+     if ( CountDialogs >= MAXDIALOGS )
+     {
+         char buf[128];
+-        _snprintf(buf, sizeof(buf),
+-                  "The number of active dialogs has\n"
+-                  "reached the maximum (%d) allowed\n\n"
+-                  "No more dialogs can be instantiated", MAXDIALOGS);
++        snprintf(buf, sizeof(buf),
++                 "The number of active dialogs has\n"
++                 "reached the maximum (%d) allowed\n\n"
++                 "No more dialogs can be instantiated", MAXDIALOGS);
+         MessageBox(NULL, buf, "ooDialog Error", MB_OK | MB_ICONHAND | MB_SYSTEMMODAL);
+ 
+         RexxClassObject proxyClass = rxGetContextClass(context, "DIALOGPROXY");
+Index: extensions/platform/windows/oodialog/oodBaseDialog.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodBaseDialog.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodBaseDialog.cpp	(working copy)
+@@ -144,10 +144,10 @@
+     if ( ownerPcpbd->countChilds >= MAXCHILDDIALOGS )
+     {
+         char buf[128];
+-        _snprintf(buf, sizeof(buf),
+-                  "The number of owned dialogs has\n"
+-                  "reached the maximum (%d) allowed\n\n"
+-                  "No more owned dialogs can be instantiated", MAXCHILDDIALOGS);
++        snprintf(buf, sizeof(buf),
++                 "The number of owned dialogs has\n"
++                 "reached the maximum (%d) allowed\n\n"
++                 "No more owned dialogs can be instantiated", MAXCHILDDIALOGS);
+         MessageBox(NULL, buf, "ooDialog Error", MB_OK | MB_ICONHAND | MB_SYSTEMMODAL);
+ 
+         goto err_out;
+@@ -2818,9 +2818,9 @@
+     if ( pccd->count >= MAXCUSTOMDRAWCONTROLS )
+     {
+         char buffer[256];
+-        _snprintf(buffer, sizeof(buffer),
+-                  "the number of custom draw controls has reached the maximum (%d) allowed",
+-                  MAXCUSTOMDRAWCONTROLS);
++        snprintf(buffer, sizeof(buffer),
++                 "the number of custom draw controls has reached the maximum (%d) allowed",
++                 MAXCUSTOMDRAWCONTROLS);
+ 
+         userDefinedMsgException(context, buffer);
+         goto err_out;
+Index: extensions/platform/windows/oodialog/oodCommon.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodCommon.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodCommon.cpp	(working copy)
+@@ -62,7 +62,7 @@
+ void systemServiceExceptionComCode(RexxThreadContext *context, const char *msg, const char *arg1, HRESULT hr)
+ {
+     TCHAR buffer[256];
+-    _snprintf(buffer, sizeof(buffer), msg, arg1, hr);
++    snprintf(buffer, sizeof(buffer), msg, arg1, hr);
+     systemServiceException(context, buffer);
+ }
+ 
+@@ -86,8 +86,8 @@
+ void ooDialogInternalException(RexxMethodContext *c, char *function, int line, char *date, char *file)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "Interpretation error: ooDialog's internal state is inconsistent  "
+-                                "Function: %s line: %d compiled date: %s  File: %s", function, line, date, file);
++    snprintf(buf, sizeof(buf), "Interpretation error: ooDialog's internal state is inconsistent  "
++                               "Function: %s line: %d compiled date: %s  File: %s", function, line, date, file);
+ 
+     c->RaiseException1(Rexx_Error_Interpretation_user_defined, c->String(buf));
+ }
+@@ -116,8 +116,8 @@
+ RexxObjectPtr methodCanOnlyBeInvokedException(RexxMethodContext *c, CSTRING methodName, CSTRING msg, RexxObjectPtr rxObj)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "The %s method can only be invoked on %s %s",
+-              methodName, c->ObjectToStringValue(rxObj), msg);
++    snprintf(buf, sizeof(buf), "The %s method can only be invoked on %s %s",
++             methodName, c->ObjectToStringValue(rxObj), msg);
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -142,7 +142,7 @@
+ RexxObjectPtr methodCanNotBeInvokedException(RexxMethodContext *c, CSTRING methodName, RexxObjectPtr rxDlg, CSTRING msg)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "The %s method can not be invoked on %s %s", methodName, c->ObjectToStringValue(rxDlg), msg);
++    snprintf(buf, sizeof(buf), "The %s method can not be invoked on %s %s", methodName, c->ObjectToStringValue(rxDlg), msg);
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -171,8 +171,8 @@
+ RexxObjectPtr methodCanNotBeInvokedException(RexxMethodContext *c, CSTRING methodName, CSTRING msg, RexxObjectPtr rxObj)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "The %s method can not be invoked on %s when the %s",
+-              methodName, c->ObjectToStringValue(rxObj), msg);
++    snprintf(buf, sizeof(buf), "The %s method can not be invoked on %s when the %s",
++             methodName, c->ObjectToStringValue(rxObj), msg);
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -194,8 +194,8 @@
+ RexxObjectPtr invalidAttributeException(RexxMethodContext *c, RexxObjectPtr rxDlg)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "The %s attribute is not valid for %s",
+-              c->GetMessageName(), c->ObjectToStringValue(rxDlg));
++    snprintf(buf, sizeof(buf), "The %s attribute is not valid for %s",
++             c->GetMessageName(), c->ObjectToStringValue(rxDlg));
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -216,7 +216,7 @@
+ RexxObjectPtr invalidCategoryPageException(RexxMethodContext *c, int pageNum, int pos)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "Argument %d is not a valid category page number; found %d", pos, pageNum);
++    snprintf(buf, sizeof(buf), "Argument %d is not a valid category page number; found %d", pos, pageNum);
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -239,7 +239,7 @@
+ RexxObjectPtr noSuchPageException(RexxMethodContext *c, RexxObjectPtr page, size_t pos)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "Argument %zd (%s) is not a page in this property sheet", pos, c->ObjectToStringValue(page));
++    snprintf(buf, sizeof(buf), "Argument %zd (%s) is not a page in this property sheet", pos, c->ObjectToStringValue(page));
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -265,8 +265,8 @@
+ RexxObjectPtr noSuchControlException(RexxMethodContext *c, int32_t id, RexxObjectPtr rxDlg, size_t pos)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "Argument %zd (resource ID %d) is not an ID of a control in the %s dialog",
+-              pos, id, c->ObjectToStringValue(rxDlg));
++    snprintf(buf, sizeof(buf), "Argument %zd (resource ID %d) is not an ID of a control in the %s dialog",
++             pos, id, c->ObjectToStringValue(rxDlg));
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -293,8 +293,8 @@
+                                            RexxStringObject controlName)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "Argument %zd (resource ID %s) the %s control in the %s dialog is not supported by ooDialog",
+-              pos, c->ObjectToStringValue(rxID), c->ObjectToStringValue(controlName), c->ObjectToStringValue(rxDlg));
++    snprintf(buf, sizeof(buf), "Argument %zd (resource ID %s) the %s control in the %s dialog is not supported by ooDialog",
++             pos, c->ObjectToStringValue(rxID), c->ObjectToStringValue(controlName), c->ObjectToStringValue(rxDlg));
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -320,7 +320,7 @@
+ RexxObjectPtr noSuchPageException(RexxMethodContext *c, int32_t id, uint32_t index)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "There is no tab control with ID %d and a page at index %d", id, index);
++    snprintf(buf, sizeof(buf), "There is no tab control with ID %d and a page at index %d", id, index);
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -344,7 +344,7 @@
+ RexxObjectPtr noWindowsPageException(RexxMethodContext *c, size_t pageID, size_t pos)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "The Windows property sheet page, (argument %zd, page %zd,) has not been created", pos, pageID);
++    snprintf(buf, sizeof(buf), "The Windows property sheet page, (argument %zd, page %zd,) has not been created", pos, pageID);
+     c->RaiseException1(Rexx_Error_Incorrect_method_user_defined, c->String(buf));
+     return NULLOBJECT;
+ }
+@@ -367,7 +367,7 @@
+ void *noWindowsPageDlgException(RexxMethodContext *c, size_t pageID)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "The dialog template for the Windows property sheet page (page %zd) could not be created", pageID);
++    snprintf(buf, sizeof(buf), "The dialog template for the Windows property sheet page (page %zd) could not be created", pageID);
+     return executionErrorException(c->threadContext, buf);
+ }
+ 
+@@ -397,7 +397,7 @@
+ void *wrongClassReplyException(RexxThreadContext *c, const char *mName, const char *n)
+ {
+     TCHAR buffer[256];
+-    _snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be of the %s class", mName, n);
++    snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be of the %s class", mName, n);
+     return executionErrorException(c, buffer);
+ }
+ 
+@@ -429,8 +429,8 @@
+ void *wrongReplyListException(RexxThreadContext *c, const char *mName, const char *list, RexxObjectPtr actual)
+ {
+     TCHAR buffer[512];
+-    _snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be one of %s; found %s",
+-              mName, list, c->ObjectToStringValue(actual));
++    snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be one of %s; found %s",
++             mName, list, c->ObjectToStringValue(actual));
+     return executionErrorException(c, buffer);
+ }
+ 
+@@ -463,8 +463,8 @@
+ void *wrongReplyRangeException(RexxThreadContext *c, const char *mName, int32_t min, int32_t max, RexxObjectPtr actual)
+ {
+     TCHAR buffer[512];
+-    _snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be in the range %I32d to %I32d; found %s",
+-              mName, min, max, c->ObjectToStringValue(actual));
++    snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be in the range %I32d to %I32d; found %s",
++             mName, min, max, c->ObjectToStringValue(actual));
+     return executionErrorException(c, buffer);
+ }
+ 
+@@ -494,7 +494,7 @@
+ void *wrongReplyMsgException(RexxThreadContext *c, const char *mName, const char *msg)
+ {
+     TCHAR buffer[512];
+-    _snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) %s", mName, msg);
++    snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) %s", mName, msg);
+     return executionErrorException(c, buffer);
+ }
+ 
+@@ -526,8 +526,8 @@
+ void *wrongReplyNotBooleanException(RexxThreadContext *c, const char *mName, RexxObjectPtr actual)
+ {
+     TCHAR buffer[512];
+-    _snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be .true or .false; found %s",
+-              mName, c->ObjectToStringValue(actual));
++    snprintf(buffer, sizeof(buffer), "The reply from the event handler (%s) must be .true or .false; found %s",
++             mName, c->ObjectToStringValue(actual));
+     return executionErrorException(c, buffer);
+ }
+ 
+@@ -556,7 +556,7 @@
+ void controlFailedException(RexxThreadContext *c, const char *msg, const char *func, const char *control)
+ {
+     TCHAR buffer[256];
+-    _snprintf(buffer, sizeof(buffer), msg, func, control);
++    snprintf(buffer, sizeof(buffer), msg, func, control);
+     systemServiceException(c, buffer);
+ }
+ 
+@@ -564,7 +564,7 @@
+ void wrongWindowStyleException(RexxMethodContext *c, const char *obj, const char *style)
+ {
+     char msg[128];
+-    _snprintf(msg, sizeof(msg), "This %s does not have the %s style", obj, style);
++    snprintf(msg, sizeof(msg), "This %s does not have the %s style", obj, style);
+     userDefinedMsgException(c->threadContext, msg);
+ }
+ 
+@@ -572,8 +572,8 @@
+ void bitmapTypeMismatchException(RexxMethodContext *c, CSTRING orig, CSTRING found, size_t pos)
+ {
+     char msg[256];
+-    _snprintf(msg, sizeof(msg), "Button bitmaps must be the same; normal bitmap is %s, arg %zd bitmap is %s",
+-              orig, pos, found);
++    snprintf(msg, sizeof(msg), "Button bitmaps must be the same; normal bitmap is %s, arg %zd bitmap is %s",
++             orig, pos, found);
+     userDefinedMsgException(c, msg);
+ }
+ 
+@@ -580,8 +580,8 @@
+ void customDrawMismatchException(RexxThreadContext *c, uint32_t id, oodControl_t type)
+ {
+     TCHAR buffer[256];
+-    _snprintf(buffer, sizeof(buffer),
+-              "The control marked for custom draw with id %d is not a %s control", id, controlType2controlName(type));
++    snprintf(buffer, sizeof(buffer),
++             "The control marked for custom draw with id %d is not a %s control", id, controlType2controlName(type));
+ 
+     executionErrorException(c, buffer);
+ }
+@@ -595,7 +595,7 @@
+     {
+         insert = "paged";
+     }
+-    _snprintf(buffer, sizeof(buffer), "%d exceeds the maximum (%d) of allowable %s tabs", count, MAXMANAGEDTABS, insert);
++    snprintf(buffer, sizeof(buffer), "%d exceeds the maximum (%d) of allowable %s tabs", count, MAXMANAGEDTABS, insert);
+ 
+     userDefinedMsgException(c, buffer);
+     return NULLOBJECT;
+@@ -637,7 +637,7 @@
+     {
+         char buf[256];
+ 
+-        _snprintf(buf, sizeof(buf), "The %s() method requires Windows %s or later", method, osName);
++        snprintf(buf, sizeof(buf), "The %s() method requires Windows %s or later", method, osName);
+         context->RaiseException1(Rexx_Error_Incorrect_method_user_defined, context->String(buf));
+         return false;
+     }
+@@ -683,7 +683,7 @@
+     {
+         char buf[256];
+ 
+-        _snprintf(buf, sizeof(buf), "%s requires %s or later", msg, osName);
++        snprintf(buf, sizeof(buf), "%s requires %s or later", msg, osName);
+ 
+         context->RaiseException1(Rexx_Error_System_service_user_defined, context->String(buf));
+         return false;
+@@ -711,7 +711,7 @@
+     {
+         char msg[256];
+ 
+-        _snprintf(msg, sizeof(msg), "The %s() method requires %s or later", methodName, comctl32VersionName(minimum));
++        snprintf(msg, sizeof(msg), "The %s() method requires %s or later", methodName, comctl32VersionName(minimum));
+ 
+         context->RaiseException1(Rexx_Error_System_service_user_defined, context->String(msg));
+         return false;
+@@ -740,8 +740,8 @@
+     {
+         char buf[256];
+ 
+-        _snprintf(buf, sizeof(buf), "%s requires %s or later; actual %s", msg,
+-                  comctl32VersionName(minimum), ComCtl32VersionStr);
++        snprintf(buf, sizeof(buf), "%s requires %s or later; actual %s", msg,
++                 comctl32VersionName(minimum), ComCtl32VersionStr);
+ 
+         context->RaiseException1(Rexx_Error_System_service_user_defined, context->String(buf));
+         return false;
+@@ -825,9 +825,9 @@
+ int32_t idError(RexxMethodContext *c, RexxObjectPtr rxID)
+ {
+     char buf[256];
+-    _snprintf(buf, sizeof(buf),
+-              "Error trying to add a dialog resource:\n\n%s is an undefined, non-numeric,\nidentification number.",
+-              c->ObjectToStringValue(rxID));
++    snprintf(buf, sizeof(buf),
++             "Error trying to add a dialog resource:\n\n%s is an undefined, non-numeric,\nidentification number.",
++             c->ObjectToStringValue(rxID));
+ 
+     internalErrorMsgBox(buf, OOD_RESOURCE_ERR_TITLE);
+     return -1;
+Index: extensions/platform/windows/oodialog/oodControl.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodControl.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodControl.cpp	(working copy)
+@@ -240,7 +240,7 @@
+     TCHAR buf[512];
+     if ( RealGetWindowClass(hControl, buf, sizeof(buf)) == 0)
+     {
+-        _snprintf(buf, sizeof(buf), "Unknown control System Error Code: %d\n", GetLastError());
++        snprintf(buf, sizeof(buf), "Unknown control System Error Code: %d\n", GetLastError());
+     }
+     return c->String(buf);
+ }
+Index: extensions/platform/windows/oodialog/oodData.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodData.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodData.cpp	(working copy)
+@@ -217,8 +217,10 @@
+ 
+     data[0] = '\0';
+ 
+-    // 1500 elements should not be a problem because the data buffer size is 8
+-    // KB and 1500 times approximately 5 Bytes is less than 8 KB.
++    // The data buffer size is DATA_BUFFER, 8 KB.  This is enough for 1500 items,
++    // unless their numbers are very large.  The items that do not fit are left
++    // out.
++    size_t used = 0;
+     LRESULT result = SendDlgItemMessage(hDlg, id, LB_GETSELITEMS, 1500, (LPARAM)sel);
+     if ( result == LB_ERR )
+     {
+@@ -226,8 +228,15 @@
+     }
+     for ( LRESULT j = 0; j < result; j++ )
+     {
+-        strcat(data, itoa(sel[j]+1, buffer, 10));
+-        strcat(data, " ");
++        size_t len = strlen(itoa(sel[j]+1, buffer, 10));
++        if ( used + len + 2 > DATA_BUFFER )
++        {
++            break;
++        }
++        memcpy(data + used, buffer, len);
++        used += len;
++        data[used++] = ' ';
++        data[used]   = '\0';
+     }
+     return true;
+ }
+Index: extensions/platform/windows/oodialog/oodDeviceGraphics.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodDeviceGraphics.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodDeviceGraphics.cpp	(working copy)
+@@ -968,8 +968,10 @@
+     BITMAPFILEHEADER BmpFileHdr;
+     BITMAPINFOHEADER BmpInfoHdr;
+     BITMAPCOREHEADER BmpCoreHdr;
+-    WORD wColors, wColorTableSize, wBytes, w;
+-    DWORD dwBISize, dwBitsSize, dwBytes, dwSize;
++    WORD wColors, w;
++    DWORD dwColorTableSize, dwBISize, dwBitsSize, dwBytes, dwSize;
++    LONG fileSize;
++    uint64_t neededBits;
+     LPBITMAPINFO pBmpInfo = NULL;
+     HPSTR pBits = NULL;
+     BOOL bIsPM = FALSE;
+@@ -990,8 +992,8 @@
+             FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM, NULL, err,
+             MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPSTR)&errBuff, 0, NULL);
+ 
+-            _snprintf(msg, 512, "Failed to open the bitmap file: %s.\n\nSystem error (%u):\n%s",
+-                      szFile, err, errBuff);
++            snprintf(msg, 512, "Failed to open the bitmap file: %s.\n\nSystem error (%u):\n%s",
++                     szFile, err, errBuff);
+             MessageBox(NULL, msg,  "ooDialog Error", MB_OK | MB_ICONASTERISK);
+ 
+             LocalFree(msg);
+@@ -1005,9 +1007,12 @@
+         return NULL;
+     }
+ 
+-    wBytes = _lread(fd, (LPSTR)&BmpFileHdr, sizeof(BmpFileHdr));
+-    if (wBytes != sizeof(BmpFileHdr)) goto $abort;
++    fileSize = _llseek(fd, 0, SEEK_END);
++    _llseek(fd, 0, SEEK_SET);
+ 
++    dwBytes = _lread(fd, (LPSTR)&BmpFileHdr, sizeof(BmpFileHdr));
++    if (dwBytes != sizeof(BmpFileHdr)) goto $abort;
++
+     if (BmpFileHdr.bfType != 0x4D42) goto $abort;
+ 
+     //
+@@ -1016,8 +1021,8 @@
+     // out to be a PM DIB file we'll convert it later.
+     //
+ 
+-    wBytes = _lread(fd, (LPSTR)&BmpInfoHdr, sizeof(BmpInfoHdr));
+-    if (wBytes != sizeof(BmpInfoHdr)) goto $abort;
++    dwBytes = _lread(fd, (LPSTR)&BmpInfoHdr, sizeof(BmpInfoHdr));
++    if (dwBytes != sizeof(BmpInfoHdr)) goto $abort;
+ 
+     //
+     // check we got a real Windows DIB file
+@@ -1035,8 +1040,8 @@
+ 
+         _llseek(fd, sizeof(BITMAPFILEHEADER), SEEK_SET);
+ 
+-        wBytes = _lread(fd, (LPSTR)&BmpCoreHdr, sizeof(BmpCoreHdr));
+-        if (wBytes != sizeof(BmpCoreHdr)) goto $abort;
++        dwBytes = _lread(fd, (LPSTR)&BmpCoreHdr, sizeof(BmpCoreHdr));
++        if (dwBytes != sizeof(BmpCoreHdr)) goto $abort;
+ 
+         BmpInfoHdr.biSize = sizeof(BITMAPINFOHEADER);
+         BmpInfoHdr.biWidth = (DWORD) BmpCoreHdr.bcWidth;
+@@ -1053,6 +1058,30 @@
+     }
+ 
+     //
++    // make sure it's not RLE
++    //
++
++    if (BmpInfoHdr.biCompression != BI_RGB) goto $badData;
++
++    //
++    // the file may be damaged: do not trust the sizes in its headers.  The bits
++    // have to be in the file, and there have to be enough of them for the width
++    // and the height.
++    //
++
++    if (fileSize < 0 || BmpFileHdr.bfSize > (DWORD)fileSize ||
++        BmpFileHdr.bfOffBits > BmpFileHdr.bfSize) goto $badData;
++
++    if (BmpInfoHdr.biWidth <= 0 || BmpInfoHdr.biHeight == 0 || BmpInfoHdr.biBitCount > 32 ||
++        BmpInfoHdr.biClrUsed > 0xFFFF) goto $badData;
++
++    dwBitsSize = BmpFileHdr.bfSize - BmpFileHdr.bfOffBits;
++
++    neededBits = (((uint64_t)BmpInfoHdr.biWidth * BmpInfoHdr.biBitCount + 31) / 32) * 4;
++    neededBits *= (uint64_t)(BmpInfoHdr.biHeight < 0 ? -(int64_t)BmpInfoHdr.biHeight : BmpInfoHdr.biHeight);
++    if (neededBits > dwBitsSize) goto $badData;
++
++    //
+     // ok so we got a real DIB file so work out
+     // how much memory we need for the BITMAPINFO
+     // structure, color table and bits.  Allocate it,
+@@ -1061,10 +1090,9 @@
+     //
+ 
+     wColors = numDIBColorEntries((LPBITMAPINFO) &BmpInfoHdr);
+-    wColorTableSize = wColors * sizeof(RGBQUAD);
+-    dwBitsSize = BmpFileHdr.bfSize - BmpFileHdr.bfOffBits;
++    dwColorTableSize = wColors * (DWORD) sizeof(RGBQUAD);
+     dwBISize = (DWORD) sizeof(BITMAPINFOHEADER)
+-           + (DWORD) wColorTableSize;
++           + dwColorTableSize;
+     dwSize = dwBISize + dwBitsSize;
+ 
+     pBmpInfo = (LPBITMAPINFO) LocalAlloc(LMEM_FIXED, dwSize);
+@@ -1079,11 +1107,11 @@
+         // read the color table from the file
+         //
+ 
+-        wBytes = _lread(fd,
+-                        ((LPSTR) pBmpInfo) + sizeof(BITMAPINFOHEADER),
+-                        wColorTableSize);
++        dwBytes = _lread(fd,
++                         ((LPSTR) pBmpInfo) + sizeof(BITMAPINFOHEADER),
++                         dwColorTableSize);
+ 
+-        if (wBytes != wColorTableSize) goto $abort;
++        if (dwBytes != dwColorTableSize) goto $abort;
+ 
+     } else {
+ 
+@@ -1094,8 +1122,8 @@
+ 
+         lpRGB = (LPRGBQUAD) ((LPSTR) pBmpInfo + sizeof(BITMAPINFOHEADER));
+         for (w=0; w<wColors; w++) {
+-            wBytes = _lread(fd, (LPSTR) &rgbt, sizeof(RGBTRIPLE));
+-            if (wBytes != sizeof(RGBTRIPLE)) goto $abort;
++            dwBytes = _lread(fd, (LPSTR) &rgbt, sizeof(RGBTRIPLE));
++            if (dwBytes != sizeof(RGBTRIPLE)) goto $abort;
+             lpRGB->rgbBlue = rgbt.rgbtBlue;
+             lpRGB->rgbGreen = rgbt.rgbtGreen;
+             lpRGB->rgbRed = rgbt.rgbtRed;
+@@ -1118,15 +1146,12 @@
+ 
+     _lclose(fd);
+ 
++    return (LPBITMAPINFO) pBmpInfo;
+ 
+-    //
+-    // make sure it's not RLE
+-    //
++$badData: // the file is not a bitmap that we can use
+ 
+-    if (pBmpInfo->bmiHeader.biCompression != BI_RGB) goto $abort;
++    SetLastError(ERROR_INVALID_DATA);
+ 
+-    return (LPBITMAPINFO) pBmpInfo;
+-
+ $abort: // crap out
+ 
+     if (pBmpInfo) LocalFree(pBmpInfo);
+@@ -1713,7 +1738,7 @@
+     else
+     {
+         TCHAR buffer[512];
+-        _snprintf(buffer, sizeof(buffer), "Argument %zd is not a valid system color keyword; found %s", argPos, keyword);
++        snprintf(buffer, sizeof(buffer), "Argument %zd is not a valid system color keyword; found %s", argPos, keyword);
+         userDefinedMsgException(c, buffer);
+ 
+         return false;
+Index: extensions/platform/windows/oodialog/oodExecutable.hpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodExecutable.hpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodExecutable.hpp	(working copy)
+@@ -141,8 +141,8 @@
+ #define MAX_PROGID                   32
+ #define MAX_FRIENDLY_NAME            64
+ 
+-#define MAX_EXT_NAME   32                  // Length of an extension, includes the dot
+-#define MAX_EXT_DISPLAY  MAX_EXT_NAME + 4  // Add a prefix, max 4 chars, to the extension name
++#define MAX_EXT_NAME   256                 // Buffer for an extension, includes the dot and the ending null
++#define MAX_EXT_DISPLAY  (MAX_EXT_NAME + 5) // Add a prefix, max 5 chars, to the extension name
+ #define MAX_HKEY_NAME  255                 // Length for a subkey name buffer
+ #define MAX_HKEY_VALUE 16383               // Length for a subky value buffer
+ 
+Index: extensions/platform/windows/oodialog/oodListView.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodListView.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodListView.cpp	(working copy)
+@@ -812,7 +812,7 @@
+         pCLvFullRow pclvfr = maybeGetFullRow(hList, i);
+         if ( pclvfr == NULL )
+         {
+-            _snprintf(buff, sizeof(buff), "the item data of list-view item %d is not a LvFullRow object", i);
++            snprintf(buff, sizeof(buff), "the item data of list-view item %d is not a LvFullRow object", i);
+ 
+             executionErrorException(c->threadContext, buff);
+             return false;
+@@ -820,7 +820,7 @@
+ 
+         if ( ! validColumnIndex(pclvfr, removed, colIndex) )
+         {
+-            _snprintf(buff, sizeof(buff),
++            snprintf(buff, sizeof(buff),
+                      "LvFullRow object at list-view item %d; invalid column %s (subitem columns=%d column=%d)",
+                      i, removed ? "delete" : "insert", pclvfr->subItemCount, colIndex);
+ 
+@@ -1682,7 +1682,7 @@
+         if ( count >= cColumns )
+         {
+             char buffer[256];
+-            _snprintf(buffer, sizeof(buffer), "subitem count (%zd) is invalid for column count(%d)", count, cColumns);
++            snprintf(buffer, sizeof(buffer), "subitem count (%zd) is invalid for column count(%d)", count, cColumns);
+             userDefinedMsgException(c, buffer);
+ 
+             goto done_out;
+@@ -2123,7 +2123,7 @@
+         CSTRING newText = c->ObjectToStringValue(rexxReply);
+         if ( strlen(newText) > 0 )
+         {
+-            _snprintf(tip->pszText, tip->cchTextMax - 1, "%s", newText);
++            snprintf(tip->pszText, tip->cchTextMax, "%s", newText);
+         }
+     }
+ 
+Index: extensions/platform/windows/oodialog/oodMenu.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodMenu.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodMenu.cpp	(working copy)
+@@ -192,7 +192,7 @@
+ 
+     if ( ! c->IsOfType(dlg, "PLAINBASEDIALOG") )
+     {
+-        _snprintf(buf, sizeof(buf), "can not attach menu unless arg %zd 'attachTo' is a dialog object", argPos);
++        snprintf(buf, sizeof(buf), "can not attach menu unless arg %zd 'attachTo' is a dialog object", argPos);
+         userDefinedMsgException(c, buf);
+         return false;
+     }
+@@ -203,8 +203,8 @@
+ 
+     if ( ! pcpbd->isDlgHwndSet )
+     {
+-        _snprintf(buf, sizeof(buf), "can not attach menu when the underlying arg %zd 'attachTo' dialog does not exist",
+-                  argPos);
++        snprintf(buf, sizeof(buf), "can not attach menu when the underlying arg %zd 'attachTo' dialog does not exist",
++                 argPos);
+         userDefinedMsgException(c, buf);
+         return false;
+     }
+@@ -211,8 +211,8 @@
+ 
+     if ( c->SendMessage0(dlg, "HASMENUBAR") == TheTrueObj )
+     {
+-        _snprintf(buf, sizeof(buf), "can not attach menu when the arg %zd 'attachTo' dialog already has a menu bar",
+-                  argPos);
++        snprintf(buf, sizeof(buf), "can not attach menu when the arg %zd 'attachTo' dialog already has a menu bar",
++                 argPos);
+         userDefinedMsgException(c, buf);
+         return false;
+     }
+Index: extensions/platform/windows/oodialog/oodMessaging.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodMessaging.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodMessaging.cpp	(working copy)
+@@ -1059,19 +1059,19 @@
+     switch ( t )
+     {
+         case NoPCPBDpased :
+-            _snprintf(buf, sizeof(buf), NO_PCPBD_PASSED_MSG, pcpbd, hDlg);
++            snprintf(buf, sizeof(buf), NO_PCPBD_PASSED_MSG, pcpbd, hDlg);
+             break;
+         case NoPCPSPpased :
+-            _snprintf(buf, sizeof(buf), NO_PCPSP_PASSED_MSG, pcpbd, hDlg);
++            snprintf(buf, sizeof(buf), NO_PCPSP_PASSED_MSG, pcpbd, hDlg);
+             break;
+         case NoThreadAttach :
+-            _snprintf(buf, sizeof(buf), NO_THREAD_ATTACH_MSG, pcpbd, hDlg);
++            snprintf(buf, sizeof(buf), NO_THREAD_ATTACH_MSG, pcpbd, hDlg);
+             break;
+         case NoThreadAttachOther :
+-            _snprintf(buf, sizeof(buf), NO_THREAD_ATTACH_OTHER_MSG, pcpbd, hDlg);
++            snprintf(buf, sizeof(buf), NO_THREAD_ATTACH_OTHER_MSG, pcpbd, hDlg);
+             break;
+         case NoThreadContext :
+-            _snprintf(buf, sizeof(buf), NO_THREAD_CONTEXT_MSG, pcpbd->dlgProcContext, hDlg);
++            snprintf(buf, sizeof(buf), NO_THREAD_CONTEXT_MSG, pcpbd->dlgProcContext, hDlg);
+             break;
+         case RexxConditionRaised :
+             noMsg = true;
+Index: extensions/platform/windows/oodialog/oodPackageEntry.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodPackageEntry.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodPackageEntry.cpp	(working copy)
+@@ -191,8 +191,8 @@
+             if ( SUCCEEDED(hr) )
+             {
+                 *pDllVersion = MAKEVERSION(info.dwMajorVersion, info.dwMinorVersion);
+-                _snprintf(ComCtl32VersionStr, COMCTL32_VERSION_STRING_LEN, "ComCtl32 v%d.%d",
+-                          info.dwMajorVersion, info.dwMinorVersion);
++                snprintf(ComCtl32VersionStr, COMCTL32_VERSION_STRING_LEN, "ComCtl32 v%d.%d",
++                         info.dwMajorVersion, info.dwMinorVersion);
+                 success = true;
+             }
+             else
+@@ -214,10 +214,10 @@
+     if ( *pDllVersion == 0 )
+     {
+         CHAR msg[256];
+-        _snprintf(msg, sizeof(msg),
+-                  "The version of the Windows Common Controls library (%s)\n"
+-                  "could not be determined.  %s can not continue",
+-                  COMMON_CONTROL_DLL, packageName);
++        snprintf(msg, sizeof(msg),
++                 "The version of the Windows Common Controls library (%s)\n"
++                 "could not be determined.  %s can not continue",
++                 COMMON_CONTROL_DLL, packageName);
+ 
+         internalErrorMsgBox(msg, errTitle);
+         success = false;
+@@ -225,13 +225,13 @@
+     else if ( *pDllVersion < minVersion )
+     {
+         CHAR msg[256];
+-        _snprintf(msg, sizeof(msg),
+-                  "%s can not continue with this version of the Windows\n"
+-                  "Common Controls library(%s.)  The minimum\n"
+-                  "version required is: %s.\n\n"
+-                  "This system has: %s\n",
+-                  packageName, COMMON_CONTROL_DLL, comctl32VersionName(minVersion),
+-                  comctl32VersionName(*pDllVersion));
++        snprintf(msg, sizeof(msg),
++                 "%s can not continue with this version of the Windows\n"
++                 "Common Controls library(%s.)  The minimum\n"
++                 "version required is: %s.\n\n"
++                 "This system has: %s\n",
++                 packageName, COMMON_CONTROL_DLL, comctl32VersionName(minVersion),
++                 comctl32VersionName(*pDllVersion));
+ 
+         internalErrorMsgBox(msg, errTitle);
+         *pDllVersion = 0;
+@@ -263,10 +263,10 @@
+         systemServiceExceptionCode(context, NO_COMMCTRL_MSG, "Common Control Library");
+ 
+         CHAR msg[128];
+-        _snprintf(msg, sizeof(msg),
+-                  "Initializing the Windows Common Controls\n"
+-                  "library failed.  %s can not continue.\n\n"
+-                  "Windows System Error Code: %d\n", packageName, GetLastError());
++        snprintf(msg, sizeof(msg),
++                 "Initializing the Windows Common Controls\n"
++                 "library failed.  %s can not continue.\n\n"
++                 "Windows System Error Code: %d\n", packageName, GetLastError());
+ 
+         internalErrorMsgBox(msg, errTitle);
+         return false;
+Index: extensions/platform/windows/oodialog/oodPropertySheetDialog.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodPropertySheetDialog.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodPropertySheetDialog.cpp	(working copy)
+@@ -159,8 +159,8 @@
+                             pCPlainBaseDialog pcpbd)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "The return from method %s() must be a whole number from %d to %d; found %s",
+-              method, min, max, c->ObjectToStringValue(actual));
++    snprintf(buf, sizeof(buf), "The return from method %s() must be a whole number from %d to %d; found %s",
++             method, min, max, c->ObjectToStringValue(actual));
+ 
+     c->RaiseException1(Rexx_Error_Execution_user_defined, c->String(buf));
+     tcCheckForCondition(c, pcpbd);
+@@ -183,8 +183,8 @@
+                                    pCPlainBaseDialog pcpbd)
+ {
+     TCHAR buf[256];
+-    _snprintf(buf, sizeof(buf), "The return from method %s() must be one of %s; found %s",
+-              method, list, c->ObjectToStringValue(actual));
++    snprintf(buf, sizeof(buf), "The return from method %s() must be one of %s; found %s",
++             method, list, c->ObjectToStringValue(actual));
+ 
+     c->RaiseException1(Rexx_Error_Execution_user_defined, c->String(buf));
+     tcCheckForCondition(c, pcpbd);
+@@ -4242,7 +4242,7 @@
+             return false;
+         }
+ 
+-        _snprintf(t, 32, "Page %d", ppdi->pageNumber + 1);
++        snprintf(t, 32, "Page %d", ppdi->pageNumber + 1);
+         ppdi->newTitle = t;
+     }
+ 
+Index: extensions/platform/windows/oodialog/oodResizableDialog.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodResizableDialog.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodResizableDialog.cpp	(working copy)
+@@ -113,8 +113,8 @@
+ static void raiseInvalidPinToIDException(RexxThreadContext *c, uint32_t pinToID, uint32_t ctrlID)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "The resource ID (%d) for the pin to window edge of control ID (%d) is not valid",
+-              pinToID, ctrlID);
++    snprintf(buf, sizeof(buf), "The resource ID (%d) for the pin to window edge of control ID (%d) is not valid",
++             pinToID, ctrlID);
+     executionErrorException(c, buf);
+ }
+ 
+@@ -139,8 +139,8 @@
+ static void raiseInvalidDefaultPinToIDException(RexxThreadContext *c, uint32_t pinToID)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "The resource ID (%d) for the default pin to window edge is not valid, it is not in the table",
+-              pinToID);
++    snprintf(buf, sizeof(buf), "The resource ID (%d) for the default pin to window edge is not valid, it is not in the table",
++             pinToID);
+     executionErrorException(c, buf);
+ }
+ 
+@@ -157,7 +157,7 @@
+ static void raiseInvalidResizeInfoRecordException(RexxThreadContext *c, uint32_t ctrlID)
+ {
+     TCHAR buf[512];
+-    _snprintf(buf, sizeof(buf), "Invalid resize info record; the control ID (%d) does not refer to a valid window", ctrlID);
++    snprintf(buf, sizeof(buf), "Invalid resize info record; the control ID (%d) does not refer to a valid window", ctrlID);
+     executionErrorException(c, buf);
+ }
+ 
+Index: extensions/platform/windows/oodialog/oodShared.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodShared.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodShared.cpp	(working copy)
+@@ -79,6 +79,37 @@
+ }
+ 
+ /**
++ * Appends a line to a buffer allocated through LocalAlloc, after doubling its
++ * size as many times as needed.
++ *
++ * @param buffer  The buffer.
++ * @param bytes   The size of the buffer, updated if it changes.
++ * @param line    The line, built with snprintf() in an array of MEDIUM_BUF_SIZE.
++ *                If it was cut there, it lost its line end, which is put back.
++ *
++ * @return The buffer, which may be a new one, or null if memory allocation
++ *         fails.  Then, the old one has been freed.
++ */
++static char *appendLine(char *buffer, size_t *bytes, char *line)
++{
++    size_t len = strlen(line);
++    if ( len == MEDIUM_BUF_SIZE - 1 )
++    {
++        strcpy(line + len - 2, "\r\n");
++    }
++
++    while ( strlen(buffer) + len >= *bytes )
++    {
++        buffer = doubleBuffer(buffer, bytes);
++        if ( buffer == NULL )
++        {
++            return NULL;
++        }
++    }
++    return strcat(buffer, line);
++}
++
++/**
+  * Returns a buffer with the typical condition message.  For example:
+  *
+  *      4 *-* say dt~number
+@@ -124,9 +155,7 @@
+         return condMsg;
+     }
+ 
+-    size_t usedBytes = 0;
+-    size_t cBytes    = 0;
+-    char   buf[MEDIUM_BUF_SIZE];
++    char buf[MEDIUM_BUF_SIZE];
+ 
+     c->DecodeConditionInfo(condObj, &condition);
+ 
+@@ -142,44 +171,33 @@
+                 RexxObjectPtr o = c->ArrayAt(a, i);
+                 if ( o != NULLOBJECT )
+                 {
+-                    cBytes = _snprintf(buf, MEDIUM_BUF_SIZE, "%s\r\n", c->ObjectToStringValue(o));
+-
+-                    while ( cBytes + usedBytes >= bytes )
++                    snprintf(buf, MEDIUM_BUF_SIZE, "%s\r\n", c->ObjectToStringValue(o));
++                    condMsg = appendLine(condMsg, &bytes, buf);
++                    if ( condMsg == NULL )
+                     {
+-                        condMsg = doubleBuffer(condMsg, &bytes);
+-                        if ( condMsg == NULL )
+-                        {
+-                            return NULL;
+-                        }
++                        return NULL;
+                     }
+-
+-                    strcat(condMsg, buf);
+-                    usedBytes += cBytes;
+                 }
+             }
+         }
+     }
+ 
+-    cBytes = _snprintf(buf, MEDIUM_BUF_SIZE, "Error %zd running %s line %zd: %s\r\n", condition.rc,
+-                       c->CString(condition.program), condition.position, c->CString(condition.errortext));
++    snprintf(buf, MEDIUM_BUF_SIZE, "Error %zd running %s line %zd: %s\r\n", condition.rc,
++             c->CString(condition.program), condition.position, c->CString(condition.errortext));
++    condMsg = appendLine(condMsg, &bytes, buf);
++    if ( condMsg == NULL )
++    {
++        return NULL;
++    }
+ 
+-    // The next, last string is short.  We add some padding to the needed size
+-    // to account for it.  If we come up short, doubling the current buffer is
+-    // always sufficient to finish.
+-    if ( cBytes + usedBytes + 256 >= bytes )
++    snprintf(buf, MEDIUM_BUF_SIZE, "Error %zd.%03zd:  %s\r\n", condition.rc, conditionSubCode(&condition),
++             c->CString(condition.message));
++    condMsg = appendLine(condMsg, &bytes, buf);
++    if ( condMsg == NULL )
+     {
+-        condMsg = doubleBuffer(condMsg, &bytes);
+-        if ( condMsg == NULL )
+-        {
+-            return NULL;
+-        }
++        return NULL;
+     }
+-    strcat(condMsg, buf);
+ 
+-    _snprintf(buf, MEDIUM_BUF_SIZE, "Error %zd.%03zd:  %s\r\n", condition.rc, conditionSubCode(&condition),
+-              c->CString(condition.message));
+-    strcat(condMsg, buf);
+-
+     if ( major != NULL )
+     {
+         *major = condition.rc;
+@@ -450,10 +468,10 @@
+ #endif
+ 
+ #ifdef _DEBUG
+-    _snprintf(buf, MEDIUM_BUF_SIZE, "\r\nooDialog: ooDialog Version %d.%d.%d.%d (%d bit) - Internal Test Version\r\n",
++    snprintf(buf, MEDIUM_BUF_SIZE, "\r\nooDialog: ooDialog Version %d.%d.%d.%d (%d bit) - Internal Test Version\r\n",
+              OOD_VER, OOD_REL, OOD_MOD, OOD_BLD, bits);
+ #else
+-    _snprintf(buf, MEDIUM_BUF_SIZE, "\r\nooDialog: ooDialog Version %d.%d.%d.%d (%d bit)\r\n",
++    snprintf(buf, MEDIUM_BUF_SIZE, "\r\nooDialog: ooDialog Version %d.%d.%d.%d (%d bit)\r\n",
+              OOD_VER, OOD_REL, OOD_MOD, OOD_BLD, bits);
+ #endif
+ 
+@@ -461,16 +479,16 @@
+ 
+ #define QUOTE(arg) #arg
+ #define QUOTED(name) QUOTE(name)
+-    _snprintf(buf1, SMALL_BUF_SIZE, "          Built %s %s\r\n"
+-                                    "          Copyright (c) 1995, 2004 IBM Corporation. All rights reserved.\r\n"
+-                                    "          Copyright (c) %s Rexx Language Association. All rights reserved.\r\n"
+-                                    "\r\n\r\n",
+-              __DATE__, __TIME__, QUOTED(OOD_COPY_YEAR));
++    snprintf(buf1, SMALL_BUF_SIZE, "          Built %s %s\r\n"
++                                   "          Copyright (c) 1995, 2004 IBM Corporation. All rights reserved.\r\n"
++                                   "          Copyright (c) %s Rexx Language Association. All rights reserved.\r\n"
++                                   "\r\n\r\n",
++             __DATE__, __TIME__, QUOTED(OOD_COPY_YEAR));
+     strcat(buf, buf1);
+ 
+     size_t rx = c->InterpreterVersion();
+ 
+-    _snprintf(buf1, SMALL_BUF_SIZE, "Rexx:     Open Object Rexx Version %zd.%zd.%zd\r\n\r\n",
++    snprintf(buf1, SMALL_BUF_SIZE, "Rexx:     Open Object Rexx Version %zd.%zd.%zd\r\n\r\n",
+              (rx >> 16) & 0xff, (rx >> 8) & 0xff, rx & 0x0000ff);
+     strcat(buf, buf1);
+ 
+Index: extensions/platform/windows/oodialog/oodToolBar.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodToolBar.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodToolBar.cpp	(working copy)
+@@ -1075,7 +1075,12 @@
+         TBBUTTON *tbb = (TBBUTTON *)c->ObjectToCSelf(rxTbb);
+         memcpy(&nmtb->tbButton, tbb, sizeof(TBBUTTON));
+ 
+-        strcpy(nmtb->pszText, (char *)tbb->iString);
++        // The text is cut if it is longer than the buffer.  There is none if the
++        // Rexx programmer did not set it.
++        if ( nmtb->pszText != NULL && nmtb->cchText > 0 )
++        {
++            snprintf(nmtb->pszText, nmtb->cchText, "%s", tbb->iString == 0 ? "" : (char *)tbb->iString);
++        }
+         tbb->iString = NULL;
+         setWindowPtr(pcpbd->hDlg, DWLP_MSGRESULT, TRUE);
+     }
+Index: extensions/platform/windows/oodialog/oodToolTip.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodToolTip.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodToolTip.cpp	(working copy)
+@@ -375,11 +375,11 @@
+         if ( temp == NULL )
+         {
+             char buf[512];
+-            _snprintf(buf, sizeof(buf), "ToolTip controles have exceeded the maximum\n"
+-                       "number of allocated table entries, and the table\n"
+-                       "could not be expanded.\n\n"
+-                       "  System error code: %d\n\n"
+-                       "No ToolTip control can be added.", GetLastError());
++            snprintf(buf, sizeof(buf), "ToolTip controles have exceeded the maximum\n"
++                      "number of allocated table entries, and the table\n"
++                      "could not be expanded.\n\n"
++                      "  System error code: %d\n\n"
++                      "No ToolTip control can be added.", GetLastError());
+ 
+             MessageBox(NULL, buf, "Error", MB_OK | MB_ICONHAND);
+             return false;
+@@ -2297,7 +2297,7 @@
+     {
+         char buf[256];
+ 
+-        _snprintf(buf, sizeof(buf), "the windows %s tool is already managed",
++        snprintf(buf, sizeof(buf), "the windows %s tool is already managed",
+                  controlType2winName(subClassCtrl->controlType));
+         userDefinedMsgException(context, 1, buf);
+         goto err_out;
+Index: extensions/platform/windows/oodialog/oodTreeView.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodTreeView.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodTreeView.cpp	(working copy)
+@@ -503,7 +503,7 @@
+     {
+         char buff[64];
+ 
+-        _snprintf(buff, sizeof(buff), "%d %d", pnmtv->ptDrag.x, pnmtv->ptDrag.y);
++        snprintf(buff, sizeof(buff), "%d %d", pnmtv->ptDrag.x, pnmtv->ptDrag.y);
+ 
+         RexxStringObject ptStr = c->String(buff);
+         args = c->ArrayOfFour(idFrom, hItem, ptStr, rxTv);
+@@ -875,11 +875,7 @@
+         CSTRING newText = c->ObjectToStringValue(rxReply);
+         if ( strlen(newText) > 0 )
+         {
+-            int32_t l = _snprintf(tip->pszText, tip->cchTextMax - 1, "%s", newText);
+-            if ( l < 0 || l ==  tip->cchTextMax - 1 )
+-            {
+-                tip->pszText[tip->cchTextMax - 1] = '\0';
+-            }
++            snprintf(tip->pszText, tip->cchTextMax, "%s", newText);
+         }
+     }
+     else
+Index: extensions/platform/windows/oodialog/oodUser.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodUser.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodUser.cpp	(working copy)
+@@ -249,12 +249,14 @@
+ }
+ 
+ // Minimum size of the dialog template header, in bytes. All strings would be
+-// the empty string.
+-#define DLGTEMPLATE_HEADER_BASE_SIZE 30
++// the empty string.  30 bytes up to the window class, plus the title, the point
++// size, the weight, the italic / character set and the font name.
++#define DLGTEMPLATE_HEADER_BASE_SIZE 40
+ 
+ // Minimum size of a control in the dialog template, in bytes. All strings would
+-// be the empty string. Assumes an atom is used, not a class name.
+-#define DLGTEMPLATE_CONTROL_BASE_SIZE 28
++// be the empty string. Assumes an atom is used, not a class name.  24 bytes up to
++// the ID, plus the atom, the text and the extra count.
++#define DLGTEMPLATE_CONTROL_BASE_SIZE 32
+ 
+ // Average size of a dialog control item in the dialog template.  This figure is
+ // simply the figure the old ooDialog code used.  How accurate it is, who knows.
+@@ -1082,7 +1084,7 @@
+ {
+     char buf[256] = {'\0'};
+ 
+-    _snprintf(buf, sizeof(buf), "%d.ID", i);
++    snprintf(buf, sizeof(buf), "%d.ID", i);
+ 
+     RexxObjectPtr value = c->GetStemElement(inp, buf);
+     if ( value == NULLOBJECT )
+@@ -1098,12 +1100,12 @@
+     }
+     btn->id = (uint32_t)id;
+ 
+-    _snprintf(buf, sizeof(buf), "%d.TEXT", i);
++    snprintf(buf, sizeof(buf), "%d.TEXT", i);
+ 
+     value = c->GetStemElement(inp, buf);
+     btn->text = (value == NULLOBJECT) ? "" : c->ObjectToStringValue(value);
+ 
+-    _snprintf(buf, sizeof(buf), "%d.METHOD", i);
++    snprintf(buf, sizeof(buf), "%d.METHOD", i);
+ 
+     value = c->GetStemElement(inp, buf);
+     btn->methName = (value == NULLOBJECT) ? "" : c->ObjectToStringValue(value);
+@@ -1110,7 +1112,7 @@
+ 
+     uint32_t style = WS_CHILD;
+     CSTRING  opts  = NULL;
+-    _snprintf(buf, sizeof(buf), "%d.OPTS", i);
++    snprintf(buf, sizeof(buf), "%d.OPTS", i);
+ 
+     value = c->GetStemElement(inp, buf);
+     if ( value == NULLOBJECT )
+@@ -1246,7 +1248,7 @@
+     char buf[64];
+     if ( attributeName == NULL || *attributeName == '\0' )
+     {
+-        _snprintf(buf, sizeof(buf), "DATA%d", id);
++        snprintf(buf, sizeof(buf), "DATA%d", id);
+         attributeName = buf;
+     }
+ 
+Index: extensions/platform/windows/oodialog/oodUtilities.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodUtilities.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodUtilities.cpp	(working copy)
+@@ -783,8 +783,8 @@
+     {
+         char buf[512];
+ 
+-        _snprintf(buf, 511, "The %s application requires Windows %s or\n"
+-                            "later.  It can not run on %s\n", name, os, getWindowsName());
++        snprintf(buf, 512, "The %s application requires Windows %s or\n"
++                           "later.  It can not run on %s\n", name, os, getWindowsName());
+ 
+         MessageBox(NULL, buf, "ooDialog Application Error", MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+ 
+@@ -1170,11 +1170,11 @@
+     switch ( toupper(*format) )
+     {
+         case 'L' :
+-            _snprintf(buf, sizeof(buf), "%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD);
++            snprintf(buf, sizeof(buf), "%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD);
+             break;
+ 
+         case 'S' :
+-            _snprintf(buf, sizeof(buf), "%u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
++            snprintf(buf, sizeof(buf), "%u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
+             break;
+ 
+         case 'C' :
+@@ -1194,8 +1194,8 @@
+ 
+         case 'F' :
+         default :
+-            _snprintf(buf, sizeof(buf), "ooDialog Version %u.%u.%u.%u (an ooRexx Windows Extension)",
+-                      OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
++            snprintf(buf, sizeof(buf), "ooDialog Version %u.%u.%u.%u (an ooRexx Windows Extension)",
++                     OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
+             break;
+ 
+     }
+@@ -1256,7 +1256,7 @@
+     {
+         char buf[64];
+ 
+-        _snprintf(buf, sizeof(buf), "{%s}", strUuid);
++        snprintf(buf, sizeof(buf), "{%s}", strUuid);
+         result = context->String(buf);
+     }
+     else
+@@ -1300,12 +1300,12 @@
+         {
+             *nl = '\0';
+         }
+-        _snprintf(buff, sizeof(buff), "Error code %u (0x%08x): %s", errCode, errCode, errBuff);
++        snprintf(buff, sizeof(buff), "Error code %u (0x%08x): %s", errCode, errCode, errBuff);
+         LocalFree(errBuff);
+     }
+     else
+     {
+-        _snprintf(buff, sizeof(buff), "Internal Windows error formatting the message (%u)", rc);
++        snprintf(buff, sizeof(buff), "Internal Windows error formatting the message (%u)", rc);
+     }
+ 
+     result = context->String(buff);
+Index: extensions/platform/windows/oodialog/oodViewControls.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodViewControls.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodViewControls.cpp	(working copy)
+@@ -320,20 +320,20 @@
+         switch ( part )
+         {
+             case dtDate :
+-                _snprintf(buf, sizeof(buf), "%hu%02hu%02hu", sysTime->wYear, sysTime->wMonth, sysTime->wDay);
++                snprintf(buf, sizeof(buf), "%hu%02hu%02hu", sysTime->wYear, sysTime->wMonth, sysTime->wDay);
+                 *dateTime = c->SendMessage1(dtClass, "FROMSTANDARDDATE", c->String(buf));
+                 break;
+ 
+             case dtTime :
+-                _snprintf(buf, sizeof(buf), "%02hu:%02hu:%02hu.%03hu000",
+-                          sysTime->wHour, sysTime->wMinute, sysTime->wSecond, sysTime->wMilliseconds);
++                snprintf(buf, sizeof(buf), "%02hu:%02hu:%02hu.%03hu000",
++                         sysTime->wHour, sysTime->wMinute, sysTime->wSecond, sysTime->wMilliseconds);
+                 *dateTime = c->SendMessage1(dtClass, "FROMLONGTIME", c->String(buf));
+                 break;
+ 
+             case dtFull :
+-                _snprintf(buf, sizeof(buf), "%hu-%02hu-%02huT%02hu:%02hu:%02hu.%03hu000",
+-                          sysTime->wYear, sysTime->wMonth, sysTime->wDay,
+-                          sysTime->wHour, sysTime->wMinute, sysTime->wSecond, sysTime->wMilliseconds);
++                snprintf(buf, sizeof(buf), "%hu-%02hu-%02huT%02hu:%02hu:%02hu.%03hu000",
++                         sysTime->wYear, sysTime->wMonth, sysTime->wDay,
++                         sysTime->wHour, sysTime->wMinute, sysTime->wSecond, sysTime->wMilliseconds);
+                 *dateTime = c->SendMessage1(dtClass, "FROMISODATE", c->String(buf));
+                 break;
+         }
+Index: extensions/platform/windows/oodialog/oodWinMain.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodWinMain.cpp	(revision 14146)
++++ b/extensions/platform/windows/oodialog/oodWinMain.cpp	(working copy)
+@@ -162,8 +162,8 @@
+     FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                   NULL, dw, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&formatMsgBuf, 0, NULL);
+ 
+-    _snprintf(msgBuf, HUGE_BUF_SIZE, "Error executing Windows API:\n\nFunction:\t\t%s\nError Code:\t%d\n\n%s",
+-              function, dw, formatMsgBuf);
++    snprintf(msgBuf, HUGE_BUF_SIZE, "Error executing Windows API:\n\nFunction:\t\t%s\nError Code:\t%d\n\n%s",
++             function, dw, formatMsgBuf);
+ 
+     internalErrorMsgBox(hwnd, msgBuf, title);
+     LocalFree(formatMsgBuf);
+@@ -185,9 +185,9 @@
+     FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                   NULL, dw, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&formatMsgBuf, 0, NULL);
+ 
+-    _snprintf(msgBuf, HUGE_BUF_SIZE, "Error executing Windows API:\n\nFunction:\t\t%s\n"
+-                                     "Error Code:\t%d\n\n%s\n\n%s",
+-              function, dw, formatMsgBuf, extraMsg);
++    snprintf(msgBuf, HUGE_BUF_SIZE, "Error executing Windows API:\n\nFunction:\t\t%s\n"
++                                    "Error Code:\t%d\n\n%s\n\n%s",
++             function, dw, formatMsgBuf, extraMsg);
+ 
+     internalErrorMsgBox(hwnd, msgBuf, title);
+     LocalFree(formatMsgBuf);
+@@ -220,7 +220,7 @@
+ {
+     char  msgBuf[HUGE_BUF_SIZE];
+ 
+-    _snprintf(msgBuf, HUGE_BUF_SIZE, fmtStr, function, rc);
++    snprintf(msgBuf, HUGE_BUF_SIZE, fmtStr, function, rc);
+     internalErrorMsgBox(hwnd, msgBuf, title);
+ }
+ 
+@@ -235,7 +235,7 @@
+ {
+     char buf[MEDIUM_BUF_SIZE];
+ 
+-    _snprintf(buf, MEDIUM_BUF_SIZE, fmt, insert);
++    snprintf(buf, MEDIUM_BUF_SIZE, fmt, insert);
+     internalErrorMsgBox(buf, title);
+ }
+ 
+@@ -624,22 +624,22 @@
+         {
+             case conditionDisplay :
+                 SetWindowText(hDlg, "ooDialog Execute Program: Condition Raised");
+-                _snprintf(tmp, MEDIUM_BUF_SIZE, "A Condition was raised while executing:\n\t%s", pa->oodProgram);
++                snprintf(tmp, MEDIUM_BUF_SIZE, "A Condition was raised while executing:\n\t%s", pa->oodProgram);
+                 break;
+ 
+             case versionDisplay :
+                 SetWindowText(hDlg, "ooDialog Execute Program: Version Information");
+-                _snprintf(tmp, MEDIUM_BUF_SIZE, "ooDialog version %u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
++                snprintf(tmp, MEDIUM_BUF_SIZE, "ooDialog version %u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
+                 break;
+ 
+             case syntaxDisplay :
+                 SetWindowText(hDlg, "ooDialog Execute Program: Syntax Information");
+-                _snprintf(tmp, MEDIUM_BUF_SIZE, "ooDialog version %u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
++                snprintf(tmp, MEDIUM_BUF_SIZE, "ooDialog version %u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
+                 break;
+ 
+             default :
+                 SetWindowText(hDlg, "ooDialog Execute Program: Internal Error");
+-                _snprintf(tmp, MEDIUM_BUF_SIZE, "An unexpected internal error has happend:\n");
++                snprintf(tmp, MEDIUM_BUF_SIZE, "An unexpected internal error has happend:\n");
+                 break;
+         }
+         SendMessage(hMsg, WM_SETTEXT, 0, (LPARAM)tmp);
+@@ -908,8 +908,8 @@
+         }
+     }
+ 
+-    _snprintf(rec->displayName, MAX_EXT_DISPLAY, "%s%s", prefix, rec->extension);
+-    _snprintf(rec->displayName2, MAX_EXT_DISPLAY, "%s", rec->extension);
++    snprintf(rec->displayName, MAX_EXT_DISPLAY, "%s%s", prefix, rec->extension);
++    snprintf(rec->displayName2, MAX_EXT_DISPLAY, "%s", rec->extension);
+ }
+ 
+ /**
+@@ -1185,7 +1185,7 @@
+     {
+         if ( ! currentRec->allUsers )
+         {
+-            _snprintf(msg, SMALL_BUF_SIZE, NOT_IN_SCOPE_PATHEXT_ERR_FMT, currentRec->extension, "All Users");
++            snprintf(msg, SMALL_BUF_SIZE, NOT_IN_SCOPE_PATHEXT_ERR_FMT, currentRec->extension, "All Users");
+             internalInfoMsgBox(hDlg, msg, USER_ERR_TITLE);
+             return true;
+         }
+@@ -1194,7 +1194,7 @@
+     {
+         if ( ! currentRec->curUser )
+         {
+-            _snprintf(msg, SMALL_BUF_SIZE, NOT_IN_SCOPE_PATHEXT_ERR_FMT, currentRec->extension, "Current User");
++            snprintf(msg, SMALL_BUF_SIZE, NOT_IN_SCOPE_PATHEXT_ERR_FMT, currentRec->extension, "Current User");
+             internalInfoMsgBox(hDlg, msg, USER_ERR_TITLE);
+             return true;
+         }
+@@ -1221,7 +1221,7 @@
+         {
+             char msg[SMALL_BUF_SIZE];
+ 
+-            _snprintf(msg, SMALL_BUF_SIZE, REQUIRED_PATHEXT_ERR_FMT, ext);
++            snprintf(msg, SMALL_BUF_SIZE, REQUIRED_PATHEXT_ERR_FMT, ext);
+             internalInfoMsgBox(hDlg, msg, USER_ERR_TITLE);
+ 
+             return true;
+@@ -1733,7 +1733,7 @@
+ static void fillPathExtRecord(pExtensionInfo record, char *ext, bool isAllUsers)
+ {
+     record->exists = true;
+-    strcpy(record->extension, ext);
++    snprintf(record->extension, MAX_EXT_NAME, "%s", ext);
+     if ( isAllUsers )
+     {
+         record->allUsers = true;
+@@ -2132,10 +2132,6 @@
+                 allUsersRec->curUser = true;
+                 current->allUsers    = true;
+             }
+-            else
+-            {
+-                allUsersRec->curUser = false;
+-            }
+ 
+             current->curUser  = true;
+             current->exists   = true;
+@@ -2371,7 +2367,7 @@
+             uint32_t size = ExpandEnvironmentStrings(value, expanded, MAX_HKEY_VALUE);
+             if ( size > MAX_HKEY_VALUE || size == 0 )
+             {
+-                _snprintf(extraMsg, SMALL_BUF_SIZE, "PATHEXT listing may be incorrect");
++                snprintf(extraMsg, SMALL_BUF_SIZE, "PATHEXT listing may be incorrect");
+                 reportErrorPlus(hDlg, "ExpandEnvironmentStrings", REG_ERR_TITLE, extraMsg, GetLastError());
+ 
+                 StrNCpy(expanded, value, MAX_HKEY_VALUE - 1);
+@@ -2381,7 +2377,7 @@
+         }
+         else
+         {
+-            _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to query value of PATHEXT for all users.");
++            snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to query value of PATHEXT for all users.");
+             reportErrorPlus(hDlg, "RegQueryValueEx", REG_ERR_TITLE, extraMsg, retCode);
+         }
+ 
+@@ -2389,7 +2385,7 @@
+     }
+     else
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the HKLM\\%s registry key.", keyName);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the HKLM\\%s registry key.", keyName);
+         reportErrorPlus(hDlg, "RegOpenKeyEx", REG_ERR_TITLE, extraMsg, retCode);
+         goto done_out;
+     }
+@@ -2415,7 +2411,7 @@
+             uint32_t size = ExpandEnvironmentStrings(value, expanded, MAX_HKEY_VALUE);
+             if ( size > MAX_HKEY_VALUE || size == 0 )
+             {
+-                _snprintf(extraMsg, SMALL_BUF_SIZE, "PATHEXT listing for current user may be incorrect");
++                snprintf(extraMsg, SMALL_BUF_SIZE, "PATHEXT listing for current user may be incorrect");
+                 reportErrorPlus(hDlg, "ExpandEnvironmentStrings", REG_ERR_TITLE, extraMsg, GetLastError());
+ 
+                 StrNCpy(expanded, value, MAX_HKEY_VALUE - 1);
+@@ -2431,7 +2427,7 @@
+         }
+         else
+         {
+-            _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to query value of PathEXT.");
++            snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to query value of PathEXT.");
+             reportErrorPlus(hDlg, "RegQueryValueEx", REG_ERR_TITLE, extraMsg, retCode);
+         }
+         RegCloseKey(hEnvKey);
+@@ -2438,7 +2434,7 @@
+     }
+     else
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the HKCU\\%s registry key.", "Environment");
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the HKCU\\%s registry key.", "Environment");
+         reportErrorPlus(hDlg, "RegOpenKeyEx", REG_ERR_TITLE, extraMsg, retCode);
+         goto err_out;
+     }
+@@ -2548,7 +2544,7 @@
+         paa->ftypeIsRegistered = true;
+ 
+         char buf[MEDIUM_BUF_SIZE];
+-        _snprintf(buf, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", paa->progID);
++        snprintf(buf, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", paa->progID);
+ 
+         // See if progID is a subkey for local machine
+         if( RegOpenKeyEx(HKEY_LOCAL_MACHINE, buf, 0, KEY_QUERY_VALUE, &hSubkey) == ERROR_SUCCESS )
+@@ -2647,7 +2643,8 @@
+     {
+         strcpy(info->extension, ".");
+     }
+-    strcat(info->extension, text);
++    // Both edit controls limit the text, to leave room for the dot.
++    strncat(info->extension, text, MAX_EXT_NAME - 1 - strlen(info->extension));
+ 
+ done_out:
+     return info;
+@@ -3046,7 +3043,7 @@
+     HKEY hPreDefKey = getScopeVars(paa, & user);
+ 
+     char valueBuf[MEDIUM_BUF_SIZE];
+-    _snprintf(valueBuf, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", paa->progID);
++    snprintf(valueBuf, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", paa->progID);
+ 
+     uint32_t rc = SHDeleteKey(hPreDefKey, valueBuf);
+     if ( rc != ERROR_SUCCESS )
+@@ -3053,7 +3050,7 @@
+     {
+         char extraMsg[SMALL_BUF_SIZE];
+ 
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to delete the %s key for %s", valueBuf, user);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to delete the %s key for %s", valueBuf, user);
+ 
+         reportErrorPlus(hDlg, "SHDeleteKey", REG_ERR_TITLE, extraMsg, rc);
+         return false;
+@@ -3102,7 +3099,7 @@
+                       &hClassesKey);
+     if ( rc != ERROR_SUCCESS )
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s registry key for %s", "SOFTWARE\\Classes\\", user);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s registry key for %s", "SOFTWARE\\Classes\\", user);
+ 
+         reportErrorPlus(hDlg, "RegOpenKeyEx", REG_ERR_TITLE, extraMsg, rc);
+         return false;
+@@ -3123,9 +3120,9 @@
+         rc = RegDeleteKey(hClassesKey, names[i]);
+         if ( rc != ERROR_SUCCESS )
+         {
+-            _snprintf(extraMsg, SMALL_BUF_SIZE,
+-                      "Failed to delete the SOFTWARE\\Classes\\%s registry subkey for %s",
+-                      names[i], user);
++            snprintf(extraMsg, SMALL_BUF_SIZE,
++                     "Failed to delete the SOFTWARE\\Classes\\%s registry subkey for %s",
++                     names[i], user);
+ 
+             reportErrorPlus(hDlg, "RegDeleteKey", REG_ERR_TITLE, extraMsg, rc);
+             success = false;
+@@ -3168,7 +3165,7 @@
+     rc = RegCreateKeyEx(openedKey, subkey, 0, NULL, REG_OPTION_NON_VOLATILE, KEY_WRITE | DELETE, NULL, &hKey, (LPDWORD)&disp);
+     if ( rc != ERROR_SUCCESS )
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to create or open the %s registry key for %s", subkey, user);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to create or open the %s registry key for %s", subkey, user);
+ 
+         reportErrorPlus(hDlg, "RegCreateKeyEx", REG_ERR_TITLE, extraMsg, rc);
+         return NULL;
+@@ -3182,9 +3179,9 @@
+         rc = RegSetValueEx(hKey, "", 0, REG_SZ, (LPBYTE)defValue, (uint32_t)len);
+         if ( rc != ERROR_SUCCESS )
+         {
+-            _snprintf(extraMsg, SMALL_BUF_SIZE,
+-                      "Failed to set the default value (%s) for the %s registry key for %s",
+-                      defValue, subkey, user);
++            snprintf(extraMsg, SMALL_BUF_SIZE,
++                     "Failed to set the default value (%s) for the %s registry key for %s",
++                     defValue, subkey, user);
+ 
+             reportErrorPlus(hDlg, "RegSetValueEx", REG_ERR_TITLE, extraMsg, rc);
+ 
+@@ -3218,9 +3215,9 @@
+     {
+         char extraMsg[SMALL_BUF_SIZE];
+ 
+-        _snprintf(extraMsg, SMALL_BUF_SIZE,
+-                  "Failed to set the %s value (%s) for %s",
+-                  valueName, value, user);
++        snprintf(extraMsg, SMALL_BUF_SIZE,
++                 "Failed to set the %s value (%s) for %s",
++                 valueName, value, user);
+ 
+         reportErrorPlus(hDlg, "RegSetValueEx", REG_ERR_TITLE, extraMsg, rc);
+ 
+@@ -3255,7 +3252,7 @@
+     uint32_t rc = RegOpenKeyEx(hPreDefKey, "SOFTWARE\\Classes\\", 0, KEY_ENUMERATE_SUB_KEYS | KEY_QUERY_VALUE, &hClassesKey);
+     if ( rc != ERROR_SUCCESS )
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s registry key for %s", "SOFTWARE\\Classes\\", user);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s registry key for %s", "SOFTWARE\\Classes\\", user);
+ 
+         reportErrorPlus(hDlg, "RegOpenKeyEx", REG_ERR_TITLE, extraMsg, rc);
+         return false;
+@@ -3265,8 +3262,8 @@
+     rc = RegDeleteKey(hClassesKey, extension);
+     if ( rc != ERROR_SUCCESS )
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE,
+-                  "Failed to delete the SOFTWARE\\Classes\\%s registry subkey for %s", extension, user);
++        snprintf(extraMsg, SMALL_BUF_SIZE,
++                 "Failed to delete the SOFTWARE\\Classes\\%s registry subkey for %s", extension, user);
+ 
+         reportErrorPlus(hDlg, "RegDeleteKey", REG_ERR_TITLE, extraMsg, rc);
+         return false;
+@@ -3284,7 +3281,7 @@
+ 
+     // Create, or overwrite, the .ext subkey of software\classees, and set the
+     // default value to our prog ID
+-    _snprintf(subkeyName, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", extension);
++    snprintf(subkeyName, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", extension);
+ 
+     hKey = writeRegSubkeyValue(hPreDefKey, subkeyName, paa->progID, hDlg, user);
+     if ( hKey == NULL )
+@@ -3360,9 +3357,9 @@
+         retCode = RegSetValueEx(hEnvKey, "PATHEXT", 0, REG_EXPAND_SZ, (LPBYTE)val, (uint32_t)(strlen(val) + 1));
+         if ( retCode != ERROR_SUCCESS )
+         {
+-            _snprintf(extraMsg, SMALL_BUF_SIZE,
+-                      "Failed to set the %s value (%s) for %s",
+-                      "PATHEXT", val, user);
++            snprintf(extraMsg, SMALL_BUF_SIZE,
++                     "Failed to set the %s value (%s) for %s",
++                     "PATHEXT", val, user);
+ 
+             reportErrorPlus(hDlg, "RegSetValueEx", REG_ERR_TITLE, extraMsg, retCode);
+         }
+@@ -3376,8 +3373,8 @@
+     }
+     else
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s\\%s registry key for writing.",
+-                  hKey == HKEY_LOCAL_MACHINE ? "HKLM" : "HKCU", keyName);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s\\%s registry key for writing.",
++                 hKey == HKEY_LOCAL_MACHINE ? "HKLM" : "HKCU", keyName);
+         reportErrorPlus(hDlg, "RegOpenKeyEx", REG_ERR_TITLE, extraMsg, retCode);
+     }
+ 
+@@ -3412,8 +3409,8 @@
+         retCode = RegDeleteValue(hEnvKey, "PATHEXT");
+         if ( retCode != ERROR_SUCCESS )
+         {
+-            _snprintf(extraMsg, SMALL_BUF_SIZE,
+-                      "Failed to remove the %s value for %s", "PATHEXT", user);
++            snprintf(extraMsg, SMALL_BUF_SIZE,
++                     "Failed to remove the %s value for %s", "PATHEXT", user);
+ 
+             reportErrorPlus(hDlg, "RegDeleteValue", REG_ERR_TITLE, extraMsg, retCode);
+             return false;
+@@ -3428,8 +3425,8 @@
+     }
+     else
+     {
+-        _snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s\\%s registry key for setting a value.",
+-                  hKey == HKEY_LOCAL_MACHINE ? "HKLM" : "HKCU", keyName);
++        snprintf(extraMsg, SMALL_BUF_SIZE, "Failed to open the %s\\%s registry key for setting a value.",
++                 hKey == HKEY_LOCAL_MACHINE ? "HKLM" : "HKCU", keyName);
+         reportErrorPlus(hDlg, "RegOpenKeyEx", REG_ERR_TITLE, extraMsg, retCode);
+         return false;
+     }
+@@ -3451,8 +3448,8 @@
+ static intptr_t removingPathExtForCurrentUser(HWND hDlg, pAssocArguments paa)
+ {
+     char msg[MEDIUM_BUF_SIZE];
+-    _snprintf(msg, SMALL_BUF_SIZE, "The PATHEXT variable for the Current User will be removed completely.\n\n"
+-                                   "Continue with this operations?");
++    snprintf(msg, SMALL_BUF_SIZE, "The PATHEXT variable for the Current User will be removed completely.\n\n"
++                                  "Continue with this operations?");
+ 
+     int32_t reply = MessageBox(hDlg, msg, "Removing PATHEXT for the Current User",
+                                MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON3);
+@@ -3486,7 +3483,7 @@
+     char valueBuf[MEDIUM_BUF_SIZE];
+ 
+     // Do the ooRexx.ooDialog.1 subkey of software\classees
+-    _snprintf(valueBuf, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", paa->progID);
++    snprintf(valueBuf, MEDIUM_BUF_SIZE, "SOFTWARE\\Classes\\%s", paa->progID);
+ 
+     hProgIdKey = writeRegSubkeyValue(hPreDefKey, valueBuf, OODIALOG_FRIENDLY_NAME, hDlg, user);
+     if ( hProgIdKey == NULL )
+@@ -3495,7 +3492,7 @@
+     }
+ 
+     // Do the DefaultIcon subkey of ooRexx.ooDialog.1
+-    _snprintf(valueBuf, MEDIUM_BUF_SIZE, "%s,-%d", paa->exeName, IDI_APP_BLUE_BEAKER_ICON);
++    snprintf(valueBuf, MEDIUM_BUF_SIZE, "%s,-%d", paa->exeName, IDI_APP_BLUE_BEAKER_ICON);
+ 
+     hKey = writeRegSubkeyValue(hProgIdKey, "DefaultIcon", valueBuf, hDlg, user);
+     if ( hKey == NULL )
+@@ -3513,7 +3510,7 @@
+     RegCloseKey(hKey);
+ 
+     // Do the FiendlyTypeName value of ooRexx.ooDialog.1
+-    _snprintf(valueBuf, MEDIUM_BUF_SIZE, "@%s,-%d", paa->exeName, IDS_FRIENDLY_NAME);
++    snprintf(valueBuf, MEDIUM_BUF_SIZE, "@%s,-%d", paa->exeName, IDS_FRIENDLY_NAME);
+ 
+     if ( ! writeRegKeyValue(hProgIdKey, "FriendlyTypeName", valueBuf, hDlg, user) )
+     {
+@@ -3521,7 +3518,7 @@
+     }
+ 
+     // Do the InfoTip value of ooRexx.ooDailog.1
+-    _snprintf(valueBuf, MEDIUM_BUF_SIZE, "@%s,-%d", paa->exeName, IDS_INFOTIP);
++    snprintf(valueBuf, MEDIUM_BUF_SIZE, "@%s,-%d", paa->exeName, IDS_INFOTIP);
+ 
+     if ( ! writeRegKeyValue(hProgIdKey, "InfoTip", valueBuf, hDlg, user) )
+     {
+@@ -3538,7 +3535,7 @@
+     RegCloseKey(hKey);
+ 
+     // Now create the shell\open\command sub sub subkey
+-    _snprintf(valueBuf, MEDIUM_BUF_SIZE, "\"%s\" \"%%1\" %%*", paa->exeName);
++    snprintf(valueBuf, MEDIUM_BUF_SIZE, "\"%s\" \"%%1\" %%*", paa->exeName);
+ 
+     hKey = writeRegSubkeyValue(hProgIdKey, "shell\\open\\command", valueBuf, hDlg, user);
+     if ( hKey == NULL )
+@@ -3597,8 +3594,9 @@
+         return TRUE;
+     }
+ 
+-    char valBuf[MEDIUM_BUF_SIZE] = {'\0'};
+-    HWND hLB = paa->lbPathExt;
++    char   valBuf[MAX_HKEY_VALUE] = {'\0'};
++    size_t used = 0;
++    HWND   hLB  = paa->lbPathExt;
+ 
+     LRESULT count = SendMessage(hLB, LB_GETCOUNT, NULL, NULL);
+     if ( count == 0 )
+@@ -3621,25 +3619,22 @@
+         {
+             pExtensionInfo info = (pExtensionInfo)SendMessage(hLB, LB_GETITEMDATA, i, 0);
+ 
+-            if ( paa->allUsers )
++            if ( paa->allUsers ? info->allUsers : info->curUser )
+             {
+-                if ( info->allUsers )
++                size_t len = strlen(info->extension);
++                if ( used + len + 2 > sizeof(valBuf) )
+                 {
+-                    strcat(valBuf, info->extension);
+-                    strcat(valBuf, ";");
++                    reportError(hDlg, PATHEXT_UPDATE_FAILED, OOD_ERR_TITLE);
++                    return TRUE;
+                 }
++                memcpy(valBuf + used, info->extension, len);
++                used += len;
++                valBuf[used++] = ';';
++                valBuf[used]   = '\0';
+             }
+-            else
+-            {
+-                if ( info->curUser )
+-                {
+-                    strcat(valBuf, info->extension);
+-                    strcat(valBuf, ";");
+-                }
+-            }
+         }
+ 
+-        if ( strlen(valBuf) == 0 )
++        if ( used == 0 )
+         {
+             if ( ! paa->allUsers )
+             {
+@@ -3652,11 +3647,11 @@
+             }
+         }
+ 
+-        valBuf[strlen(valBuf) - 1] = '\0';
++        valBuf[used - 1] = '\0';
+ 
+-        char msg[MEDIUM_BUF_SIZE];
+-        _snprintf(msg, SMALL_BUF_SIZE, "The PATHEXT variable for %s will be changed to:\n\n"
+-                                       "%s.\n\nContinue and write this value?", paa->allUsers ? "All Users" : "the Current User", valBuf);
++        char msg[MAX_HKEY_VALUE + SMALL_BUF_SIZE];
++        snprintf(msg, sizeof(msg), "The PATHEXT variable for %s will be changed to:\n\n"
++                                   "%s.\n\nContinue and write this value?", paa->allUsers ? "All Users" : "the Current User", valBuf);
+ 
+         int32_t reply = MessageBox(hDlg, msg, "Configure PATHEXT", MB_YESNOCANCEL | MB_ICONINFORMATION | MB_DEFBUTTON3);
+         if ( reply == IDYES )
+@@ -3895,7 +3890,7 @@
+ 
+     /*
+     char msg[SMALL_BUF_SIZE];
+-    _snprintf(msg, SMALL_BUF_SIZE, "Current rec %p", currnetRec);
++    snprintf(msg, SMALL_BUF_SIZE, "Current rec %p", currnetRec);
+     internalInfoMsgBox(msg, "Move item UP");
+     */
+ 
+@@ -4427,6 +4422,7 @@
+ 
+     // Leave room for both the ending NULL and to add a '.'
+     SendMessage(paa->faEdit, EM_SETLIMITTEXT, MAX_EXT_NAME - 2, 0);
++    SendMessage(paa->peEdit, EM_SETLIMITTEXT, MAX_EXT_NAME - 2, 0);
+ 
+     setDlgIcon(hDlg, paa->hInstance);
+     setButtonIcons(hDlg, paa->hInstance);
+@@ -4726,7 +4722,7 @@
+     {
+         char buf[MEDIUM_BUF_SIZE];
+ 
+-        _snprintf(buf, MEDIUM_BUF_SIZE, "ooDialog version %u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
++        snprintf(buf, MEDIUM_BUF_SIZE, "ooDialog version %u.%u.%u.%u", OOD_VER, OOD_REL, OOD_MOD, OOD_BLD);
+         internalInfoMsgBox(buf, "ooDialog Execute Program: Version Information");
+         return 0;
+     }
+@@ -4787,6 +4783,12 @@
+     char *tmp = unicode2ansi(szArglist[0]);
+     if ( tmp )
+     {
++        if ( strlen(tmp) >= MAX_PATH )
++        {
++            LocalFree(tmp);
++            internalErrorMsgBox("The file name of ooDialog.exe is too long.", "ooDialog Execute Program: Windows Error");
++            goto done_out;
++        }
+         strcpy(exeName, tmp);
+         LocalFree(tmp);
+ 
