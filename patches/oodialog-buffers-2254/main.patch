@@ -1,0 +1,49 @@
+Index: extensions/platform/windows/oodialog/ooDialog.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/ooDialog.cpp	(revision 14141)
++++ b/extensions/platform/windows/oodialog/ooDialog.cpp	(working copy)
+@@ -188,8 +188,8 @@
+     pcpbd->hInstance = LoadLibrary(library);
+     if ( ! pcpbd->hInstance )
+     {
+-        CHAR msg[256];
+-        sprintf(msg,
++        CHAR msg[MAX_LIBRARYNAME + 256];
++        snprintf(msg, sizeof(msg),
+                 "Failed to load Dynamic Link Library (resource DLL.)\n"
+                 "  Windows System Error Code:\t%d\n"
+                 "  File name:\t\t%s\n", GetLastError(), library);
+Index: extensions/platform/windows/oodialog/oodDeviceGraphics.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodDeviceGraphics.cpp	(revision 14141)
++++ b/extensions/platform/windows/oodialog/oodDeviceGraphics.cpp	(working copy)
+@@ -3692,7 +3692,9 @@
+ {
+     LOGFONT lf={0};
+ 
+-    strcpy(lf.lfFaceName, name);
++    // A name that does not fit can not be the name of a font here: it is cut, and
++    // Windows substitutes the font, as it does for any name it does not find.
++    strncpy(lf.lfFaceName, name, LF_FACESIZE - 1);
+     lf.lfHeight = -MulDiv(size, logicalPixelsY, 72);
+     return CreateFontIndirect(&lf);
+ }
+Index: extensions/platform/windows/oodialog/oodWinMain.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodWinMain.cpp	(revision 14141)
++++ b/extensions/platform/windows/oodialog/oodWinMain.cpp	(working copy)
+@@ -4911,10 +4911,11 @@
+ 
+             default :
+             {
+-                char msg[256];
++                char msg[512];
+ 
+-                sprintf(msg, "Invalid command line argument:\n\n"
+-                             "  Argument:\t%s\n"
++                // A very long argument is cut.
++                snprintf(msg, sizeof(msg), "Invalid command line argument:\n\n"
++                             "  Argument:\t%.400s\n"
+                              "  Position:\t\t%d\n",
+                              argv[i], i + 1);
+                 internalErrorMsgBox(msg, "ooDialog Execute Program: User Error");

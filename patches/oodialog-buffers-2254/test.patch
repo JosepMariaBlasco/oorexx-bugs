@@ -1,0 +1,29 @@
+Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(revision 14141)
++++ b/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(working copy)
+@@ -159,7 +159,24 @@
+   self~assertSame(.true, out.1)
+   self~assertSame("[]", out.2)
+ 
++-- A font name longer than the 31 characters that Windows allows used to crash, so
++-- this runs in a child rexx.
++::method test_long_font_name
+ 
++  src = .array~new
++  src[1] = "dlg = .UserDialog~new"
++  src[2] = "dlg~setDlgFont(copies('F', 255), 8)"
++  src[3] = "size = dlg~getTextSizeDu('some text')"
++  src[4] = "say (size~width > 0) (size~height > 0)"
++  src[5] = "::requires 'ooDialog.cls'"
++  name = addToFile(src, self~functionFileName)
++
++  address system 'rexx "'self~functionFileName'"' with output stem out. error stem err.
++  self~assertSame(0, rc)
++  self~assertSame(1, out.0)
++  self~assertSame("1 1", out.1)
++
++
+ -- End of class: Basic.testGroup
+ 
+ 
