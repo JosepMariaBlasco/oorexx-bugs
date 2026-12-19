@@ -1,0 +1,57 @@
+Index: CMakeLists.txt
+===================================================================
+--- a/CMakeLists.txt	(revision 14167)
++++ b/CMakeLists.txt	(working copy)
+@@ -366,6 +366,52 @@
+   endif ()
+ endif ()
+ 
++# Hardening: let the compiler and the linker stop a memory error, instead of
++# letting it go on.  Some distributions turn these on in their compilers; this
++# gives every Unix build the same.  Where the compiler, or the linker, does not
++# accept an option, it is left out.  Use -DORX_HARDENING=OFF to build without them.
++option (ORX_HARDENING "Build with the hardening options of the compiler and the linker" ON)
++if (ORX_HARDENING AND UNIX AND NOT EMSCRIPTEN AND NOT CMAKE_SYSTEM_NAME STREQUAL "WASI")
++  include (CheckCXXCompilerFlag)
++  include (CheckCXXSourceCompiles)
++
++  check_cxx_compiler_flag (-fstack-protector-strong ORX_HAS_STACK_PROTECTOR_STRONG)
++  if (ORX_HAS_STACK_PROTECTOR_STRONG)
++    set (CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -fstack-protector-strong")
++    set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fstack-protector-strong")
++  endif ()
++
++  # _FORTIFY_SOURCE needs optimization, so it is not for the Debug builds.  A
++  # compiler that already defines it may use a higher level: leave it alone.
++  set (CMAKE_REQUIRED_FLAGS "-O2")
++  check_cxx_source_compiles ("
++    #ifndef _FORTIFY_SOURCE
++    #error not defined
++    #endif
++    int main() { return 0; }" ORX_COMPILER_FORTIFIES)
++  unset (CMAKE_REQUIRED_FLAGS)
++  if (NOT ORX_COMPILER_FORTIFIES)
++    foreach (config RELEASE RELWITHDEBINFO MINSIZEREL)
++      set (CMAKE_C_FLAGS_${config} "${CMAKE_C_FLAGS_${config}} -D_FORTIFY_SOURCE=2")
++      set (CMAKE_CXX_FLAGS_${config} "${CMAKE_CXX_FLAGS_${config}} -D_FORTIFY_SOURCE=2")
++    endforeach ()
++  endif ()
++
++  # read-only relocations, resolved when the library is loaded (ELF linkers)
++  set (CMAKE_REQUIRED_FLAGS "-Wl,-z,relro,-z,now")
++  check_cxx_source_compiles ("int main() { return 0; }" ORX_HAS_RELRO_NOW)
++  unset (CMAKE_REQUIRED_FLAGS)
++  if (ORX_HAS_RELRO_NOW)
++    set (CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -Wl,-z,relro,-z,now")
++    set (CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -Wl,-z,relro,-z,now")
++    set (CMAKE_MODULE_LINKER_FLAGS "${CMAKE_MODULE_LINKER_FLAGS} -Wl,-z,relro,-z,now")
++  endif ()
++
++  message (STATUS "Hardening: -fstack-protector-strong '${ORX_HAS_STACK_PROTECTOR_STRONG}', "
++                  "_FORTIFY_SOURCE already in the compiler '${ORX_COMPILER_FORTIFIES}', "
++                  "relro and now '${ORX_HAS_RELRO_NOW}'")
++endif ()
++
+ # Interprocedural optimization, also known as link time optimization.
+ #
+ # This was enabled once before, in r13047, and reverted ten days later in r13049
