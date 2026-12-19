@@ -11,35 +11,37 @@ Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
  -- The headers of a damaged bitmap file can have sizes that are not those of the
  -- file.  These files used to be loaded, or to write past the end of the memory
  -- allocated for them, so this runs in a child rexx.
-@@ -258,4 +256,42 @@
+@@ -258,4 +256,44 @@
    self~assertSame("98.900", out.2)
  
  
 +-- Edit~canUndo and Edit~undo always returned false, and MonthCalendar~setMonthDelta
 +-- always failed.  They need a dialog on the screen, which closes itself, so this runs
-+-- in a child rexx.
++-- in a child rexx.  A method that a control does not have shows a message box, which
++-- would wait for ever: the first line avoids it.
 +::method test_control_return_values
 +
 +  src = .array~new
-+  src[1]  = "dlg = .TestDialog~new"
-+  src[2]  = "dlg~create(20, 20, 200, 160, 'ooDialog test')"
-+  src[3]  = "dlg~execute('SHOWTOP')"
-+  src[4]  = "::requires 'ooDialog.cls'"
-+  src[5]  = "::class 'TestDialog' subclass UserDialog"
-+  src[6]  = "::method defineDialog"
-+  src[7]  = "  self~createEdit(101, 10, 10, 100, 12)"
-+  src[8]  = "  self~createMonthCalendar(102, 10, 30, 150, 110)"
-+  src[9]  = "::method initDialog"
-+  src[10] = "  signal on any"
-+  src[11] = "  edit = self~newEdit(101)"
-+  src[12] = "  say edit~canUndo"
-+  src[13] = "  edit~replaceSelText('text')"
-+  src[14] = "  say edit~canUndo edit~undo '['edit~getText']'"
-+  src[15] = "  calendar = self~newMonthCalendar(102)"
-+  src[16] = "  say calendar~setMonthDelta(3) calendar~setMonthDelta(5) calendar~getMonthDelta"
-+  src[17] = "  signal close"
-+  src[18] = "any: say condition('O')~message"
-+  src[19] = "close: self~cancel"
++  src[1]  = ".MonthCalendar~define('UNKNOWN', 'return 0')"
++  src[2]  = "dlg = .TestDialog~new"
++  src[3]  = "dlg~create(20, 20, 200, 160, 'ooDialog test')"
++  src[4]  = "dlg~execute('SHOWTOP')"
++  src[5]  = "::requires 'ooDialog.cls'"
++  src[6]  = "::class 'TestDialog' subclass UserDialog"
++  src[7]  = "::method defineDialog"
++  src[8]  = "  self~createEdit(101, 10, 10, 100, 12)"
++  src[9]  = "  self~createMonthCalendar(102, 10, 30, 150, 110)"
++  src[10] = "::method initDialog"
++  src[11] = "  signal on any"
++  src[12] = "  edit = self~newEdit(101)"
++  src[13] = "  say edit~canUndo"
++  src[14] = "  edit~replaceSelText('text')"
++  src[15] = "  say edit~canUndo edit~undo '['edit~getText']'"
++  src[16] = "  calendar = self~newMonthCalendar(102)"
++  src[17] = "  say calendar~setMonthDelta(3) calendar~setMonthDelta(5) calendar~getMonthDelta"
++  src[18] = "  signal close"
++  src[19] = "any: say condition('O')~message"
++  src[20] = "close: self~cancel"
 +  name = addToFile(src, self~functionFileName)
 +
 +  address system 'rexx "'self~functionFileName'"' with output stem out. error stem err.
