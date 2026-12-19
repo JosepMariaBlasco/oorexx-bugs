@@ -1,0 +1,76 @@
+Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
+===================================================================
+--- a/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(revision 14161)
++++ b/ooRexx/extensions/platform/windows/oodialog/Basic.testGroup	(working copy)
+@@ -293,6 +293,71 @@
+   self~assertSame(3, out.0)
+ 
+ 
++-- Pages added to a property sheet, inserted in it, or removed from it, while it is
++-- open.  The process used to end with a corrupted heap, or with an access violation,
++-- and the pages that the property sheet knew were not those on the screen.  They need
++-- a dialog on the screen, which closes itself, so this runs in a child rexx.
++::method test_property_sheet_pages
++
++  src = .array~new
++  src[1]  = "arg case"
++  src[2]  = ".local~case = case"
++  src[3]  = "pages = .array~of(.TestPage~new('one'), .TestPage~new('two'), .TestPage~new('three'))"
++  src[4]  = ".PropertySheetDialog~new(pages, , 'ooDialog test')~execute"
++  src[5]  = "::requires 'ooDialog.cls'"
++  src[6]  = "::class 'TestPage' subclass UserPSPDialog"
++  src[7]  = "::method init"
++  src[8]  = "  expose name"
++  src[9]  = "  use arg name"
++  src[10] = "  self~init:super( , , '', name)"
++  src[11] = "::attribute name get"
++  src[12] = "::method defineDialog"
++  src[13] = "  self~createEdit(101, 10, 10, 80, 12)"
++  src[14] = "::method setActive unguarded"
++  src[15] = "  use arg sheet"
++  src[16] = "  if .case \= '' then self~start('change', sheet, .case)"
++  src[17] = "  .local~case = ''"
++  src[18] = "  return 0"
++  src[19] = "::method change unguarded"
++  src[20] = "  use arg sheet, case"
++  src[21] = "  signal on any"
++  src[22] = "  new = .TestPage~new('new')"
++  src[23] = "  select case case"
++  src[24] = "    when 'ADD' then sheet~addPage(new)"
++  src[25] = "    when 'FIRST' then sheet~insertPage(new, 1)"
++  src[26] = "    when 'SECOND' then sheet~insertPage(new, 2)"
++  src[27] = "    when 'LAST' then sheet~insertPage(new, 3)"
++  src[28] = "    when 'ZERO' then sheet~insertPage(new, 0)"
++  src[29] = "    when 'REMOVE' then sheet~removePage(1)"
++  src[30] = "    when 'BOTH' then do; sheet~addPage(new); sheet~removePage(4); end"
++  src[31] = "  end"
++  src[32] = "  names = ''"
++  src[33] = "  do page over sheet~pages; names = names page~name || page~pageNumber; end"
++  src[34] = "  tab = sheet~getTabControl"
++  src[35] = "  tabs = ''"
++  src[36] = "  do i = 0 to tab~last; tab~selectIndex(i); tabs = tabs tab~selected; end"
++  src[37] = "  say names':'tabs"
++  src[38] = "  signal close"
++  src[39] = "any: say condition('O')~code"
++  src[40] = "close: sheet~pressButton('CANCEL')"
++  name = addToFile(src, self~functionFileName)
++
++  self~assertSame("one1 two2 three3 new4: one two three new", self~sheetPages("ADD"))
++  self~assertSame("new1 one2 two3 three4: new one two three", self~sheetPages("FIRST"))
++  self~assertSame("one1 new2 two3 three4: one new two three", self~sheetPages("SECOND"))
++  self~assertSame("one1 two2 new3 three4: one two new three", self~sheetPages("LAST"))
++  self~assertSame("two1 three2: two three", self~sheetPages("REMOVE"))
++  self~assertSame("one1 two2 three3: one two three", self~sheetPages("BOTH"))
++  self~assertSame("88.907", self~sheetPages("ZERO"))
++
++-- the output of the program, or how it ended
++::method sheetPages private
++  use strict arg case
++  address system 'rexx "'self~functionFileName'"' case with output stem out. error stem err.
++  if rc \= 0 then return 'rc' rc
++  return out.1~strip
++
++
+ -- End of class: Basic.testGroup
+ 
+ 
