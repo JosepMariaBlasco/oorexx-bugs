@@ -1,0 +1,54 @@
+# Is ooDialog.cls made again when one of its source .cls files changes?  Takes
+# the unpatched sources that a run of windows.yml kept, builds them, changes
+# DialogControls.cls and builds again; then the same with CMakeLists.txt fixed
+# (bug #2258, the comment to Gil).
+name: oodialog-cls-deps
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run id of windows.yml
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  deps:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    env:
+      RUN: ${{ inputs.run }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Sources
+        shell: bash
+        run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n sources -D .
+          tar xzf src-clean.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..\src-clean\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1 || (type ..\ninja.log & exit /b 1)
+      - name: Change a class file and build again
+        shell: cmd
+        run: |
+          set F=src-clean\main\extensions\platform\windows\oodialog\DialogControls.cls
+          echo === as it is
+          echo -- marker 1 >> %F%
+          ninja -C build | findstr /v /c:"Entering directory"
+          findstr /c:"-- marker" build\bin\ooDialog.cls || echo no marker
+          echo === fixed
+          powershell -Command "(Get-Content src-clean\main\CMakeLists.txt) -creplace 'oodialog_source_classfiles', 'oodialog_source_classFiles' | Set-Content src-clean\main\CMakeLists.txt"
+          findstr /n /c:"oodialog_source_class" src-clean\main\CMakeLists.txt
+          ninja -C build > nul
+          echo -- marker 2 >> %F%
+          ninja -C build | findstr /v /c:"Entering directory"
+          findstr /c:"-- marker" build\bin\ooDialog.cls || echo no marker
+          exit /b 0
