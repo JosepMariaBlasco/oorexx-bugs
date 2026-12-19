@@ -11,6 +11,9 @@ on:
       probe:
         description: folder in probes/ with a probe.rex
         required: true
+      cases:
+        description: arguments, space separated; the program runs once with each
+        default: ''
 
 permissions:
   actions: read
@@ -23,6 +26,7 @@ jobs:
     env:
       RUN: ${{ inputs.run }}
       PROBE: ${{ inputs.probe }}
+      CASES: ${{ inputs.cases }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
@@ -34,7 +38,10 @@ jobs:
         run: |
           $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:PATH"
           Set-Location "probes\$env:PROBE"
-          $p = Start-Process -FilePath rexx -ArgumentList "probe.rex" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
-          if (-not $p.WaitForExit(60000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
-          Get-Content o.txt, e.txt
-          Write-Output "rc=$rc"
+          foreach ($c in $env:CASES.Split(' ')) {
+            Write-Output "=== $c"
+            $p = Start-Process -FilePath rexx -ArgumentList "probe.rex $c" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+            if (-not $p.WaitForExit(30000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
+            Get-Content o.txt, e.txt
+            Write-Output "rc=$rc"
+          }
