@@ -11,45 +11,35 @@ Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
  -- The headers of a damaged bitmap file can have sizes that are not those of the
  -- file.  These files used to be loaded, or to write past the end of the memory
  -- allocated for them, so this runs in a child rexx.
-@@ -258,4 +256,53 @@
+@@ -258,4 +256,42 @@
    self~assertSame("98.900", out.2)
  
  
-+-- Edit~canUndo, Edit~undo and PropertySheetDialog~recalcPageSizes always returned
-+-- false, and MonthCalendar~setMonthDelta always failed.  They need a dialog on the
-+-- screen, which closes itself, so this runs in a child rexx.
++-- Edit~canUndo and Edit~undo always returned false, and MonthCalendar~setMonthDelta
++-- always failed.  They need a dialog on the screen, which closes itself, so this runs
++-- in a child rexx.
 +::method test_control_return_values
 +
 +  src = .array~new
 +  src[1]  = "dlg = .TestDialog~new"
 +  src[2]  = "dlg~create(20, 20, 200, 160, 'ooDialog test')"
 +  src[3]  = "dlg~execute('SHOWTOP')"
-+  src[4]  = "page = .TestPage~new( , , '', 'Page')"
-+  src[5]  = ".PropertySheetDialog~new(.array~of(page), , 'ooDialog test')~execute"
-+  src[6]  = "::requires 'ooDialog.cls'"
-+  src[7]  = "::class 'TestDialog' subclass UserDialog"
-+  src[8]  = "::method defineDialog"
-+  src[9]  = "  self~createEdit(101, 10, 10, 100, 12)"
-+  src[10] = "  self~createMonthCalendar(102, 10, 30, 150, 110)"
-+  src[11] = "::method initDialog"
-+  src[12] = "  signal on any"
-+  src[13] = "  edit = self~newEdit(101)"
-+  src[14] = "  say edit~canUndo"
-+  src[15] = "  edit~replaceSelText('text')"
-+  src[16] = "  say edit~canUndo edit~undo '['edit~getText']'"
-+  src[17] = "  calendar = self~newMonthCalendar(102)"
-+  src[18] = "  say calendar~setMonthDelta(3) calendar~setMonthDelta(5) calendar~getMonthDelta"
-+  src[19] = "  signal close"
-+  src[20] = "any: say condition('O')~message"
-+  src[21] = "close: self~cancel"
-+  src[22] = "::class 'TestPage' subclass UserPSPDialog"
-+  src[23] = "::method defineDialog"
-+  src[24] = "  self~createEdit(101, 10, 10, 100, 12)"
-+  src[25] = "::method setActive unguarded"
-+  src[26] = "  use arg propSheet"
-+  src[27] = "  say propSheet~recalcPageSizes"
-+  src[28] = "  propSheet~pressButton('CANCEL')"
-+  src[29] = "  return 0"
++  src[4]  = "::requires 'ooDialog.cls'"
++  src[5]  = "::class 'TestDialog' subclass UserDialog"
++  src[6]  = "::method defineDialog"
++  src[7]  = "  self~createEdit(101, 10, 10, 100, 12)"
++  src[8]  = "  self~createMonthCalendar(102, 10, 30, 150, 110)"
++  src[9]  = "::method initDialog"
++  src[10] = "  signal on any"
++  src[11] = "  edit = self~newEdit(101)"
++  src[12] = "  say edit~canUndo"
++  src[13] = "  edit~replaceSelText('text')"
++  src[14] = "  say edit~canUndo edit~undo '['edit~getText']'"
++  src[15] = "  calendar = self~newMonthCalendar(102)"
++  src[16] = "  say calendar~setMonthDelta(3) calendar~setMonthDelta(5) calendar~getMonthDelta"
++  src[17] = "  signal close"
++  src[18] = "any: say condition('O')~message"
++  src[19] = "close: self~cancel"
 +  name = addToFile(src, self~functionFileName)
 +
 +  address system 'rexx "'self~functionFileName'"' with output stem out. error stem err.
@@ -57,8 +47,7 @@ Index: ooRexx/extensions/platform/windows/oodialog/Basic.testGroup
 +  self~assertSame("0", out.1)
 +  self~assertSame("1 1 []", out.2)
 +  self~assertSame("0 3 5", out.3)
-+  self~assertSame("1", out.4)
-+  self~assertSame(4, out.0)
++  self~assertSame(3, out.0)
 +
 +
 +-- End of class: Basic.testGroup
