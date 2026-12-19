@@ -1,0 +1,40 @@
+# Runs a Rexx program of probes/ on Windows with the patched build that a run of
+# windows.yml kept (artifact oorexx-patched): a couple of minutes, no build.
+name: probe-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run id of windows.yml
+        required: true
+      probe:
+        description: folder in probes/ with a probe.rex
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      RUN: ${{ inputs.run }}
+      PROBE: ${{ inputs.probe }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The build
+        shell: bash
+        run: gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx
+      - name: Run
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:PATH"
+          Set-Location "probes\$env:PROBE"
+          $p = Start-Process -FilePath rexx -ArgumentList "probe.rex" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+          if (-not $p.WaitForExit(60000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
+          Get-Content o.txt, e.txt
+          Write-Output "rc=$rc"
