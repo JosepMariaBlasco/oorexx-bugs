@@ -1,0 +1,26 @@
+--- a/ooRexx/base/class/Stem.testGroup	2026-11-06 13:15:48.319262000 +0100
++++ b/ooRexx/base/class/Stem.testGroup	2026-12-20 10:07:05.647299290 +0100
+@@ -983,6 +983,23 @@
+ /* Test whether both collections contain the same entries.
+    returns .true, if the same, .false else
+ */
++-- The name of the stem of a compound variable was not protected from the
++-- garbage collector while its tails were processed, when the stem was already
++-- known.  A crash, if a collection came just then: hence the many variables.
++::method "test_compound_name_is_protected"
++  tails = copies("1.", 110)"1"
++  source = .array~new
++  do i = 1 to 3000
++     source~append("::routine r"i "public")
++     source~append("  if .false then return stem"i".0")
++     source~append("  return stem"i"."tails)
++  end
++  package = .Package~new("compound", source)
++  -- a variable with no value returns its own name
++  do i = 1 to 3000
++     self~assertEquals("STEM"i"."tails, package~findRoutine("r"i)~call)
++  end
++
+ ::routine "sameContent"
+   use arg coll_1, coll_2
+ 
