@@ -1,0 +1,108 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14192)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -2923,6 +2923,103 @@
+   self~assertFalse(created)
+ 
+ 
++-- Windows named pipes (\\.\pipe\name).  The server, in PowerShell, waits on one
++-- instance only: anything that connects to the pipe before the open uses it up,
++-- and then the open fails
++::method test_named_pipe_open_read
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  pipe = self~pipeServer("write")
++  if pipe == "" then return
++  stream = .Stream~new(pipe)
++  self~assertSame(pipe, stream~query("exists"))
++  self~assertSame("READY:", stream~open("read"))
++  self~assertSame("TRANSIENT", stream~query("streamtype"))
++  self~assertSame("line1", stream~linein)
++  self~assertSame("line2", stream~linein)
++  self~assertSame("READY:", stream~close)
++
++::method test_named_pipe_linein
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  pipe = self~pipeServer("write")
++  if pipe == "" then return
++  line = linein(pipe)
++  call stream pipe, "c", "close"
++  self~assertSame("line1", line)
++
++::method test_named_pipe_open_write
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  self~namedPipeWrite("write")
++
++::method test_named_pipe_open_both
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  self~namedPipeWrite("both")
++
++::method namedPipeWrite private
++  use strict arg mode
++  got = .TemporaryTestFile~new(, "pipe_got")
++  pipe = self~pipeServer("read", got~absolutePath)
++  if pipe == "" then return
++  stream = .Stream~new(pipe)
++  self~assertSame("READY:", stream~open(mode))
++  self~assertSame(0, stream~lineout("hello"))
++  self~assertSame("READY:", stream~close)
++  do 100 until got~exists
++    call SysSleep 0.1
++  end
++  self~assertTrue(got~exists, "the server got nothing")
++  self~assertSame("hello", linein(got~absolutePath))
++  call stream got~absolutePath, "c", "close"
++
++::method test_named_pipe_missing
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  stream = .Stream~new("\\.\pipe\ooRexx-test-no-such-pipe")
++  self~assertSame("", stream~query("exists"))
++  self~assertSame("ERROR:2", stream~open("read"))
++
++-- start a server that writes two lines to its client, or reads one and puts it
++-- in a file; return the name of the pipe, or "" if PowerShell did not start one.
++-- It gives up if nobody connects
++::method pipeServer private
++  use strict arg action, file = ""
++  name = "ooRexx-test-"SysQueryProcess("PID")"-"random(1, 99999)
++  ready = .File~new("delMe."name".ready")~absolutePath
++  script = .File~new("delMe."name".ps1")~absolutePath
++  source = .array~of( -
++    "param($name, $action, $ready, $file)", -
++    "$p = New-Object System.IO.Pipes.NamedPipeServerStream($name,", -
++    "  [System.IO.Pipes.PipeDirection]::InOut, 1,", -
++    "  [System.IO.Pipes.PipeTransmissionMode]::Byte,", -
++    "  [System.IO.Pipes.PipeOptions]::Asynchronous)", -
++    "$w = $p.BeginWaitForConnection($null, $null)", -
++    "[System.IO.File]::WriteAllText($ready, 'ready')", -
++    "if (-not $w.AsyncWaitHandle.WaitOne(20000)) { exit }", -
++    "$p.EndWaitForConnection($w)", -
++    "if ($action -eq 'write') {", -
++    "  $b = [System.Text.Encoding]::ASCII.GetBytes(""line1`r`nline2`r`n"")", -
++    "  $p.Write($b, 0, $b.Length)", -
++    "  $p.WaitForPipeDrain()", -
++    "} else {", -
++    "  $line = (New-Object System.IO.StreamReader($p)).ReadLine()", -
++    "  [System.IO.File]::WriteAllText($file + '.tmp', $line)", -
++    "  [System.IO.File]::Move($file + '.tmp', $file)", -
++    "}", -
++    "$p.Dispose()")
++  s = .Stream~new(script)
++  s~open("write replace")
++  s~arrayOut(source)
++  s~close
++  address system 'start "" /b powershell -NoProfile -ExecutionPolicy Bypass -File "'script'"' -
++    name action '"'ready'" "'file'" >nul 2>&1 <nul'
++  do 200 until SysFileExists(ready)
++    call SysSleep 0.1
++  end
++  started = SysFileExists(ready)
++  call SysFileDelete ready
++  call SysFileDelete script
++  if \started then return ""
++  return "\\.\pipe\"name
++
++
+ -- LINEOUT of a line to a stream: what LINEOUT returns, or the code of the
+ -- syntax error it raises
+ ::routine lineoutRC
