@@ -1,0 +1,63 @@
+M       ooRexx/base/keyword/RAISE.testGroup
+Index: ooRexx/base/keyword/RAISE.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/RAISE.testGroup	(revision 14191)
++++ b/ooRexx/base/keyword/RAISE.testGroup	(working copy)
+@@ -682,6 +682,57 @@
+ trapped:
+   return condition("O")~code
+ 
++-- RAISE in a routine called through thousands of internal calls: each level
++-- ended with a recursive call in the interpreter, and the C++ stack was gone
++-- long before the limit for the calls (a crash from some 13,000 levels)
++::method test_raise_in_deep_internal_calls
++  self~deepRaise("call f 1", "nop", "user boom", "USER BOOM")
++  self~deepRaise("call f 1", "nop", "error 5", "ERROR")
++  self~deepRaise("call f 1", "nop", "halt", "HALT")
++  self~deepRaise("call f 1", "nop", "syntax 40.1 array('a', 'b')", "SYNTAX")
++
++-- The levels that have ended still have their line in the traceback: the code
++-- of an INTERPRET and the context objects were not protected from the garbage
++-- collector (a crash too, with fewer levels)
++::method test_raise_in_deep_internal_calls_interpret
++  self~deepRaise("interpret 'call f 1'", "nop", "user boom", "USER BOOM")
++
++::method test_raise_in_deep_internal_calls_context
++  self~deepRaise("call f 1", "x = .context~name", "user boom", "USER BOOM")
++
++-- run a program that calls an internal routine 15,000 levels deep, and then
++-- raises a condition; it shows the number of lines in the traceback.  11.1 is
++-- good too: the stack is smaller on some systems
++-- (the call has a long line, so that the traceback makes the collector run)
++::method deepRaise private
++  use strict arg call, each, raise, condition
++  levels = 15000
++  source = .array~of(                                          -
++    "signal on any name trapped",                              -
++    "call deep",                                               -
++    "say 'not raised'",                                        -
++    "exit",                                                    -
++    "trapped:",                                                -
++    "c = condition('o')",                                      -
++    "if c~code == 11.1 then say 11.1",                         -
++    "else say c~condition (c~traceback~items >=" levels")",    -
++    "exit",                                                    -
++    "::routine deep",                                          -
++    call,                                                      -
++    "exit",                                                    -
++    "f: procedure",                                            -
++    "use arg depth",                                           -
++    each,                                                      -
++    "if depth <" levels "then call f depth + 1, '"'x'~copies(200)"'", -
++    "raise" raise)
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame(1, output~items, raise": rexx ended with rc" theRC "and" output~items "lines of output")
++  self~assertTrue(output[1] == condition 1 | output[1] == "11.1", raise": got" output[1])
++
++
+ ::class ArrayStream subclass Array inherit Stream
+ ::method init
+   expose line
