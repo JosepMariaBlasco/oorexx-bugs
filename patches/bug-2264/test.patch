@@ -1,15 +1,15 @@
-M       ooRexx/base/keyword/RAISE.testGroup
 Index: ooRexx/base/keyword/RAISE.testGroup
 ===================================================================
 --- a/ooRexx/base/keyword/RAISE.testGroup	(revision 14191)
 +++ b/ooRexx/base/keyword/RAISE.testGroup	(working copy)
-@@ -682,6 +682,57 @@
+@@ -682,6 +682,64 @@
  trapped:
    return condition("O")~code
  
 +-- RAISE in a routine called through thousands of internal calls: each level
 +-- ended with a recursive call in the interpreter, and the C++ stack was gone
-+-- long before the limit for the calls (a crash from some 13,000 levels)
++-- long before the limit for the calls (a crash from some 12,000 levels on
++-- Windows and 13,000 on Linux)
 +::method test_raise_in_deep_internal_calls
 +  self~deepRaise("call f 1", "nop", "user boom", "USER BOOM")
 +  self~deepRaise("call f 1", "nop", "error 5", "ERROR")
@@ -25,13 +25,19 @@ Index: ooRexx/base/keyword/RAISE.testGroup
 +::method test_raise_in_deep_internal_calls_context
 +  self~deepRaise("call f 1", "x = .context~name", "user boom", "USER BOOM")
 +
-+-- run a program that calls an internal routine 15,000 levels deep, and then
-+-- raises a condition; it shows the number of lines in the traceback.  11.1 is
-+-- good too: the stack is smaller on some systems
++-- run a program that calls an internal routine many levels deep, and then
++-- raises a condition; it checks the number of lines in the traceback.  11.1 is
++-- good too: on Windows it comes at some 14,000 levels, on Linux at some 22,000,
++-- hence the two depths
 +-- (the call has a long line, so that the traceback makes the collector run)
 +::method deepRaise private
 +  use strict arg call, each, raise, condition
-+  levels = 15000
++  do levels over 12000, 15000
++    self~deepRaiseLevels(call, each, raise, condition, levels)
++  end
++
++::method deepRaiseLevels private
++  use strict arg call, each, raise, condition, levels
 +  source = .array~of(                                          -
 +    "signal on any name trapped",                              -
 +    "call deep",                                               -
@@ -54,8 +60,8 @@ Index: ooRexx/base/keyword/RAISE.testGroup
 +  output = .array~new
 +  theRC = issueCmd("rexx" program~quotedName, output)
 +  program~delete
-+  self~assertSame(1, output~items, raise": rexx ended with rc" theRC "and" output~items "lines of output")
-+  self~assertTrue(output[1] == condition 1 | output[1] == "11.1", raise": got" output[1])
++  self~assertSame(1, output~items, raise "("levels "levels): rexx ended with rc" theRC "and" output~items "lines of output")
++  self~assertTrue(output[1] == condition 1 | output[1] == "11.1", raise "("levels "levels): got" output[1])
 +
 +
  ::class ArrayStream subclass Array inherit Stream
