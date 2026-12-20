@@ -1,0 +1,38 @@
+--- a/ooRexx/base/bif/D2C.testGroup	2026-12-20 14:11:37.005306692 +0100
++++ b/ooRexx/base/bif/D2C.testGroup	2026-12-20 14:11:18.304440321 +0100
+@@ -239,4 +239,16 @@
+     self~assertSame("", D2C(-180,0))
+ 
+ 
++-- a number with a very small exponent crashed the interpreter
++::method "test_very_small_exponent"
++    self~expectSyntax(93.929)
++    self~assertSame("", D2C("1E-999999999"))
++
++::method "test_very_small_exponent_length"
++    self~expectSyntax(93.929)
++    self~assertSame("", D2C("-1E-999999999", 4))
++
++::method "test_zero_very_small_exponent"
++    self~assertSame("00"x, D2C("0E-999999999"))
++
+ ::options novalue error
+--- a/ooRexx/base/bif/D2X.testGroup	2026-12-20 14:11:37.001430594 +0100
++++ b/ooRexx/base/bif/D2X.testGroup	2026-12-20 14:11:18.304352306 +0100
+@@ -265,4 +265,16 @@
+     self~assertSame("", D2X(12,0))
+ 
+ 
++-- a number with a very small exponent crashed the interpreter
++::method "test_very_small_exponent"
++    self~expectSyntax(93.928)
++    self~assertSame("", D2X("1E-999999999"))
++
++::method "test_very_small_exponent_length"
++    self~expectSyntax(93.928)
++    self~assertSame("", D2X("-1E-999999999", 4))
++
++::method "test_zero_very_small_exponent"
++    self~assertSame("0", D2X("0E-999999999"))
++
+ ::options novalue error

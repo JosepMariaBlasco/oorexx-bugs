@@ -1,0 +1,17 @@
+--- a/interpreter/classes/NumberStringClass.cpp	2026-12-06 11:48:33.192562000 +0100
++++ b/interpreter/classes/NumberStringClass.cpp	2026-12-20 14:08:01.780637305 +0100
+@@ -253,6 +253,14 @@
+         return false;
+     }
+ 
++    // if all of the digits are decimals (and there can be many zeros between
++    // the period and the first of them), the first digit is a non-zero decimal,
++    // unless the number is zero
++    if (digitsCount + numberExponent <= 0)
++    {
++        return !isZero();
++    }
++
+     // the first digit to check
+     const char *tempPtr = numberDigits + digitsCount + numberExponent;
+     wholenumber_t checkLength = -numberExponent;
