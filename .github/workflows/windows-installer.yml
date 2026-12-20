@@ -86,9 +86,9 @@ jobs:
           get oorexx-buildutils/Windows/1.2.0/ooRexx-build-utils-1.2.0-windows.zip buildutils.zip
           get oorexx-docs/$DOCS/ooRexx-$DOCS-pdf.zip docs.zip
           mkdir nsis buildutils docs
-          (cd nsis && unzip -q ../nsis.zip)
-          (cd buildutils && unzip -q ../buildutils.zip)
-          (cd docs && unzip -q ../docs.zip)
+          (cd nsis && 7z x -y ../nsis.zip > /dev/null)
+          (cd buildutils && 7z x -y ../buildutils.zip > /dev/null)
+          (cd docs && 7z x -y ../docs.zip > /dev/null)
           makensis=$(find nsis -iname makensis.exe | head -1)
           nsisdir=$(dirname "$makensis")
           echo "makensis: $makensis"
