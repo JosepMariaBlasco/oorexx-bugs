@@ -1,0 +1,79 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14185)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -2855,6 +2855,74 @@
+   self~assertSame("end", output~lastItem)
+ 
+ 
++-- OPEN READ of something that exists and is not a regular file.  It was
++-- refused on Unix with ERROR:2, as if it did not exist
++::method test_open_read_device
++  if .File~separator == "/" then device = "/dev/null"
++  else device = "NUL"
++  stream = .Stream~new(device)
++  self~assertSame("READY:", stream~open("read"))
++  self~assertSame(0, stream~lines)
++  self~assertSame("", stream~linein)
++  self~assertSame("READY:", stream~close)
++
++::method test_open_read_device_with_data
++  if .File~separator \== "/" | \SysFileExists("/dev/zero") then return
++  stream = .Stream~new("/dev/zero")
++  self~assertSame("READY:", stream~open("read"))
++  self~assertSame("00"x~copies(5), stream~charin(, 5))
++  self~assertSame("READY:", stream~close)
++
++-- the end of the data is seen when the writer closes the FIFO.  Unix only;
++-- nothing to test where no FIFO can be made
++::method test_open_read_fifo
++  if .File~separator \== "/" then return
++  fifo = "delMe.test_open_read_fifo"
++  address system 'rm -f' fifo '; mkfifo' fifo
++  if rc \= 0 then return
++  address system 'printf "line1\nline2\n" >' fifo '&'
++  stream = .Stream~new(fifo)
++  opened = stream~open("read")
++  read = .array~new
++  if opened == "READY:" then do
++    do while stream~lines > 0, read~items < 10
++      read~append(stream~linein)
++    end
++    stream~close
++  end
++  else address system 'cat' fifo '> /dev/null'   -- do not leave the writer waiting
++  address system 'rm -f' fifo
++  self~assertSame("READY:", opened)
++  self~assertSame("line1,line2", read~makeString("L", ","))
++
++-- OPEN READ never opens a directory, and never creates anything
++::method test_open_read_directory
++  self~assertSame("ERROR:2", .Stream~new(directory())~open("read"))
++
++::method test_open_read_missing
++  name = "delMe.test_open_read_missing"
++  call SysFileDelete name
++  self~assertSame("ERROR:2", .Stream~new(name)~open("read"))
++  self~assertFalse(SysFileExists(name))
++
++-- the stream object has already been open, on a device that is not there now
++::method test_open_read_missing_was_device
++  if .File~separator \== "/" then return
++  name = "delMe.test_open_read_was_device"
++  address system 'rm -f' name '; ln -s /dev/null' name
++  if rc \= 0 then return
++  stream = .Stream~new(name)
++  stream~open("both")
++  stream~close
++  address system 'rm -f' name
++  opened = stream~open("read")
++  created = SysFileExists(name)
++  stream~close
++  address system 'rm -f' name
++  self~assertSame("ERROR:2", opened)
++  self~assertFalse(created)
++
++
+ -- LINEOUT of a line to a stream: what LINEOUT returns, or the code of the
+ -- syntax error it raises
+ ::routine lineoutRC
