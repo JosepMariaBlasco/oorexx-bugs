@@ -1,0 +1,52 @@
+Index: ooRexx/base/class/StackFrame.testGroup
+===================================================================
+--- a/ooRexx/base/class/StackFrame.testGroup	(revision 14239)
++++ b/ooRexx/base/class/StackFrame.testGroup	(working copy)
+@@ -48,6 +48,7 @@
+ -- End of entry point.
+ 
+ ::requires 'ooTest.frm' -- load the ooRexxUnit classes
++::requires 'FileUtils.cls' -- for issueCmd
+ 
+ 
+ ::class "StackFrame.testGroup" subclass ooTestCase public
+@@ -195,6 +196,39 @@
+   self~assertSame(frame~traceLine, frame~makestring, "StackFrame makeString() mismatch")
+ 
+ 
++-- The array with the arguments of a stack frame was not protected from the
++-- garbage collector while the traceback line was built, which takes many
++-- objects if there is no source (here, the PUTALL method of Set).  With enough
++-- frames the interpreter crashed, or ARGUMENTS returned some other object.
++-- Run apart, because of the crash
++::method test_arguments_many_frames
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(.array~of( -
++    'nest = .nest~new',                                                      -
++    'do i = 1 to 10000',                                                     -
++    '  nest~depth = 20 + i // 61',                                           -
++    '  nest~putAll(.array~of("x"))',                                         -
++    'end',                                                                   -
++    'say "end"',                                                             -
++    '::class nest subclass Set',                                             -
++    '::attribute depth',                                                     -
++    '::method put',                                                          -
++    '  self~depth -= 1',                                                     -
++    '  if self~depth > 0 then do',                                           -
++    '    self~putAll(.array~of("x"))',                                       -
++    '    return',                                                            -
++    '  end',                                                                 -
++    '  do frame over .context~stackFrames',                                  -
++    '    if frame~arguments == .nil then iterate',                           -
++    '    if frame~arguments~class == .array then iterate',                   -
++    '    say "arguments of" frame~name":" frame~arguments~class~id',         -
++    '    exit',                                                              -
++    '  end'))
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame("end", output~makeString("L", ","), "rexx ended with rc" theRC)
++
++
+ ::method testContextEntry
+ 
+   r=.routine~new("testContextEntry", .resources~testContextEntryCode)
