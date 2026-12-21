@@ -1,0 +1,66 @@
+name: ctrlc-read
+
+# Ctrl+C while LINEIN, PULL or CHARIN waits for the console (Windows), with
+# and without a patch set: probes/ctrlc-linein/driver.py, in a pseudo-console.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14212"
+      patchset:
+        description: directory under patches/
+        default: windows-ctrlc-read
+      runs:
+        description: runs of each case
+        default: "6"
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Export trunk and apply the patch set
+        run: |
+          apt-get update -qq > /dev/null && apt-get install -y -qq subversion patch ca-certificates > /dev/null
+          for try in 1 2 3; do svn export -q -r ${{ inputs.rev }} https://svn.code.sf.net/p/oorexx/code-0/main/trunk clean && break; rm -rf clean; sleep 30; done
+          cp -r clean patched
+          (cd patched && patch -p1 < $GITHUB_WORKSPACE/patches/${{ inputs.patchset }}/main.patch)
+          tar czf src.tgz clean patched
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source
+          path: src.tgz
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [clean, patched]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: source
+      - shell: bash
+        run: tar xzf src.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=${{ inputs.rev }} ..\${{ matrix.variant }} > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1 || (type ..\ninja.log & exit /b 1)
+      - name: Measure
+        shell: cmd
+        run: |
+          set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
+          rexx -v
+          python -m pip install -q pywinpty
+          python probes\ctrlc-linein\driver.py ${{ inputs.runs }}
