@@ -1,0 +1,62 @@
+Index: ooRexx/base/bif/TRANSLATE.testGroup
+===================================================================
+--- a/ooRexx/base/bif/TRANSLATE.testGroup	(revision 14202)
++++ b/ooRexx/base/bif/TRANSLATE.testGroup	(working copy)
+@@ -170,3 +170,15 @@
+     self~expectSyntax(40.12)
+     x = translate('abcdef ',,,'$',1, 0.5)
+ 
++-- a null string given as the input table has no characters: nothing is translated,
++-- however the null string was obtained, and only an omitted table is the default one
++::method "test_null_input_table"
++    nulls = .array~of("", "abc"~substr(1, 0), "a"~delStr(1), "  "~strip, .mutableBuffer~new~string)
++    do null over nulls
++        self~assertSame("abc", translate("abc", "xyz", null))
++        self~assertSame("abc", translate("abc", , null))
++        self~assertSame("abc", translate("abc", , null, "?"))
++        self~assertSame("abc", translate("abc", "xyz", null, "?", 2, 1))
++    end
++    self~assertSame("???", translate("abc", "xyz", , "?"))
++    self~assertSame("???", translate("abc", "", , "?"))
+Index: ooRexx/base/class/MutableBuffer/translate.testGroup
+===================================================================
+--- a/ooRexx/base/class/MutableBuffer/translate.testGroup	(revision 14202)
++++ b/ooRexx/base/class/MutableBuffer/translate.testGroup	(working copy)
+@@ -164,3 +164,16 @@
+ ::method testStart08
+     self~expectSyntax(93.923)
+     x = .mutablebuffer~new('abcdef ')~translate(,,'$',1, 0.5)
++
++-- a null string given as the input table has no characters: nothing is translated,
++-- however the null string was obtained, and only an omitted table is the default one
++::method "test_null_input_table"
++    nulls = .array~of("", "abc"~substr(1, 0), "a"~delStr(1), "  "~strip, .mutableBuffer~new~string)
++    do null over nulls
++        self~assertSame("abc", .mutableBuffer~new("abc")~translate("xyz", null)~string)
++        self~assertSame("abc", .mutableBuffer~new("abc")~translate(, null)~string)
++        self~assertSame("abc", .mutableBuffer~new("abc")~translate(, null, "?")~string)
++        self~assertSame("abc", .mutableBuffer~new("abc")~translate("xyz", null, "?", 2, 1)~string)
++    end
++    self~assertSame("???", .mutableBuffer~new("abc")~translate("xyz", , "?")~string)
++    self~assertSame("???", .mutableBuffer~new("abc")~translate("", , "?")~string)
+Index: ooRexx/base/class/String/translate.testGroup
+===================================================================
+--- a/ooRexx/base/class/String/translate.testGroup	(revision 14202)
++++ b/ooRexx/base/class/String/translate.testGroup	(working copy)
+@@ -168,3 +168,16 @@
+ ::method testStart08
+     self~expectSyntax(93.923)
+     x = 'abcdef '~translate(,,'$',1, 0.5)
++
++-- a null string given as the input table has no characters: nothing is translated,
++-- however the null string was obtained, and only an omitted table is the default one
++::method "test_null_input_table"
++    nulls = .array~of("", "abc"~substr(1, 0), "a"~delStr(1), "  "~strip, .mutableBuffer~new~string)
++    do null over nulls
++        self~assertSame("abc", "abc"~translate("xyz", null))
++        self~assertSame("abc", "abc"~translate(, null))
++        self~assertSame("abc", "abc"~translate(, null, "?"))
++        self~assertSame("abc", "abc"~translate("xyz", null, "?", 2, 1))
++    end
++    self~assertSame("???", "abc"~translate("xyz", , "?"))
++    self~assertSame("???", "abc"~translate("", , "?"))
