@@ -1,0 +1,63 @@
+Index: ooRexx/base/keyword/REPLY.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/REPLY.testGroup	(revision 14216)
++++ b/ooRexx/base/keyword/REPLY.testGroup	(working copy)
+@@ -44,6 +44,7 @@
+   return group~suite~execute~~print
+ 
+ ::requires 'ooTest.frm' -- load the ooRexxUnit classes
++::requires 'FileUtils.cls' -- for issueCmd
+ 
+ ::class REPLY.testGroup subclass ooTestCase public
+ 
+@@ -106,6 +107,50 @@
+   self~assertSame("98.937", condition("object")~code)
+ 
+ -- after a REPLY the concurrent thread runs at the base of the call stack
++-- EXIT with a value, after REPLY, is an error (98.937) also in an internal
++-- routine.  It is raised once the levels of the internal calls have ended, and
++-- these still have their line in the traceback: what the lines need was not
++-- protected from the garbage collector (a crash, with thousands of levels).
++-- The calls have a long line, so that the traceback makes the collector run
++::method test_reply_exit_in_deep_internal_calls
++  self~deepExit("call f 1", "call f depth + 1, '"'x'~copies(200)"'")
++
++::method test_reply_exit_in_deep_internal_calls_interpret
++  self~deepExit("interpret 'call f 1'", "interpret ""call f depth + 1, '"'x'~copies(200)"'""")
++
++-- run a program where a method replies and calls an internal routine many levels
++-- deep, which exits with a value; it checks the number of lines in the
++-- traceback.  11.1 is good too: how many levels fit depends on the platform,
++-- hence several depths
++::method deepExit private
++  use strict arg first, next
++  do levels over 3000, 6000, 9000, 12000
++    source = .array~of(                                       -
++      ".deep~new~go",                                         -
++      "::class deep",                                         -
++      "::method go",                                          -
++      "reply",                                                -
++      "signal on syntax",                                     -
++      first,                                                  -
++      "say 'no error'",                                       -
++      "exit",                                                 -
++      "syntax:",                                              -
++      "c = condition('o')",                                   -
++      "if c~code == 11.1 then say 11.1",                      -
++      "else say c~code (c~traceback~items >" levels")",       -
++      "exit",                                                 -
++      "f: procedure",                                         -
++      "use arg depth",                                        -
++      "if depth <" levels "then" next,                        -
++      "exit 'a value'")
++    program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(source)
++    output = .array~new
++    theRC = issueCmd("rexx" program~quotedName, output)
++    program~delete
++    self~assertSame(1, output~items, levels "levels: rexx ended with rc" theRC "and" output~items "lines of output")
++    self~assertTrue(output[1] == "98.937 1" | output[1] == "11.1", levels "levels: got" output[1])
++  end
++
+ ::method test_reply_stack_replyAssert -- special "replyAssert" handling
+   self~assertTrue(.context~stackframes~items > 1, "we expect more than one stackframe, found" .context~stackframes~items)
+   reply
