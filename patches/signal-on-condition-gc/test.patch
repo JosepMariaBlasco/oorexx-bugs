@@ -1,0 +1,53 @@
+Index: ooRexx/base/keyword/SIGNAL.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/SIGNAL.testGroup	(revision 14224)
++++ b/ooRexx/base/keyword/SIGNAL.testGroup	(working copy)
+@@ -44,6 +44,7 @@
+   return group~suite~execute~~print
+ 
+ ::requires 'ooTest.frm'
++::requires 'FileUtils.cls' -- for issueCmd
+ 
+ ::class SIGNAL.testGroup subclass ooTestCase public
+ 
+@@ -391,4 +392,40 @@
+   return output~makeString("L", ",")
+ 
+ 
++-- A condition trapped with SIGNAL ON: its condition object was not protected
++-- from the garbage collector while the trap was taken.  With enough of them the
++-- collector runs at the wrong moment, and the interpreter crashed
++::method test_trap_many_nomethod
++  self~trapMany("NOMETHOD", ".nil~noSuchMethod")
++
++::method test_trap_many_lostdigits
++  self~trapMany("LOSTDIGITS", "numeric digits 3; x = 12345 + 1")
++
++::method test_trap_many_novalue
++  self~trapMany("NOVALUE", "x = novalue.i")
++
++::method trapMany private
++  use strict arg condition, clause
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(.array~of( -
++    "do i = 1 to 300000",                                             -
++    "  call one i",                                                   -
++    "end",                                                            -
++    "say 'end'",                                                      -
++    "exit",                                                           -
++    "one: procedure",                                                 -
++    "  use arg i",                                                    -
++    "  signal on" condition "name trapped",                           -
++    "  "clause,                                                       -
++    "  say 'not trapped'",                                            -
++    "  exit",                                                         -
++    "trapped:",                                                       -
++    "  if condition('o')~condition == '"condition"' then return",     -
++    "  say 'wrong condition object'",                                 -
++    "  exit"))
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame("end", output~makeString("L", ","), "rexx ended with rc" theRC)
++
++
+ ::options all syntax
