@@ -1,0 +1,43 @@
+--- a/ooRexx/base/bif/QUALIFY.testGroup
++++ b/ooRexx/base/bif/QUALIFY.testGroup
+@@ -284,6 +284,19 @@
+     self~assertSame(device, qualify(device), "qualify("device") should be '"device"'")
+   end
+ 
++-- the prefix "\\.\" stays if it was given, also when written with forward slashes
++::method test_qualify_arg_device_prefix
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  do device over "nul", "COM10", "pipe\ooRexx-test-no-such-pipe"
++    expected = "\\.\"device
++    do prefix over "\\.\", "//./", "\\./", "/\.\"
++      name = prefix || device
++      self~assertSame(expected, qualify(name), "qualify("name")")
++      name = prefix || device~translate("/", "\")
++      self~assertSame(expected, qualify(name), "qualify("name")")
++    end
++  end
++
+ ::method test_qualify_arg_windows_drive
+   if .File~separator == "\" then do -- Windows, natively or as a host
+     -- qualify() should return the current directory for "d:"
+--- a/ooRexx/base/class/Stream.testGroup
++++ b/ooRexx/base/class/Stream.testGroup
+@@ -2952,6 +2952,18 @@
+   call stream pipe, "c", "close"
+   self~assertSame("line1", line)
+ 
++-- Windows takes //./pipe/name for \\.\pipe\name
++::method test_named_pipe_forward_slashes
++  if \.RexxInfo~platform~caselessStartsWith("Windows") then return
++  pipe = self~pipeServer("write")
++  if pipe == "" then return
++  stream = .Stream~new(pipe~translate("/", "\"))
++  self~assertSame(pipe, stream~qualify)
++  self~assertSame(pipe, stream~query("exists"))
++  self~assertSame("READY:", stream~open("read"))
++  self~assertSame("line1", stream~linein)
++  self~assertSame("READY:", stream~close)
++
+ ::method test_named_pipe_open_write
+   if \self~hasNamedPipes then return
+   self~namedPipeWrite("write")
