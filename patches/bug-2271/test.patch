@@ -1,0 +1,63 @@
+Index: ooRexx/base/keyword/PARSE.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/PARSE.testGroup	(revision 14224)
++++ b/ooRexx/base/keyword/PARSE.testGroup	(working copy)
+@@ -444,6 +444,58 @@
+ 
+ 
+ 
++-- after a <n pattern the position is the one before it: <n is -n followed by +n
++::method "test_parse_less_than_position"
++  parse value "1234567890" with "4" prefix <2 rest
++  self~assertSame("23", prefix)
++  self~assertSame("4567890", rest)
++
++  parse value "1234567890" with "4" -2 prefix +2 rest
++  self~assertSame("23", prefix)
++  self~assertSame("4567890", rest)
++
++  -- after a positional pattern
++  parse value "1234567890" with 6 prefix <2 rest
++  self~assertSame("45", prefix)
++  self~assertSame("67890", rest)
++
++  -- the patterns that follow start from there
++  parse value "1234567890" with 6 prefix <2 next +1 rest
++  self~assertSame("45", prefix)
++  self~assertSame("6", next)
++  self~assertSame("7890", rest)
++
++  parse value "1234567890" with 6 prefix <2 next >2 rest
++  self~assertSame("67", next)
++  self~assertSame("890", rest)
++
++  parse value "1234567890" with 6 one <1 two <3 rest
++  self~assertSame("5", one)
++  self~assertSame("345", two)
++  self~assertSame("67890", rest)
++
++  -- a string pattern is searched from there, not from the place moved to
++  parse value "a,b,c,d" with 5 prefix <3 next "," rest
++  self~assertSame(",b,", prefix)
++  self~assertSame("c", next)
++  self~assertSame("d", rest)
++
++  -- beyond the start of the string, and zero
++  parse value "1234567890" with 3 prefix <30 rest
++  self~assertSame("12", prefix)
++  self~assertSame("34567890", rest)
++
++  parse value "1234567890" with "4" prefix <0 rest
++  self~assertSame("", prefix)
++  self~assertSame("4567890", rest)
++
++  -- a variable pattern
++  n = 2
++  parse value "1234567890" with "4" prefix <(n) rest
++  self~assertSame("23", prefix)
++  self~assertSame("4567890", rest)
++
++
+ ::method "test_parse_absolute_error 38.2"
+   self~expectSyntax(38.2)
+    -- cannot be stated explicitly as error would be raised at syntax-check time
