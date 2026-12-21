@@ -1,0 +1,66 @@
+Index: ooRexx/base/class/Package_Options.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package_Options.testGroup	(revision 14234)
++++ b/ooRexx/base/class/Package_Options.testGroup	(working copy)
+@@ -832,8 +832,61 @@
+   ::END
+ 
+ 
++-- The old value returned when all the options are set at once, and the option
++-- name when it comes from a MAKESTRING method, were not protected from the
++-- garbage collector.  With enough calls the interpreter crashed, or the methods
++-- took or returned some other object.  Run apart, because of the crashes
++::method test_options_setPackageOptions_many
++  self~runMany(.array~of(                                                    -
++    'pkg = .routine~new("p", "return .context~package")~call',               -
++    'old = pkg~options',                                                     -
++    'do i = 1 to 20000',                                                     -
++    '  if pkg~options("SetOptions", "::options digits 9") \== old then do', -
++    '    say "wrong value in round" i',                                      -
++    '    exit',                                                              -
++    '  end',                                                                 -
++    'end',                                                                   -
++    'say "end"'))
+ 
++::method test_class_options_defaults_many
++  self~runMany(.array~of(                                                    -
++    'old = .package~defaultOptions("DefineDefaultOptions")',                 -
++    'do i = 1 to 20000',                                                     -
++    '  if .package~defaultOptions("DefineDefaultOptions", "::options digits 9") \== old then do', -
++    '    say "wrong value in round" i',                                      -
++    '    exit',                                                              -
++    '  end',                                                                 -
++    'end',                                                                   -
++    'say "end"'))
+ 
++::method test_options_makestring_arguments
++  self~runMany(.array~of(                                                    -
++    'pkg = .routine~new("p", "return .context~package")~call',               -
++    'do i = 1 to 2000',                                                      -
++    '  pkg~options(.name~new("digits"), .value~new("12"))',                  -
++    '  .package~defaultOptions(.name~new("CountOverrides"), .value~new("0"))', -
++    'end',                                                                   -
++    'if pkg~options("digits") = 12 then say "end"',                          -
++    '::class name',                                                          -
++    '::method init; expose s; use arg s',                                    -
++    '::method makestring; expose s; return s || copies(" ", 40)',            -
++    '::class value',                                                         -
++    '::method init; expose s; use arg s',                                    -
++    '::method makestring; expose s',                                         -
++    '  a = .array~new',                                                      -
++    '  do i = 1 to 200; a~append(copies("zq", 23) || i); end',               -
++    '  return s'))
++
++::method runMany private
++  use strict arg source
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame("end", output~makeString("L", ","), "rexx ended with rc" theRC)
++
++
++
+ ::routine pp
+   return "["arg(1)"]"
+ 
