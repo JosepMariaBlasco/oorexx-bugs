@@ -25,6 +25,6 @@ for mode in ("crt", "crt-cooked", "win"):
             r = open(rep).read().strip() if os.path.exists(rep) else "no report"
             print(case, i, r, flush=True)
             # summary: everything but the timings
-            seen[" ".join(w for w in r.split() if not w.split("=")[0].endswith("ms"))] += 1
+            seen[" ".join(w for w in r.split() if not w.split("=")[0].endswith("_ms"))] += 1
         for k, v in seen.most_common():
             print("SUMMARY %s x%d: %s" % (case, v, k), flush=True)

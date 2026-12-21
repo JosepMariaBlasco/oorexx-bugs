@@ -28,3 +28,7 @@ jobs:
         run: |
           python -m pip install -q pywinpty
           python probes\ctrlc-console-read\driver.py ${{ inputs.runs }}
+      - name: Run in a real console
+        if: always()
+        shell: cmd
+        run: python probes\ctrlc-console-read\driver-console.py ${{ inputs.runs }}
