@@ -1,0 +1,30 @@
+name: ctrlc-read-probe
+
+# A console read ended by Ctrl+C, without ooRexx: what _read() and ReadFile()
+# return, what GetLastError() says, and when the control handler runs.
+# See probes/ctrlc-console-read/.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: runs of each case
+        default: "10"
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          cd probes\ctrlc-console-read
+          cl /nologo /O2 readprobe.c
+      - name: Run
+        shell: cmd
+        run: |
+          python -m pip install -q pywinpty
+          python probes\ctrlc-console-read\driver.py ${{ inputs.runs }}
