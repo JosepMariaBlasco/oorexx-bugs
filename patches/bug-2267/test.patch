@@ -1,0 +1,89 @@
+--- a/ooRexx/base/class/Comparator.testGroup
++++ b/ooRexx/base/class/Comparator.testGroup
+@@ -126,6 +126,25 @@
+   self~assertSame(-1, c~compare("XXXAB", "xxxabcxxx"))
+   self~assertSame(1, c~compare("xxxABCxxx", "XXXab"))
+ 
++-- characters above '7F'x sort after all the ASCII ones, as in Comparator
++::method TestCaselessComparatorsAbove7F
++  c = .CaselessComparator~new
++  self~assertSame(1, c~compare("E9"x, "z"))
++  self~assertSame(-1, c~compare("Z", "E9"x))
++
++  c = .CaselessDescendingComparator~new
++  self~assertSame(-1, c~compare("E9"x, "z"))
++  self~assertSame(1, c~compare("Z", "E9"x))
++
++  c = .CaselessColumnComparator~new(4, 3)
++  self~assertSame(1, c~compare("xxx" || "E9"x, "XXXz"))
++  self~assertSame(-1, c~compare("xxxZ", "XXX" || "E9"x))
++
++  expected = .Array~of("beta", "Casa", "zeta", "E1"x || "rea")
++  a = .Array~of("zeta", "E1"x || "rea", "Casa", "beta")
++  self~assertEquals(expected~toString, a~copy~sortWith(.CaselessComparator~new)~toString)
++  self~assertEquals(expected~toString, a~copy~stableSortWith(.CaselessComparator~new)~toString)
++
+ ::method TestInvertingComparator
+   c = .InvertingComparator~new(.Comparator~new)
+   self~assertSame(0, c~compare("abc", "abc"))
+--- a/ooRexx/base/class/String/caselessCompareTo.testGroup
++++ b/ooRexx/base/class/String/caselessCompareTo.testGroup
+@@ -59,5 +59,32 @@
+   self~assertEquals(0, "A"~caselessCompareTo("a"))
+   self~assertEquals(1, "B"~caselessCompareTo("a"))
+ 
++-- characters above '7F'x sort after all the ASCII ones, as in compareTo()
++::method "test_CompareTo_caseless_above_7F"
++
++  self~assertEquals( 1, "E9"x~caselessCompareTo("z"))
++  self~assertEquals(-1, "z"~caselessCompareTo("E9"x))
++  self~assertEquals( 1, "80"x~caselessCompareTo("7F"x))
++  self~assertEquals(-1, "7F"x~caselessCompareTo("80"x))
++  self~assertEquals( 1, "FF"x~caselessCompareTo("00"x))
++  self~assertEquals(-1, "80"x~caselessCompareTo("FF"x))
++  self~assertEquals( 0, ("a" || "E9"x)~caselessCompareTo("A" || "E9"x))
++  self~assertEquals( 1, ("a" || "E9"x)~caselessCompareTo("Az"))
++  self~assertEquals( 1, ("xa" || "E9"x)~caselessCompareTo("yAz", 2, 2))
++
++-- for any two characters, the same as compareTo() of their uppercase forms
++::method "test_CompareTo_caseless_all_characters"
++
++  bad = .Array~new
++  do i = 0 to 255
++    c1 = i~d2c
++    do j = 0 to 255
++      c2 = j~d2c
++      if c1~caselessCompareTo(c2) \== c1~upper~compareTo(c2~upper) then
++        bad~append(c1~c2x || "-" || c2~c2x)
++    end
++  end
++  self~assertEquals(0, bad~items, "pairs with the wrong order, first:" bad[1])
++
+ 
+ ::options novalue error
+--- a/ooRexx/base/rexxutil/SysStemSort.testGroup
++++ b/ooRexx/base/rexxutil/SysStemSort.testGroup
+@@ -330,6 +330,23 @@
+   end
+ 
+ 
++-- characters above '7F'x sort after all the ASCII ones, also ignoring case
++::method test_ignore_case_above_7F
++  self~of(expected., "beta", "Casa", "zeta", "E1"x || "rea")
++  self~of(test., "zeta", "E1"x || "rea", "Casa", "beta")
++  self~assertEquals(0, SysStemSort("test.", "A", "I"))
++  self~verifySeq(expected., test.)
++
++  self~of(expected., "E1"x || "rea", "zeta", "Casa", "beta")
++  self~assertEquals(0, SysStemSort("test.", "D", "I"))
++  self~verifySeq(expected., test.)
++
++  -- by columns
++  self~of(expected., "2b", "4C", "1z", "3" || "E1"x)
++  self~of(test., "1z", "2b", "3" || "E1"x, "4C")
++  self~assertEquals(0, SysStemSort("test.", "A", "I", , , 2, 2))
++  self~verifySeq(expected., test.)
++
+ ::method 'testSortRange'
+ 
+   self~of(a., 'c', 'b', 'a', 'f', 'd', 'e')
