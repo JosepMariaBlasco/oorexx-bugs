@@ -1,0 +1,212 @@
+Index: ooRexx/base/class/DateTime.testGroup
+===================================================================
+--- a/ooRexx/base/class/DateTime.testGroup	(revision 14268)
++++ b/ooRexx/base/class/DateTime.testGroup	(working copy)
+@@ -460,7 +460,7 @@
+     self~assertEquals(12, d~StartOf('Hour',-1)~Hours,                      'start of hour -ve offset')
+     self~assertEquals( 0, d~StartOf('Day')~Hours,                          'start of Day')
+     self~assertEquals( 0, d~StartOf('Day',1)~Hours,                        'start of day offset')
+-    self~assertEquals(13, d~StartOf('Day',1,'R')~Hours,                    'start of day -ve offset')
++    self~assertEquals( 0, d~StartOf('Day',1,'R')~Hours,                    'start of day offset respect') -- time option ignored for days
+     self~assertEquals( 8, d~StartOf('Day')~Day,                            'start of Day')
+     self~assertEquals( 6, d~StartOf('Day',-2)~Day,                         'start of Day -ve offset')
+     self~assertEquals( 0, d~startOf('Week')~Hours,                         'start of Week')
+@@ -470,21 +470,22 @@
+     self~assertSame('2020-01-01T23:59:59.999999',d~startOf('Dec',+0,'End'),'Start of decade')
+     self~assertSame('2000-01-01T00:00:00.000000',d~startOf('Mil'),         'Start of millennium')
+ 
+-::method 'test_setStartOfWeek'
++-- the start of the week is for that call only: neither the object, nor the
++-- class, nor other objects remember it
++::method 'test_startOfWeek_not_kept'
++    d = .datetime~fromIsoDate('2026-12-08T13:47:26.000000')
++    self~assertEquals(4, d~startOf('Week',,,'Thu')~weekday)
++    self~assertEquals(1, d~startOf('Week')~weekday)
++    self~assertEquals(7, d~endOf('Week')~weekday)
++    self~assertEquals(3, d~endOf('Week',,,'Thu')~weekday)
++    self~assertEquals(7, d~endOf('Week')~weekday)
++    self~assertEquals(1, .datetime~new~startOf('Week')~weekday)
+ 
++-- only Week looks at the start of the week
++::method 'test_startOfWeek_ignored'
++    d = .datetime~fromIsoDate('2026-12-08T13:47:26.000000')
++    self~assertSame('2026-12-01T00:00:00.000000', d~startOf('Month',,,'nonsense')~isoDate)
+ 
+-    self~assertEquals(4,.datetime~new~startOf('Week',,,'Thu'        )~weekday,'Set start of week - Thu')
+-    self~assertEquals(1,.datetime~new~startOf('Week'                )~weekday,'Set start of week - back to default')
+-    self~assertEquals(4,.datetime~new~startOf('Week',,,'Thu','class')~weekday,'Set start of week - Thu class')
+-    self~assertEquals(4,.datetime~new~startOf('Week'                )~weekday,'Set start of week - new default')
+-    self~assertEquals(1,.datetime~new~startOf('Week',,,'ISO','class')~weekday,'Set start of week - reset to default')
+-    self~assertEquals(.datetime~new~startOf('Week',,,'ISO','class'  )~weekday -
+-                     ,.datetime~new~startOf('Week'                  )~weekday,'Set start of week - back at default')
+-
+-
+-    locStart = .datetime~new~StartOf('Week',,,'Locale')~weekDay                        -- we dont know what this should be
+-    self~assertTrue(locStart >= 1 & locStart <= 7,'week start (locale) on a weekday')  -- just that it is a weekday
+-
+ ::method 'test_endOf'
+ 
+     a_isoDate = '2026-12-08T13:47:26.000000'
+@@ -509,30 +510,147 @@
+     self~assertSame('2999-12-31T23:59:59.999999',d~endOf('Mil'),'end of millennium')
+ 
+ 
+-::method 'test_start_end_Of_bad_parms'
++-- one error in each method: a method ends at its first error
++::method 'test_startOf_bad_period'
++    self~expectSyntax(88.916)
++    d = .datetime~new~startOf('Era')
+ 
+-   self~expectSyntax(88.916,'StartOf bad period')  -- Argument 1 period must be one of MINute, Hour, Day, Week, MOnth, Quarter, Year, DEcade, Century or MILlennium found era
+-   d = .datetime~new~startOf('Era')
++::method 'test_endOf_bad_period'
++    self~expectSyntax(88.916)
++    d = .datetime~new~endOf('Epoch')
+ 
+-   self~expectSyntax(88.916,'EndOf bad period')    -- Argument 1 period must be one of MINute, Hour, Day, Week, MOnth, Quarter, Year, DEcade, Century or MILlennium found epoch
+-   d = .datetime~new~endOf('Epoch')
++::method 'test_startOf_out_of_range'
++    self~expectSyntax(88.917)
++    d = .datetime~new~startOf('Millennium',9)
+ 
+-   self~expectSyntax(88.917,'StartOf result out of range') -- argument 2 - a shift of 9 Millennium's returns a date out of range'
+-   d = .datetime~new~StartOf('Millennium',9)
++::method 'test_endOf_out_of_range'
++    self~expectSyntax(88.917)
++    d = .datetime~new~endOf('Millennium',10)
+ 
+-   self~expectSyntax(88.917,'EndOf result out of range') -- argument 2 - a shift of 10 Millennium's returns a date out of range'
+-   d = .datetime~new~end('Millennium',10)
++::method 'test_startOf_bad_shift'
++    self~expectSyntax(88.903)
++    d = .datetime~new~startOf('Week','two')
+ 
+-   self~expectSyntax(88.903,'StartOf - Invalid shift') -- The startOf_shift argument must be a whole number; found "TWO"
+-   d = .datetime~new~StartOf('Week',two)
++::method 'test_endOf_bad_shift'
++    self~expectSyntax(88.903)
++    d = .datetime~new~endOf('Week','free')
+ 
+-   self~expectSyntax(88.903,'EndOf - Invalid shift') -- The endOf_shift argument must be a whole number; found "free"
+-   d = .datetime~new~EndOf('Week','free')
++::method 'test_startOf_bad_time_option'
++    self~expectSyntax(40.920)
++    d = .datetime~new~startOf('Week',,'mid')
+ 
+-   self~expectSyntax(40.920,'StartOf/EndOf invalid time option') -- StartOf/EndOf argument TimeOption must be one of Respect, Start or End; found "mid".
+-   d = .datetime~new~EndOf('Week',,'mid')
++::method 'test_endOf_bad_time_option'
++    self~expectSyntax(40.920)
++    d = .datetime~new~endOf('Week',,'mid')
+ 
++::method 'test_startOf_week_zero'
++    self~expectSyntax(88.916)
++    d = .datetime~new~startOf('Week',,,0)
+ 
++::method 'test_startOf_week_negative'
++    self~expectSyntax(88.916)
++    d = .datetime~new~startOf('Week',,,-3)
++
++::method 'test_startOf_week_eight'
++    self~expectSyntax(88.916)
++    d = .datetime~new~startOf('Week',,,8)
++
++::method 'test_startOf_week_bad_name'
++    self~expectSyntax(88.916)
++    d = .datetime~new~startOf('Week',,,'monkey')
++
++::method 'test_startOf_no_period'
++    self~expectSyntax(93.901)
++    d = .datetime~new~startOf
++
++::method 'test_endOf_no_period'
++    self~expectSyntax(93.901)
++    d = .datetime~new~endOf
++
++-- there is no fifth argument
++::method 'test_startOf_too_many'
++    self~expectSyntax(93.902)
++    d = .datetime~new~startOf('Week',,,'Mon','class')
++
++::method 'test_endOf_too_many'
++    self~expectSyntax(93.902)
++    d = .datetime~new~endOf('Week',,,'Mon','class')
++
++::method 'test_endOf_week_zero'
++    self~expectSyntax(88.916)
++    d = .datetime~new~endOf('Week',,,0)
++
++-- the result is out of range: always 88.917, whatever arithmetic finds it
++::method 'test_startOf_endOf_range'
++    last  = .datetime~new(9999,12,30)
++    first = .datetime~new(1,1,3)
++    do period over .array~of('Minute','Hour','Day','Week','Month','Quarter','Year','Decade','Century','Millennium')
++       self~assertSame(88.917, self~codeOf(last,  'startOf', period,  99999), 'startOf' period 'after the last date')
++       self~assertSame(88.917, self~codeOf(last,  'endOf',   period,  99999), 'endOf' period 'after the last date')
++       self~assertSame(88.917, self~codeOf(first, 'startOf', period, -99999), 'startOf' period 'before the first date')
++       self~assertSame(88.917, self~codeOf(first, 'endOf',   period, -99999), 'endOf' period 'before the first date')
++    end
++
++::method codeOf private
++    use strict arg date, name, period, shift
++    signal on syntax
++    date~sendWith(name, .array~of(period, shift))
++    return 'no error'
++syntax:
++    return condition('o')~code
++
++-- the end of the last periods of the calendar exists
++::method 'test_endOf_last_periods'
++    d = .datetime~new(9999,12,30,13,47,26)
++    do period over .array~of('Month','Quarter','Year','Decade','Century','Millennium')
++       self~assertSame('9999-12-31T23:59:59.999999', d~endOf(period)~isoDate, period)
++    end
++    self~assertSame('9999-12-31T23:59:59.999999', .datetime~new(9999,12,31)~endOf('Day')~isoDate)
++    self~assertSame('9999-12-31T23:59:59.999999', .datetime~maxDate~endOf('Hour')~isoDate)
++    self~assertSame('9999-12-31T23:59:59.999999', .datetime~maxDate~endOf('Minute')~isoDate)
++
++-- the start of the decade of year 5 is before the calendar, but not the next one's
++::method 'test_startOf_first_years'
++    d = .datetime~new(5,3,1)
++    self~assertSame('0010-01-01T00:00:00.000000', d~startOf('Decade',1)~isoDate)
++    self~assertSame('0100-01-01T00:00:00.000000', d~startOf('Century',1)~isoDate)
++    self~assertSame('1000-01-01T00:00:00.000000', d~startOf('Millennium',1)~isoDate)
++    self~assertSame('0001-01-07T00:00:00.000000', .datetime~new(1,1,3)~startOf('Week',1,,'Sun')~isoDate)
++    self~assertSame(88.917, self~codeOf(d, 'startOf', 'Decade', 0))
++
++-- endOf the months: lengths, and leap years
++::method 'test_endOf_month_lengths'
++    self~assertSame('2028-02-29T23:59:59.999999', .datetime~new(2028,2,10)~endOf('Month')~isoDate)
++    self~assertSame('2100-02-28T23:59:59.999999', .datetime~new(2100,2,10)~endOf('Month')~isoDate)
++    self~assertSame('2028-12-31T23:59:59.999999', .datetime~new(2028,2,29)~endOf('Year')~isoDate)
++    self~assertSame('2029-12-31T23:59:59.999999', .datetime~new(2028,2,29)~endOf('Year',1)~isoDate)
++    self~assertSame('2028-06-30T23:59:59.999999', .datetime~new(2028,5,31)~endOf('Quarter')~isoDate)
++
++-- D is Day in both methods, and Day ignores the time option
++::method 'test_startOf_endOf_day'
++    d = .datetime~fromIsoDate('2026-12-08T13:47:26.123456')
++    do option over .array~of('Start','Respect','End')
++       self~assertSame('2026-12-08T00:00:00.000000', d~startOf('D',,option)~isoDate, option)
++       self~assertSame('2026-12-08T23:59:59.999999', d~endOf('D',,option)~isoDate, option)
++    end
++
++-- the start of the week in any case; day names from three letters
++::method 'test_startOf_week_values'
++    d = .datetime~fromIsoDate('2026-12-08T13:47:26.123456')    -- a Tuesday
++    do value over .array~of('ISO','iso','Iso','Mon','MONDAY','mond',1)
++       self~assertSame('2026-12-07T00:00:00.000000', d~startOf('Week',,,value)~isoDate, value)
++       self~assertSame('2026-12-13T23:59:59.999999', d~endOf('Week',,,value)~isoDate, value)
++    end
++    do value over .array~of('Sun','sunday',7)
++       self~assertSame('2026-12-06T00:00:00.000000', d~startOf('Week',,,value)~isoDate, value)
++       self~assertSame('2026-12-12T23:59:59.999999', d~endOf('Week',,,value)~isoDate, value)
++    end
++    do value over .array~of('locale','LOCALE')
++       weekday = .datetime~new~startOf('Week',,,value)~weekday
++       self~assertTrue(weekday >= 1 & weekday <= 7, value)
++    end
++
++
+ ::method 'test_SyntaxBadDate1'
+     expected = '88.907'
+     self~expectSyntax(expected)
