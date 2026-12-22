@@ -1,0 +1,36 @@
+Index: ooRexx/base/class/Package.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package.testGroup	(revision 14254)
++++ b/ooRexx/base/class/Package.testGroup	(working copy)
+@@ -836,6 +836,31 @@
+   self~assertSame("DEF", package~local~packageTest)
+ 
+ 
++-- A package that had just been loaded was not protected from the garbage
++-- collector until it was in the list of the package that loads it.  With many
++-- packages the list has to grow, and the interpreter crashed.
++-- Run apart, because of the crash
++::method test_loadPackage_many_packages
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(.array~of( -
++    'lib = .array~of("a = .array~new", "do j = 1 to 20; a~append(j''x''); end")', -
++    'do t = 1 to 200',                                                       -
++    '  p = .package~new("p"t, .array~of("nop"))',                            -
++    '  do i = 1 to 200 + t',                                                 -
++    '    p~loadPackage("lib"t"_"i, lib)',                                    -
++    '  end',                                                                 -
++    '  do q over p~importedPackages',                                        -
++    '    if q~isA(.package) then iterate',                                   -
++    '    say "a" q~class~id "in the list of imported packages"',             -
++    '    exit',                                                              -
++    '  end',                                                                 -
++    'end',                                                                   -
++    'say "end"'))
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame("end", output~makeString("L", ","), "rexx ended with rc" theRC)
++
++
+ -- source code of our context test routine
+ ::resource "tstDefined"
+ 

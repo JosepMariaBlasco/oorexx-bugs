@@ -1,0 +1,14 @@
+Index: interpreter/classes/PackageClass.cpp
+===================================================================
+--- a/interpreter/classes/PackageClass.cpp	(revision 14254)
++++ b/interpreter/classes/PackageClass.cpp	(working copy)
+@@ -1368,6 +1368,9 @@
+  */
+ void PackageClass::addPackage(PackageClass *p)
+ {
++    // the instance only caches packages with weak references, so nothing may
++    // hold this one until it is in our list, and adding it allocates objects
++    ProtectedObject protectedPackage(p);
+     // force the directives to be processed first
+     install();
+     // we only create this on the first use
