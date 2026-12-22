@@ -1,0 +1,114 @@
+Index: ooRexx/base/directives/REQUIRES.testGroup
+===================================================================
+--- a/ooRexx/base/directives/REQUIRES.testGroup	(revision 14268)
++++ b/ooRexx/base/directives/REQUIRES.testGroup	(working copy)
+@@ -378,6 +378,92 @@
+   ret = self~runDynamicSource(("return .shareda~testValue .sharedb~testValue .sharedc~testValue", "::requires 'shared_a.cls'"))
+   self~assertEquals("789 456 123", ret)
+ 
++::method test_circular_requires_again
++  -- a circular ::REQUIRES that failed fails again, and does not leave a
++  -- package without its classes behind
++  file1 = .TemporaryTestFile~new(self, "again_a.cls")
++  file1~create(("::requires 'again_b.cls'", "::class againa public"))
++  file2 = .TemporaryTestFile~new(self, "again_b.cls")
++  file2~create(("::requires 'again_a.cls'", "::class againb public"))
++
++  self~assertEquals(98.952, self~requiresError("again_a.cls"))
++  self~assertEquals(98.952, self~requiresError("again_a.cls"))
++
++::method test_missing_nested_requires_again
++  -- the same when a ::REQUIRES of the required package does not exist
++  file = .TemporaryTestFile~new(self, "again_missing.cls")
++  file~create(("::requires 'again_not_there.cls'", "::class againmissing public"))
++
++  self~assertEquals(43.901, self~requiresError("again_missing.cls"))
++  self~assertEquals(43.901, self~requiresError("again_missing.cls"))
++
++::method test_prolog_error_requires_again
++  -- the same when the prolog of the required package raises an error
++  file = .TemporaryTestFile~new(self, "again_prolog.cls")
++  file~create(("x = 1 + 'a'", "::class againprolog public"))
++
++  self~assertEquals(41.1, self~requiresError("again_prolog.cls"))
++  self~assertEquals(41.1, self~requiresError("again_prolog.cls"))
++
++::method test_failed_requires_then_fixed
++  -- once the cause is fixed, the ::REQUIRES works
++  file = .TemporaryTestFile~new(self, "again_fixed.cls")
++  file~create(("::requires 'again_later.cls'", "::class againfixed public"))
++  self~assertEquals(43.901, self~requiresError("again_fixed.cls"))
++
++  later = .TemporaryTestFile~new(self, "again_later.cls")
++  later~create(("::class againlater public"))
++  class = self~runDynamicSource(("return .againfixed", "::requires 'again_fixed.cls'"))
++  self~assertEquals("AGAINFIXED", class~id)
++
++::method test_failed_requires_security_manager
++  -- the package is cached under the name that the security manager gives
++  file = .TemporaryTestFile~new(self, "again_renamed.cls")
++  file~create(("::requires 'again_not_there.cls'", "::class againrenamed public"))
++  other = .TemporaryTestFile~new(self, "again_original.cls")
++  other~create(("::class againoriginal public"))
++
++  source = ("return .context~package~loadPackage('again_original.cls')")
++  do i = 1 to 2
++    routine = .routine~new("again_security" i, source)
++    routine~setSecurityManager(.RenamingManager~new(file~fullName))
++    self~assertEquals(43.901, self~callError(routine), "attempt" i)
++  end
++
++::method test_failed_requires_activities
++  -- several activities ask for the package while the first one is loading
++  -- it: when that fails, all of them get the error
++  file = .TemporaryTestFile~new(self, "again_activities.cls")
++  file~create(("::requires 'again_slow.cls'", "::requires 'again_not_there.cls'", "::class againactivities public"))
++  slow = .TemporaryTestFile~new(self, "again_slow.cls")
++  slow~create(("call SysSleep 0.5"))
++
++  messages = .array~new
++  do i = 1 to 4
++    messages~append(self~start("requiresError", "again_activities.cls"))
++  end
++  do message over messages
++    self~assertEquals(43.901, message~result)
++  end
++
++-- call a routine and return the error code, or 0
++::method callError
++  use strict arg routine
++  signal on syntax
++  routine~call
++  return 0
++syntax:
++  return condition("o")~code
++
++-- run a ::REQUIRES of the named package and return the error code, or 0
++::method requiresError unguarded
++  use strict arg name
++  signal on syntax
++  self~runDynamicSource(("return 1", "::requires '" || name || "'"))
++  return 0
++syntax:
++  return condition("o")~code
++
+ ::method test_search_order_cls
+   keep = self~createRequires("search_order_cls", ("cls", "testGroup", "rex", "other", ""))
+ 
+@@ -469,3 +555,16 @@
+ 
+ 
+ ::options all syntax
++
++-- a security manager that gives another file for each ::REQUIRES
++::class RenamingManager
++::method init
++  expose name
++  use strict arg name
++::method unknown
++  return 0
++::method requires
++  expose name
++  use strict arg info
++  info~name = name
++  return 1
