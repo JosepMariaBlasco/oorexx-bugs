@@ -1,0 +1,159 @@
+Index: ooRexx/extensions/checksum/checksum.testGroup
+===================================================================
+--- a/ooRexx/extensions/checksum/checksum.testGroup	(revision 14268)
++++ b/ooRexx/extensions/checksum/checksum.testGroup	(working copy)
+@@ -107,8 +107,8 @@
+   self~assertSame("CBF43926", .Checksum~crc32~new~append("12345")~append("6789")~string)
+ 
+ ::method test_error_unknown_message
+-  self~expectSyntax((97.1, .Checksum, "MD5"))
+-  .Checksum~md5
++  self~expectSyntax((97.1, .Checksum, "MD4"))
++  .Checksum~md4
+ 
+ ::method test_error_unknown_message_arguments
+   -- with arguments it is not a name of an algorithm
+@@ -124,8 +124,7 @@
+ ::method test_algorithms
+   a = .Checksum~algorithms
+   self~assertTrue(a~isA(.Array))
+-  self~assertSame(1, a~items)
+-  self~assertSame("CRC32", a[1])
++  self~assertSame("CRC32 MD5 SHA256", a~makeString("L", " "))
+   do name over a
+     self~assertTrue(.Checksum[name]~isSubclassOf(.Checksum), name)
+   end
+@@ -139,10 +138,12 @@
+ ::method test_subclass_not_public
+   -- the algorithms are private classes of the package
+   self~assertSame(".CRC32", .CRC32)
++  self~assertSame(".MD5", .MD5)
++  self~assertSame(".SHA256", .SHA256)
+ 
+ ::method test_error_unknown_algorithm
+-  self~expectSyntax((93.914, 1, "CRC32", "MD5"))
+-  .Checksum["MD5"]
++  self~expectSyntax((93.914, 1, "CRC32, MD5, SHA256", "MD4"))
++  .Checksum["MD4"]
+ 
+ ::method test_error_algorithm_omitted
+   self~expectSyntax(93.901)
+@@ -204,6 +205,118 @@
+   self~assertSame("CBF43926", c~string)
+ 
+ --------------------------------------------------------------------------
++-- MD5 and SHA256: what is not common with CRC32
++--------------------------------------------------------------------------
++
++::method test_md5_check_values
++  -- the first ones are those of RFC 1321; the rest, from other implementations
++  c = .Checksum["MD5"]
++  self~assertSame("D41D8CD98F00B204E9800998ECF8427E", c~for(""))
++  self~assertSame("0CC175B9C0F1B6A831C399E269772661", c~for("a"))
++  self~assertSame("900150983CD24FB0D6963F7D28E17F72", c~for("abc"))
++  self~assertSame("F96B697D7CB7938D525A2F31AAF161D0", c~for("message digest"))
++  self~assertSame("25F9E794323B453885F5181F1B624D0B", c~for("123456789"))
++  self~assertSame("9E107D9D372BB6826BD81D3542A419D6", c~for("The quick brown fox jumps over the lazy dog"))
++  self~assertSame("8215EF0796A20BCAAAE116D3876C664A", c~for("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))
++  self~assertSame("57EDF4A22BE3C955AC49DA2E2107B67A", c~for("1234567890"~copies(8)))
++  self~assertSame("E2C865DB4162BED963BFAA9EF6AC18F0", c~for(xrange('00'x, 'FF'x)))
++  self~assertSame("7707D6AE4E027C70EEA2A935C2296F21", c~for("a"~copies(1000000)))
++  self~assertSame("5A22DE1CA8B6A22FB69E5D689FA39862", c~for(self~bytes(3000001)))
++
++::method test_sha256_check_values
++  -- "abc", the 56 characters and the million of "a" are examples of FIPS 180
++  c = .Checksum["SHA256"]
++  self~assertSame("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855", c~for(""))
++  self~assertSame("CA978112CA1BBDCAFAC231B39A23DC4DA786EFF8147C4E72B9807785AFEE48BB", c~for("a"))
++  self~assertSame("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD", c~for("abc"))
++  self~assertSame("F7846F55CF23E14EEBEAB5B4E1550CAD5B509E3348FBC4EFA3A1413D393CB650", c~for("message digest"))
++  self~assertSame("15E2B0D3C33891EBB0F1EF609EC419420C20E320CE94C65FBC8C3312448EB225", c~for("123456789"))
++  self~assertSame("D7A8FBB307D7809469CA9ABCB0082E4F8D5651E46D3CDB762D02D0BF37C9E592", c~for("The quick brown fox jumps over the lazy dog"))
++  self~assertSame("248D6A61D20638B8E5C026930C3E6039A33CE45964FF2167F6ECEDD419DB06C1", c~for("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"))
++  self~assertSame("F371BC4A311F2B009EEF952DD83CA80E2B60026C8E935592D0F9C308453C813E", c~for("1234567890"~copies(8)))
++  self~assertSame("40AFF2E9D2D8922E47AFD4648E6967497158785FBD1DA870E7110266BF944880", c~for(xrange('00'x, 'FF'x)))
++  self~assertSame("CDC76E5C9914FB9281A1C7E284D73E67F1809A48A497200E046D39CCC7112CD0", c~for("a"~copies(1000000)))
++  self~assertSame("6676C19EF38E4BB8A162D4EFD71B8DE3150E82B93DA3918EE0E9F69891925D9F", c~for(self~bytes(3000001)))
++
++::method test_digest_padding
++  -- the lengths around the end of a block of 64 bytes, where the padding
++  -- needs another block (56 to 63): the digest of all the digests
++  do name over "MD5", "SHA256"
++    all = .MutableBuffer~new
++    do n over 0, 1, 54, 55, 56, 57, 62, 63, 64, 65, 118, 119, 120, 121, 127, 128, 129, 183, 184, 1000
++      all~append(.Checksum[name]~for(self~bytes(n)))
++    end
++    expected = .Directory~of(("MD5", "F9910FF14BE98EBC2261C8781E41DC95"), -
++                             ("SHA256", "CAB2904860C838C825595BC896F52705F0D4357145F37F71ACE83FF27CCF62F4"))
++    self~assertSame(expected[name], .Checksum[name]~for(all), name)
++  end
++
++::method test_digest_split
++  -- pieces of every length from 1 to 130: the pieces start and end at every
++  -- offset of a block, and cover more than one
++  s = self~bytes(1000)
++  do name over "MD5", "SHA256"
++    whole = .Checksum[name]~for(s)
++    do len = 1 to 130
++      c = .Checksum[name]~new
++      do i = 1 to s~length by len
++        c~append(s~substr(i, min(len, s~length - i + 1)))
++      end
++      self~assertSame(whole, c~string, name "pieces of" len)
++    end
++  end
++
++::method test_digest_instance
++  -- STRING does not end the digest; COPY, RESET, and an error in APPEND
++  do name over "MD5", "SHA256"
++    c = .Checksum[name]~new
++    self~assertSame(.Checksum[name]~for(""), c~string, name)
++    c~append("12345")
++    self~assertSame(.Checksum[name]~for("12345"), c~string, name)
++    d = c~copy
++    c~append("6789")
++    d~append("abcd")
++    self~assertSame(.Checksum[name]~for("123456789"), c~string, name)
++    self~assertSame(.Checksum[name]~for("12345abcd"), d~string, name)
++    before = c~string
++    self~assertTrue(self~appendFails(c, .object~new), name)
++    self~assertSame(before, c~string, name)
++    c~reset
++    self~assertSame(.Checksum[name]~for, c~string, name)
++  end
++
++::method test_digest_by_message
++  self~assertSame(.Checksum["MD5"], .Checksum~md5)
++  self~assertSame(.Checksum["md5"], .Checksum~md5)
++  self~assertSame(.Checksum["SHA256"], .Checksum~sha256)
++  self~assertSame("900150983CD24FB0D6963F7D28E17F72", .Checksum~md5~for("abc"))
++
++::method test_digest_subclass
++  do name over "MD5", "SHA256"
++    mine = .Checksum[name]~subclass("Mine")
++    self~assertSame(.Checksum[name]~for("abc"), mine~for("abc"), name)
++  end
++
++::method test_digest_sources
++  -- a file larger than the internal buffer (1 MB), a stream, a mutable
++  -- buffer, an array and a stem
++  s = self~bytes(3000001)
++  f = self~tempFile(s)
++  half = s~length % 2
++  stem.0 = 2
++  stem.1 = s~left(half)
++  stem.2 = s~substr(half + 1)
++  do name over "MD5", "SHA256"
++    whole = .Checksum[name]~for(s)
++    self~assertSame(whole, .Checksum[name]~for(f), name)
++    self~assertSame(whole, .Checksum[name]~for(.Stream~new(f~absolutePath)), name)
++    self~assertSame(whole, .Checksum[name]~for(.MutableBuffer~new(s)), name)
++    self~assertSame(whole, .Checksum[name]~for(.Array~of(stem.1, stem.2)), name)
++    self~assertSame(whole, .Checksum[name]~for(stem.), name)
++  end
++  f~delete
++
++--------------------------------------------------------------------------
+ -- splitting
+ --------------------------------------------------------------------------
+ 
