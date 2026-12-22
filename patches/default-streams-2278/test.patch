@@ -1,0 +1,149 @@
+Index: ooRexx/base/bif/DefaultStreams.testGroup
+===================================================================
+--- a/ooRexx/base/bif/DefaultStreams.testGroup	(nonexistent)
++++ b/ooRexx/base/bif/DefaultStreams.testGroup	(working copy)
+@@ -0,0 +1,133 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++
++parse source . . s
++group = .TestGroup~new(s)
++group~add(.DefaultStreams.testGroup)
++if group~isAutomatedTest then return group
++suite = group~suite
++testResult = suite~execute
++testResult~print
++return testResult
++
++::requires 'ooTest.frm'
++
++/* The stream and queue functions when .OUTPUT, .ERROR, .INPUT or .STDQUE is
++   not in .LOCAL: the interpreter crashed.  Each program runs in a process of
++   its own, as it changes .LOCAL. */
++::class "DefaultStreams.testGroup" public subclass ooTestCase
++
++-- as SAY does, to the standard output
++::method test_no_output
++  self~assertProgram(.array~of( -
++    ".local~remove('OUTPUT')", -
++    "say 'say'", -
++    "r1 = lineout(, 'lineout')", -
++    "r2 = lineout('STDOUT', 'lineout STDOUT')", -
++    "r3 = charout(, 'char')", -
++    "r4 = charout('STDOUT:', 'out' || .endOfLine)", -
++    "say r1 r2 r3 r4", -
++    "say stream('STDOUT', 'S')"), -
++    .array~of("say", "lineout", "lineout STDOUT", "charout", "0 0 0 0", "UNKNOWN"), .array~new)
++
++-- all the data, null characters included
++::method test_no_output_null_character
++  self~assertProgram(.array~of( -
++    ".local~remove('OUTPUT')", -
++    "say 'say' || '00'x || '.'", -
++    "call lineout , 'lineout' || '00'x || '.'"), -
++    .array~of("say" || "00"x || ".", "lineout" || "00"x || "."), .array~new)
++
++-- to the standard error
++::method test_no_error
++  self~assertProgram(.array~of( -
++    ".local~remove('ERROR')", -
++    "r1 = lineout('STDERR', 'lineout')", -
++    "r2 = charout('STDERR:', 'charout' || .endOfLine)", -
++    "say r1 r2", -
++    "say stream('STDERR', 'S')"), -
++    .array~of("0 0", "UNKNOWN"), .array~of("lineout", "charout"))
++
++-- as PARSE LINEIN does: nothing to read
++::method test_no_input
++  self~assertProgram(.array~of( -
++    ".local~remove('INPUT')", -
++    "parse linein line", -
++    "say '['line']'", -
++    "say '['linein()']' '['linein('STDIN')']' '['linein('STDIN:', 1, 1)']'", -
++    "say '['charin()']' '['charin('STDIN', 1, 3)']'", -
++    "say lines() lines('STDIN', 'C') chars() chars('STDIN:')", -
++    "say stream('STDIN', 'S') stream('STDIN', 'D')"), -
++    .array~of("[]", "[] [] []", "[] []", "0 0 0 0", "UNKNOWN UNKNOWN:"), .array~new)
++
++-- as an empty queue; PULL reads from the standard input
++::method test_no_queue
++  self~assertProgram(.array~of( -
++    ".local~remove('STDQUE')", -
++    "queue 'a'", -
++    "push 'b'", -
++    "say queued() lines('QUEUE:') lineout('QUEUE:', 'c')", -
++    "say '['linein('QUEUE:')']'", -
++    "parse pull line", -
++    "say '['line']'"), -
++    .array~of("0 0 0", "[]", "[first line]"), .array~new)
++
++-- there is no queue to ask: an error
++::method test_no_queue_rxqueue
++  self~assertProgram(.array~of( -
++    ".local~remove('STDQUE')", -
++    "do option over 'Get', 'Set'", -
++    "  say code(option)", -
++    "end", -
++    "::routine code", -
++    "  signal on syntax", -
++    "  if arg(1) == 'Get' then return rxqueue('Get')", -
++    "  return rxqueue('Set', 'SESSION')", -
++    "syntax: return condition('O')~code"), -
++    .array~of("97.1", "97.1"), .array~new)
++
++::method assertProgram private
++  use strict arg source, output, error
++  program = .TemporaryTestFile~new(self, "test_defaultStreams.tmp.rex")~create(source)
++  out = .array~new
++  err = .array~new
++  address "" "rexx" program~quotedName with input using ("first line", "second line") -
++    output using (out) error using (err)
++  program~delete
++  self~assertSame(output~toString, out~toString)
++  self~assertSame(error~toString, err~toString)
+
+Property changes on: ooRexx/base/bif/DefaultStreams.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
