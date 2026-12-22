@@ -1,0 +1,77 @@
+Index: interpreter/platform/unix/SysRexxUtil.cpp
+===================================================================
+--- a/interpreter/platform/unix/SysRexxUtil.cpp	(revision 14245)
++++ b/interpreter/platform/unix/SysRexxUtil.cpp	(working copy)
+@@ -1773,7 +1773,8 @@
+ *                                                                        *
+ * Syntax:    call SysWait()                                              *
+ *                                                                        *
+-* Return:    exit code of child                                          *
++* Return:    status of the child, as wait() gives it, or -1 if there is  *
++*            no child to wait for                                        *
+ *************************************************************************/
+ 
+ // (not in a WebAssembly build, which has no child processes to wait for)
+@@ -1781,7 +1782,11 @@
+ RexxRoutine0(int, SysWait)
+ {
+     int iStatus;
+-    wait(&iStatus);
++    // if wait() fails, it does not set the status
++    if (wait(&iStatus) < 0)
++    {
++        return -1;
++    }
+     return iStatus;
+ }
+ #endif
+Index: rexxapi/client/platform/unix/SysLocalAPIManager.cpp
+===================================================================
+--- a/rexxapi/client/platform/unix/SysLocalAPIManager.cpp	(revision 14245)
++++ b/rexxapi/client/platform/unix/SysLocalAPIManager.cpp	(working copy)
+@@ -48,6 +48,8 @@
+ #include <unistd.h>
+ #include <signal.h>
+ #include <sys/types.h>
++#include <sys/wait.h>
++#include <errno.h>
+ #include "SysProcess.hpp"
+ 
+ #ifdef AIX
+@@ -99,7 +101,19 @@
+ 
+     if (pid != 0)
+     {
+-        // we are the parent process
++        // we are the parent process.  The child ends as soon as it has started
++        // the server; collect it here.
++        int status = 0;
++        pid_t ended;
++        do
++        {
++            ended = waitpid(pid, &status, 0);
++        } while (ended < 0 && errno == EINTR);
++
++        if (ended == pid && !(WIFEXITED(status) && WEXITSTATUS(status) == 0))
++        {
++            throw new ServiceException(API_FAILURE, "Unable to start API server");
++        }
+         return;
+     }
+     // if we get here we are the child process
+@@ -107,6 +121,15 @@
+     // become the session leader
+     setsid();
+ 
++    // The server runs in a child of this process, which ends now: the server
++    // is not a child of the process that needed it, which may wait for its
++    // own children (SysWait() would never return).
++    pid = fork();
++    if (pid != 0)
++    {
++        _exit(pid < 0 ? 1 : 0);
++    }
++
+     // housekeeping - chdir to the root subdir and close all open files
+     int ignore = chdir("/");
+     for(int i = 0; i < 1024; i++)

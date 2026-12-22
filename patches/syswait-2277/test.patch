@@ -1,0 +1,108 @@
+Index: ooRexx/base/rexxutil/platform/unix/SysForkWait.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/platform/unix/SysForkWait.testGroup	(revision 14245)
++++ b/ooRexx/base/rexxutil/platform/unix/SysForkWait.testGroup	(working copy)
+@@ -83,5 +83,24 @@
+   -- the status as wait() gives it: the exit code is in its second byte
+   self~assertSame("1" 3 * 256, out.1)
+ 
++-- no child to wait for: -1, before any child and after the last one
++::method test_wait_without_children
++  if .ooRexxUnit.isHosted then return
++  program = .TemporaryTestFile~new(self, "test_fork.tmp.rex")~create(.array~of( -
++    "before = SysWait()", -
++    "do code = 1 to 3", -
++    "  if SysFork() == 0 then exit code", -
++    "end", -
++    "sum = 0", -
++    "do children = 0 to 3 until status == -1", -
++    "  status = SysWait()", -
++    "  if status \== -1 then sum += status % 256", -
++    "end", -
++    "say before children sum status"))
++  address "" "rexx" program~quotedName with output stem out. error stem err.
++  program~delete
++  self~assertSame(1, out.0)
++  self~assertSame("-1 3 6 -1", out.1)
+ 
++
+ ::options novalue syntax
+Index: ooRexx/utilities/rxapi.testGroup
+===================================================================
+--- a/ooRexx/utilities/rxapi.testGroup	(revision 14245)
++++ b/ooRexx/utilities/rxapi.testGroup	(working copy)
+@@ -94,12 +94,14 @@
+   -- is in the macrospace (an external call that is not resolved before the
+   -- macrospace is searched, a ::REQUIRES of a package not yet loaded), the
+   -- other Rexx threads must go on running.  A helper process gets an rxapi
+-  -- of its own (a private XDG_RUNTIME_DIR), freezes it for two seconds
++  -- of its own (we start it, with a private XDG_RUNTIME_DIR; its process id
++  -- is in rxapi.pid), freezes it for two seconds
+   -- (SIGSTOP) during each of those two calls, and prints how much a second
+   -- thread counted meanwhile, as a percentage of its rate before: about 0
+   -- if the waiting thread held the kernel lock, over 100 if not.
+   rexx = .RexxInfo~executable
+   if rexx == .nil then return -- we don't know which rexx to run
++  rxapi = .File~new("rxapi", rexx~parent)  -- in the same directory as rexx
+   dir = SysTempFileName("/tmp/ooRexx-rxapi-wait-????")  -- short: rxapi's socket goes here
+   self~assertSame(0, SysMkDir(dir), "cannot create" dir)
+   do name over "helper.rex", "dummy.cls"
+@@ -106,7 +108,11 @@
+     .stream~new(dir"/"name)~~open("write replace")~~arrayOut(.resources[name~upper])~~close
+   end
+   output = .array~new
+-  address system 'XDG_RUNTIME_DIR="'dir'"' self~q(rexx) self~q(dir"/helper.rex") self~q(dir) -
++  -- the helper starts when the socket of that rxapi is there
++  address system 'export XDG_RUNTIME_DIR="'dir'";' -
++    '(exec' self~q(rxapi) '>/dev/null 2>&1) & echo $! >' self~q(dir"/rxapi.pid")';' -
++    'n=0; while [ $n -lt 50 ] && ! ls "'dir'"/.ooRexx-*.service >/dev/null 2>&1; do sleep 0.1; n=$((n+1)); done;' -
++    self~q(rexx) self~q(dir"/helper.rex") self~q(dir) -
+     with output using (output) error using (output)
+   -- the helper has ended its rxapi; remove the socket, lock file and helper
+   address system "rm -rf" self~q(dir)
+@@ -147,6 +153,29 @@
+   self~assertSame(before + 1, during, "a client is one more open file in rxapi:" output[1])
+   self~assertSame(before, after, "rxapi kept the socket of a client that was killed:" output[1])
+ 
++::method test_rxapi_is_not_a_child
++  -- rxapi was a child of the process that had to start it, so
++  -- SysWait(), which waits for any child, never returned there.  The program
++  -- has a private XDG_RUNTIME_DIR, so it starts an rxapi of its own, which we
++  -- find by that variable and end.
++  -- Linux only: needs /proc and "timeout"
++  if .ooRexxUnit.OSName \== "LINUX" then return
++  rexx = .RexxInfo~executable
++  if rexx == .nil then return -- we don't know which rexx to run
++  dir = SysTempFileName("/tmp/ooRexx-rxapi-child-????")  -- short: rxapi's socket goes here
++  self~assertSame(0, SysMkDir(dir), "cannot create" dir)
++  output = .array~new
++  address system 'XDG_RUNTIME_DIR="'dir'" timeout -s KILL 10' self~q(rexx) -
++    '-e "say SysWait()" </dev/null' with output using (output) error using (output)
++  server = .array~new
++  address system 'for p in $(pgrep -x rxapi); do' -
++    'tr "\000" "\n" </proc/$p/environ 2>/dev/null | grep -qx "XDG_RUNTIME_DIR='dir'" && echo $p; done' -
++    with output using (server) error using (.array~new)
++  if server~items > 0 then address system "kill" server~toString(, " ")
++  address system "rm -rf" self~q(dir)
++  self~assertSame(1, server~items, "the program did not start an rxapi of its own")
++  self~assertSame("-1", output~toString(, " | "))
++
+ ::method q
+   use strict arg string
+   return '"'string'"'
+@@ -176,14 +205,7 @@
+ ::resource "helper.rex"
+ parse arg dir
+ .local~go = 1; .local~beats = 0
+-pid = SysQueryProcess("PID")            -- an external call: our rxapi is up after it
+-out = .array~new
+-address system "pgrep -P" pid "-x rxapi" with output using (out)
+-if out~items <> 1 then do
+-  say "cannot find this process's rxapi (pgrep -P" pid "-x rxapi):" out~toString(, " ")
+-  exit 0
+-end
+-rxapi = out[1]
++rxapi = .stream~new(dir"/rxapi.pid")~linein
+ .Counter~new~start("count")
+ call wait 0.5
+ b0 = .beats; t0 = time("E")
