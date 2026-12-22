@@ -1,0 +1,70 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14261)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -2944,6 +2944,32 @@
+   self~assertSame("line2", stream~linein)
+   self~assertSame("READY:", stream~close)
+ 
++-- LINES and CHARS were always 0
++::method test_named_pipe_lines_chars
++  if \self~hasNamedPipes then return
++  pipe = self~pipeServer("write")
++  if pipe == "" then return
++  stream = .Stream~new(pipe)
++  self~assertSame("READY:", stream~open("read"))
++  self~assertSame("1 1", stream~lines stream~chars)
++  self~assertSame("line1", stream~linein)
++  self~assertSame("1 1", stream~lines stream~chars)
++  self~assertSame("line2", stream~linein)
++  self~assertSame("0 0", stream~lines stream~chars)   -- the server has closed the pipe
++  self~assertSame("READY:", stream~close)
++
++-- LINES waits for the second line, which the server writes a second later
++::method test_named_pipe_lines_loop
++  if \self~hasNamedPipes then return
++  pipe = self~pipeServer("writeSlowly")
++  if pipe == "" then return
++  read = .array~new
++  do while lines(pipe) > 0
++    read~append(linein(pipe))
++  end
++  call stream pipe, "c", "close"
++  self~assertSame("line1 line2", read~makeString("L", " "))
++
+ ::method test_named_pipe_linein
+   if \self~hasNamedPipes then return
+   pipe = self~pipeServer("write")
+@@ -2979,6 +3005,7 @@
+   if pipe == "" then return
+   stream = .Stream~new(pipe)
+   self~assertSame("READY:", stream~open(mode))
++  if mode == "write" then self~assertSame("0 0", stream~lines stream~chars)
+   self~assertSame(0, stream~lineout("hello"))
+   self~assertSame("READY:", stream~close)
+   do 100 until got~exists
+@@ -2994,8 +3021,8 @@
+   self~assertSame("", stream~query("exists"))
+   self~assertSame("ERROR:2", stream~open("read"))
+ 
+--- start a server that writes two lines to its client, or reads one and puts it
+--- in a file; return the name of the pipe, or "" if PowerShell did not start one.
++-- start a server that writes two lines to its client (with a pause between them,
++-- if action is "writeSlowly"), or reads one and puts it in a file; return the name of the pipe, or "" if PowerShell did not start one.
+ -- It gives up if nobody connects
+ ::method pipeServer private
+   use strict arg action, file = ""
+@@ -3012,9 +3039,11 @@
+     "[System.IO.File]::WriteAllText($ready, 'ready')", -
+     "if (-not $w.AsyncWaitHandle.WaitOne(20000)) { exit }", -
+     "$p.EndWaitForConnection($w)", -
+-    "if ($action -eq 'write') {", -
++    "if ($action -like 'write*') {", -
+     "  $b = [System.Text.Encoding]::ASCII.GetBytes(""line1`r`nline2`r`n"")", -
+-    "  $p.Write($b, 0, $b.Length)", -
++    "  $p.Write($b, 0, 7)", -
++    "  if ($action -eq 'writeSlowly') { Start-Sleep -Seconds 1 }", -
++    "  $p.Write($b, 7, $b.Length - 7)", -
+     "  $p.WaitForPipeDrain()", -
+     "} else {", -
+     "  $line = (New-Object System.IO.StreamReader($p)).ReadLine()", -
