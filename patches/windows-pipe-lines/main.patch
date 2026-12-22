@@ -67,3 +67,31 @@ Index: common/platform/windows/SysFile.hpp
      bool   isTTY;           // a keyboard based stream.
      char  *buffer;          // our read/write buffer.
      size_t bufferSize;      // the size of the buffer
+Index: interpreter/streamLibrary/StreamNative.cpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.cpp	(revision 14261)
++++ b/interpreter/streamLibrary/StreamNative.cpp	(working copy)
+@@ -1872,8 +1872,9 @@
+     // is this a non-persisent stream?
+     if (fileInfo.isTransient())
+     {
+-        // just return a success/failure indicator
+-        return fileInfo.hasData() ? 1 : 0;
++        // just return a success/failure indicator.  A stream opened for WRITE
++        // may have been opened for reading too: do not wait for data there.
++        return !write_only && fileInfo.hasData() ? 1 : 0;
+     }
+     // non-input stream?  Never have lines for those
+     if (!read_only && !read_write)
+@@ -1995,8 +1996,9 @@
+     // is this a non-persisent stream?
+     if (fileInfo.isTransient())
+     {
+-        // just return a success/failure indicator
+-        return fileInfo.hasData() ? 1 : 0;
++        // just return a success/failure indicator.  A stream opened for WRITE
++        // may have been opened for reading too: do not wait for data there.
++        return !write_only && fileInfo.hasData() ? 1 : 0;
+     }
+     // non-input stream?  Never have lines for those
+     if (!read_only && !read_write)
