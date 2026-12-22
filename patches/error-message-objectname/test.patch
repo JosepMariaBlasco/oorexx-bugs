@@ -1,0 +1,80 @@
+Index: ooRexx/base/bif/ERRORTEXT.testGroup
+===================================================================
+--- a/ooRexx/base/bif/ERRORTEXT.testGroup	(revision 14268)
++++ b/ooRexx/base/bif/ERRORTEXT.testGroup	(working copy)
+@@ -46,6 +46,7 @@
+ return testResult
+ 
+ ::requires 'ooTest.frm' -- load the ooRexxUnit classes
++::requires 'FileUtils.cls' -- for issueCmd
+ 
+ -- class named exactly like file
+ ::class "ERRORTEXT.testGroup" subclass ooTestCase public
+@@ -277,6 +278,67 @@
+     self~assertSame(40.912, self~errortextError(40, .directory~new))
+     self~assertSame(40.4, self~syntaxCondition("call ERRORTEXT '98.914', .array~of('x'), 1")~code)
+ 
++-- The text of an error message, and the string value of what goes in it, were
++-- not protected from the garbage collector while that value was asked for,
++-- which can run an OBJECTNAME method.  With enough objects created there, the
++-- text had garbage in it, or the interpreter crashed.
++-- Run apart, because of the crash
++::method test_message_objectname_many_objects
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(.array~of( -
++    'o = .noisy~new',                                                    -
++    'good = "Invalid position argument specified; found """copies("n", 5000)"""."', -
++    'do i = 1 to 5',                                                     -
++    '  message = try(o)',                                                -
++    '  if message == good then iterate',                                 -
++    '  say "turn" i": wrong message, length" message~length',            -
++    '  exit',                                                            -
++    'end',                                                               -
++    'say "end"',                                                         -
++    'exit',                                                              -
++    'try: procedure',                                                    -
++    '  use arg o',                                                       -
++    '  signal on syntax',                                                -
++    '  return "abc"~substr(o)',                                          -
++    'syntax:',                                                           -
++    '  return condition("o")~message',                                   -
++    '::class noisy',                                                     -
++    '::method objectName',                                               -
++    '  name = copies("n", 5000)',                                        -
++    '  a = .array~new',                                                  -
++    '  do i = 1 to 200000',                                              -
++    '    a[i // 100 + 1] = copies("z", i // 190)',                       -
++    '  end',                                                             -
++    '  return name'))
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame("end", output~makeString("L", ","), "rexx ended with rc" theRC)
++
++-- the same with the values of ERRORTEXT
++::method test_ERRORTEXT_objectname_many_objects
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(.array~of( -
++    'o = .noisy~new',                                                    -
++    'good = errortext("93.924", copies("n", 5000))',                     -
++    'do i = 1 to 5',                                                     -
++    '  text = errortext("93.924", .array~of(o))',                        -
++    '  if text == good then iterate',                                    -
++    '  say "turn" i": wrong text, length" text~length',                  -
++    '  exit',                                                            -
++    'end',                                                               -
++    'say "end"',                                                         -
++    '::class noisy',                                                     -
++    '::method objectName',                                               -
++    '  name = copies("n", 5000)',                                        -
++    '  a = .array~new',                                                  -
++    '  do i = 1 to 200000',                                              -
++    '    a[i // 100 + 1] = copies("z", i // 190)',                       -
++    '  end',                                                             -
++    '  return name'))
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  program~delete
++  self~assertSame("end", output~makeString("L", ","), "rexx ended with rc" theRC)
++
+ -- the condition object of a SYNTAX condition raised by a clause
+ ::method syntaxCondition private
+     use arg clause
