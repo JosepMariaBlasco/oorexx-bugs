@@ -1,0 +1,93 @@
+Index: ooRexx/base/security.manager/SecurityManager.testGroup
+===================================================================
+--- a/ooRexx/base/security.manager/SecurityManager.testGroup	(revision 14261)
++++ b/ooRexx/base/security.manager/SecurityManager.testGroup	(working copy)
+@@ -531,6 +531,88 @@
+   self~assertTrue(output~lastItem~pos('"LINEOUT"') > 0, output~lastItem)
+   self~assertSame("data", data~arrayIn~makeString("line", "|"))
+ 
++
++-- a method ends with an error, and closing its replacement stream raises
++-- another one: the caller receives the error of the method.  It received that
++-- of CLOSE, and if CLOSE trapped its own error the interpreter crashed
++::method test_stream_replace_close_error_while_unwinding
++  source = .array~of( -
++    "do sink over .noClose, .trapsError", -
++    "  m = .Method~new('RUN', ""call lineout 'replaced.tmp.txt', 'x'; raise syntax 98.900 array('mine')"")", -
++    "  m~setSecurityManager(.mgr~new(sink))", -
++    "  c = .object~subclass('C')", -
++    "  c~define('RUN', m)", -
++    "  call try c~new", -
++    "end", -
++    "exit", -
++    "try:", -
++    "  signal on syntax", -
++    "  arg(1)~run", -
++    "syntax:", -
++    "  say condition('O')~code condition('O')~message", -
++    "  return", -
++    "::class mgr", -
++    "::method init", -
++    "  expose sink", -
++    "  use arg sink", -
++    "::method unknown", -
++    "  expose sink", -
++    "  use arg name, args", -
++    "  if name \= 'STREAM' then return 0", -
++    "  args[1]~stream = sink~new", -
++    "  return 1", -
++    "::class noClose", -
++    "::method lineout", -
++    "  return 0", -
++    "::class trapsError subclass noClose", -
++    "::method close", -
++    "  signal on syntax", -
++    "  x = 1 / 0", -
++    "syntax:", -
++    "  return 'READY:'")
++  program = self~tempFile("stream_replace_close_unwinding.tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  self~assertSame("98.900 mine.|98.900 mine.", output~makeString("line", "|"), "rexx ended with rc" theRC)
++
++
++-- as above, with several calls, each one with its stream: the traceback of the
++-- error in CLOSE included the calls that had been terminated already, whose
++-- memory could be in use for other objects (the interpreter crashed)
++::method test_stream_replace_close_error_nested_calls
++  source = .array~of( -
++    "m = .Method~new('RUN', ""use arg n; call lineout 'replaced'n'.tmp.txt', 'x';"" -", -
++    "  ""if n = 0 then raise syntax 98.900 array('mine'); self~class~new~run(n - 1)"")", -
++    "m~setSecurityManager(.mgr~new)", -
++    "c = .object~subclass('C')", -
++    "c~define('RUN', m)", -
++    "signal on syntax", -
++    "c~new~run(10)", -
++    "syntax:", -
++    "  say condition('O')~code condition('O')~message", -
++    "::class mgr", -
++    "::method unknown", -
++    "  use arg name, args", -
++    "  if name \= 'STREAM' then return 0", -
++    "  args[1]~stream = .sink~new", -
++    "  return 1", -
++    "::class sink", -
++    "::method lineout", -
++    "  return 0", -
++    "::method close", -
++    "  signal on syntax", -
++    "  a = .array~new(5000)", -
++    "  do i = 1 to 20000   -- objects of many sizes", -
++    "    a[i // 5000 + 1] = .array~of(i, .array~new(i // 300 + 1), copies('x', i // 900))", -
++    "  end", -
++    "  x = 1 / 0", -
++    "syntax:", -
++    "  return 'READY:'")
++  program = self~tempFile("stream_replace_close_nested.tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  self~assertSame("98.900 mine.", output~makeString("line", "|"), "rexx ended with rc" theRC)
++
+ -- @@disabled@@ Security manager only triggers on stream BIFs, not for .Stream methods
+ ::method disabled_test_stream_class
+   mgr = .Collector~new
