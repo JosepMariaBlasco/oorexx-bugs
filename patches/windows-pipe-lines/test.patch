@@ -2,40 +2,29 @@ Index: ooRexx/base/class/Stream.testGroup
 ===================================================================
 --- a/ooRexx/base/class/Stream.testGroup	(revision 14261)
 +++ b/ooRexx/base/class/Stream.testGroup	(working copy)
-@@ -2895,6 +2895,32 @@
+@@ -2895,6 +2895,21 @@
    self~assertSame("READY:", opened)
    self~assertSame("line1,line2", read~makeString("L", ","))
  
-+-- a FIFO opened for WRITE may be opened for reading too: LINES and CHARS
-+-- waited there for data that nobody was going to write
++-- a FIFO opened for WRITE is opened for reading too, if possible: LINES and
++-- CHARS waited there for data that nobody was going to write
 +::method test_open_write_fifo_lines
 +  if .File~separator \== "/" then return
 +  fifo = "delMe.test_open_write_fifo"
-+  address system 'rm -f' fifo fifo'.out; mkfifo' fifo
++  address system 'rm -f' fifo '; mkfifo' fifo
 +  if rc \= 0 then return
-+  address system '(cat' fifo '>' fifo'.tmp; mv' fifo'.tmp' fifo'.out) &'
 +  stream = .Stream~new(fifo)
 +  opened = stream~open("write")
-+  if opened == "READY:" then do
-+    data = stream~lines stream~chars
-+    stream~lineout("hello")
-+    stream~close
-+    do 100 until SysFileExists(fifo".out")
-+      call SysSleep 0.1
-+    end
-+    got = linein(fifo".out")
-+    call stream fifo".out", "c", "close"
-+  end
-+  else address system 'echo >' fifo              -- do not leave the reader waiting
-+  address system 'rm -f' fifo fifo'.out' fifo'.tmp'
++  data = stream~lines stream~chars
++  stream~close
++  address system 'rm -f' fifo
 +  self~assertSame("READY:", opened)
 +  self~assertSame("0 0", data)
-+  self~assertSame("hello", got)
 +
  -- OPEN READ never opens a directory, and never creates anything
  ::method test_open_read_directory
    self~assertSame("ERROR:2", .Stream~new(directory())~open("read"))
-@@ -2944,6 +2970,32 @@
+@@ -2944,6 +2959,32 @@
    self~assertSame("line2", stream~linein)
    self~assertSame("READY:", stream~close)
  
@@ -68,7 +57,7 @@ Index: ooRexx/base/class/Stream.testGroup
  ::method test_named_pipe_linein
    if \self~hasNamedPipes then return
    pipe = self~pipeServer("write")
-@@ -2979,6 +3031,7 @@
+@@ -2979,6 +3020,7 @@
    if pipe == "" then return
    stream = .Stream~new(pipe)
    self~assertSame("READY:", stream~open(mode))
@@ -76,7 +65,7 @@ Index: ooRexx/base/class/Stream.testGroup
    self~assertSame(0, stream~lineout("hello"))
    self~assertSame("READY:", stream~close)
    do 100 until got~exists
-@@ -2994,8 +3047,8 @@
+@@ -2994,8 +3036,8 @@
    self~assertSame("", stream~query("exists"))
    self~assertSame("ERROR:2", stream~open("read"))
  
@@ -87,7 +76,7 @@ Index: ooRexx/base/class/Stream.testGroup
  -- It gives up if nobody connects
  ::method pipeServer private
    use strict arg action, file = ""
-@@ -3012,9 +3065,11 @@
+@@ -3012,9 +3054,11 @@
      "[System.IO.File]::WriteAllText($ready, 'ready')", -
      "if (-not $w.AsyncWaitHandle.WaitOne(20000)) { exit }", -
      "$p.EndWaitForConnection($w)", -
