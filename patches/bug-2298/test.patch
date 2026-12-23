@@ -1,0 +1,49 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14312)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -2456,6 +2456,44 @@
+   s~close
+   f~delete
+ 
++-- OPEN BINARY without RECLENGTH fails if the file is new or empty, but it left
++-- the stream open with a record length of 0, and the next operation that used
++-- it crashed the interpreter (bug #2298)
++::method test_open_binary_no_reclength_not_left_open
++  f = .TemporaryTestFile~new(, "test_open_binary_no_reclength")
++  name = f~absolutePath
++  do open over "binary", "write binary", "both binary", "append binary", "read binary"
++    f~delete                           -- a new file
++    if open == "read binary" then      -- this one needs an empty file
++      .stream~new(name)~~open("write replace")~close
++    s = .stream~new(name)
++    self~assertFalse(self~command(s, "open", open), open)
++    self~assertSame("UNKNOWN", s~state, open)
++    self~assertSame("", s~query("position read line"), open)
++    self~assertSame("", s~query("position write line"), open)
++    -- the next operation opens the stream as a text stream
++    self~assertSame(0, s~lineout("abc"), open)
++    self~assertSame("abc", s~linein(1), open)
++    s~close
++    -- the same with the built-in functions
++    f~delete
++    .stream~new(name)~~open("write replace")~close
++    self~assertSame(93.0, self~openBif(name, open), open)
++    self~assertSame(0, lineout(name, "abc"), open)
++    self~assertSame("abc", linein(name, 1), open)
++    call stream name, "c", "close"
++  end
++  f~delete
++
++-- open with the STREAM function, and return the error code, or 0
++::method openBif private
++  use strict arg name, options
++  signal on syntax
++  call stream name, "c", "open" options
++  return 0
++  syntax:
++  return condition("o")~code
++
+ ::method test_seek_parser
+   -- we test token sequences matching the railroad diagrams, though many
+   -- more permutations will also work
