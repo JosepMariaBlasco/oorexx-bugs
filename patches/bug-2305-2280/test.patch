@@ -1,0 +1,85 @@
+Index: ooRexx/base/class/Message.testGroup
+===================================================================
+--- a/ooRexx/base/class/Message.testGroup	(revision 14275)
++++ b/ooRexx/base/class/Message.testGroup	(working copy)
+@@ -919,6 +919,31 @@
+   m~~startWith(o,(1,2))~result
+ 
+ 
++-- a notification target whose messageComplete raises an error: the error is
++-- displayed, and the interpreter crashed then (bug #2280)
++::method test_notify_messageComplete_raises
++  do pair over ("return 1", 93.900), ("return 1/0", 42.3)
++    body = pair[1]
++    source = .array~of( -
++      "m = .message~new(.target~new, 'run')", -
++      "m~notify(.listener~new)", -
++      "m~start", -
++      "m~wait", -
++      "call SysSleep 0.5", -
++      "say 'still running' m~hasError m~errorCondition~code", -
++      "::class target", -
++      "::method run", -
++      "  " body, -
++      "::class listener inherit MessageNotification", -
++      "::method messageComplete", -
++      "  raise syntax 93.900 array('refused')")
++    program = .TemporaryTestFile~new(self, "notify_raises.tmp.rex")~create(source)
++    output = .array~new
++    theRC = issueCmd("rexx" program~quotedName, output)
++    self~assertSame(0, theRC, body)
++    self~assertTrue(output~hasItem("still running 1" pair[2]), body":" output~toString(, " | "))
++  end
++
+ -- ~result raises again the condition object that ~errorCondition answers,
+ -- and Rexx code can change it.  A missing RC or ERRORTEXT, an ADDITIONAL that
+ -- is not an array and a line in the TRACEBACK that is not a string
+@@ -975,6 +1000,48 @@
+   self~assertTrue(output~hasItem("an Object"), "rexx ended with rc" theRC)
+   self~assertSame("Error 42.3:", output~lastItem~subword(1, 2))
+ 
++-- Unix-only: a HALT that is raised while the error of a message object is
++-- displayed crashed the interpreter (bug #2305).  The message object must still
++-- learn about its error, or the last WAIT never returns
++::method test_halt_while_displaying_error
++  if .File~separator \== "/" | .ooRexxUnit.isHosted then return
++  source = .array~of( -
++    "ev = .EventSemaphore~new", -
++    "waiter = .w~new~start('nap', ev)", -
++    "fetcher = .w~new~start('fetch', waiter)", -
++    "watchdog = .w~new~start('watchdog')", -
++    "call SysSleep 0.3", -
++    "signal on halt", -
++    "address system 'kill -INT' SysQueryProcess('PID')", -
++    "call SysSleep 5", -
++    "say 'no halt'", -
++    "halt:", -
++    "ev~post", -
++    "fetcher~wait", -
++    "say 'done' waiter~hasError fetcher~hasError fetcher~errorCondition~code", -
++    ".local~done = .true", -
++    "::class w", -
++    "::method nap", -
++    "  use arg ev", -
++    "  ev~wait", -
++    "::method fetch", -
++    "  use arg msg", -
++    "  return msg~result", -
++    "::method watchdog", -       -- the program ends itself if it hangs
++    "  signal on halt", -
++    "  .local~done = .false", -
++    "  call SysSleep 5", -
++    "halt:", -
++    "  do 100 until .done", -
++    "    call SysSleep 0.1", -
++    "  end", -
++    "  if \.done then address system 'kill -9' SysQueryProcess('PID')")
++  program = .TemporaryTestFile~new(self, "halt_displaying.tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("rexx" program~quotedName, output)
++  self~assertSame(0, theRC, output~toString(, " | "))
++  self~assertTrue(output~hasItem("done 1 1 4.1"), output~toString(, " | "))
++
+ -- ~result raises a copy of the condition object that ~errorCondition
+ -- answers: raising it again and trapping it changed POSITION, PROGRAM and
+ -- PACKAGE and added INSTRUCTION in the stored object itself.
