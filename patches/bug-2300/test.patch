@@ -1,0 +1,36 @@
+Index: ooRexx/extensions/rxregexp/rxregexp.testGroup
+===================================================================
+--- a/ooRexx/extensions/rxregexp/rxregexp.testGroup	(revision 14315)
++++ b/ooRexx/extensions/rxregexp/rxregexp.testGroup	(working copy)
+@@ -856,4 +856,31 @@
+   self~assertFalse(p~match("a12"))
+ 
+ 
++-- the methods of an object that has no automaton, after UNINIT or because a
++-- subclass does not call the INIT of its superclass, crashed the interpreter
++-- (bug #2300)
++::method test_not_initialized
++  finished = .RegularExpression~new("a")
++  finished~uninit
++  finished~uninit                      -- a second UNINIT does nothing
++  do object over finished, .RegularExpressionNoInit~new
++    do name over "match", "pos", "parse"
++      self~assertSame(98.901, self~codeOf(object, name), object~class~id name)
++    end
++    object~uninit
++  end
++
++::method codeOf private
++  use strict arg object, name
++  signal on syntax
++  object~send(name, "a")
++  return "no error"
++  syntax:
++  return condition("o")~code
++
++
++::class RegularExpressionNoInit subclass RegularExpression
++::method init                          -- on purpose, no init:super
++
++
+ ::options novalue error
