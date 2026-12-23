@@ -1,8 +1,12 @@
 Index: interpreter/memory/RexxMemory.cpp
 ===================================================================
---- a/interpreter/memory/RexxMemory.cpp	(revision 14275)
+--- a/interpreter/memory/RexxMemory.cpp	(revision 14284)
 +++ b/interpreter/memory/RexxMemory.cpp	(working copy)
-@@ -815,14 +815,22 @@
+@@ -812,20 +812,33 @@
+     // read in for the size of the image
+     if (!image.read((char *)&imageSize, sizeof(imageSize), bytesRead))
+     {
++        image.close();
          return false;
      }
  
@@ -28,3 +32,10 @@ Index: interpreter/memory/RexxMemory.cpp
      {
          Interpreter::logicError("could not read in the image");
      }
++
++    // SysFile has no destructor: without this, the image file would stay open
++    // until the process ends
++    image.close();
+     return true;
+ }
+ 
