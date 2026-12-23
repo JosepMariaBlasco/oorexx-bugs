@@ -1,0 +1,70 @@
+Index: interpreter/classes/SupplierClass.cpp
+===================================================================
+--- a/interpreter/classes/SupplierClass.cpp	(revision 14275)
++++ b/interpreter/classes/SupplierClass.cpp	(working copy)
+@@ -128,6 +128,20 @@
+ 
+ 
+ /**
++ * Check that the supplier has its arrays.  The INIT method of a
++ * subclass might not have called its superclass, and there is
++ * nothing to supply then.
++ */
++void SupplierClass::checkInitialized()
++{
++    if (items == OREF_NULL)
++    {
++        reportException(Error_Execution_noinit, this);
++    }
++}
++
++
++/**
+  * Test if the supplier has a next item available.
+  *
+  * @return True if there are still objects to supply, false otherwise.
+@@ -167,6 +181,7 @@
+  */
+ bool SupplierClass::isAvailable()
+ {
++    checkInitialized();
+     // test if we have an available next item
+     return (position <= items->size());
+ }
+@@ -179,6 +194,7 @@
+  */
+ RexxObject  *SupplierClass::next()
+ {
++    checkInitialized();
+     // it is an error to ask for next after we've hit the end.
+     if (position > items->size())
+     {
+@@ -216,6 +232,7 @@
+  */
+ RexxInternalObject *SupplierClass::item()
+ {
++    checkInitialized();
+     // already gone past the end the end is an error
+     if (position > items->size())
+     {
+@@ -253,6 +270,7 @@
+  */
+ RexxInternalObject *SupplierClass::index()
+ {
++    checkInitialized();
+     // past the end if an error
+     if (position > items->size())
+     {
+Index: interpreter/classes/SupplierClass.hpp
+===================================================================
+--- a/interpreter/classes/SupplierClass.hpp	(revision 14275)
++++ b/interpreter/classes/SupplierClass.hpp	(working copy)
+@@ -84,6 +84,8 @@
+ 
+  protected:
+ 
++    void         checkInitialized();
++
+     ArrayClass  *items;                  // array of values
+     ArrayClass  *indexes;                // array of indexes
+     size_t position;                     // current array position

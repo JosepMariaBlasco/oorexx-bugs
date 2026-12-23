@@ -1,0 +1,144 @@
+Index: ooRexx/base/class/Supplier.testGroup
+===================================================================
+--- a/ooRexx/base/class/Supplier.testGroup	(nonexistent)
++++ b/ooRexx/base/class/Supplier.testGroup	(working copy)
+@@ -0,0 +1,128 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.    */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++  parse source . . fileSpec
++
++  group = .TestGroup~new(fileSpec)
++  group~add(.Supplier.testGroup)
++
++  if group~isAutomatedTest then return group
++
++  testResult = group~suite~execute~~print
++
++return testResult
++-- End of entry point.
++
++::requires 'ooTest.frm' -- load the ooRexxUnit classes
++
++
++::class "Supplier.testGroup" subclass ooTestCase public
++
++-- An instance whose INIT did not call the superclass has nothing to supply: its
++-- methods raise 98.901, they do not crash
++::method test_not_initialized
++  do name over "AVAILABLE", "INDEX", "ITEM", "NEXT", "ALLITEMS", "ALLINDEXES"
++    self~assertSame(98.901, self~codeOf(.SupplierWithoutInit~new, name), name)
++  end
++
++-- the same, before INIT calls the superclass; the instance is good afterwards
++::method test_used_before_init
++  do name over "AVAILABLE", "INDEX", "ITEM", "NEXT", "ALLITEMS", "ALLINDEXES"
++    s = .SupplierUsedBeforeInit~new(self, name)
++    self~assertSame(98.901, s~code, name)
++    self~assertTrue(s~available, name)
++    self~assertSame("item", s~item, name)
++    self~assertSame("index", s~index, name)
++  end
++
++::method test_not_initialized_loop
++  self~expectSyntax(98.901)
++  do with item i over .SupplierWithoutInit~new
++    nop
++  end
++
++-- a subclass that supplies its own values does not need the superclass's INIT
++::method test_not_initialized_own_methods
++  self~assertSame("3 2 1", .Countdown~new(3)~allItems~makeString("L", " "))
++  self~assertSame("1 2 3", .Countdown~new(3)~allIndexes~makeString("L", " "))
++  all = ""
++  do with index x item i over .Countdown~new(3)
++    all ||= x":"i" "
++  end
++  self~assertSame("1:3 2:2 3:1 ", all)
++
++-- the code of the error that a method raises
++::method codeOf
++  use strict arg object, name
++  signal on syntax
++  object~send(name)
++  return "no error"
++syntax:
++  return condition("o")~code
++
++
++::class "SupplierWithoutInit" subclass Supplier
++::method init
++
++::class "SupplierUsedBeforeInit" subclass Supplier
++::attribute code get
++::method init
++  expose code
++  use strict arg test, name
++  code = test~codeOf(self, name)
++  self~init:super(.Array~of("item"), .Array~of("index"))
++
++::class "Countdown" subclass Supplier
++::method init
++  expose n i
++  use strict arg n
++  i = 1
++::method available
++  expose n i
++  return i <= n
++::method item
++  expose n i
++  return n - i + 1
++::method index
++  expose i
++  return i
++::method next
++  expose i
++  i += 1
++
++
++::options all syntax
+
+Property changes on: ooRexx/base/class/Supplier.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
