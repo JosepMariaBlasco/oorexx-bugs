@@ -1,0 +1,52 @@
+Index: ooRexx/utilities/rexxc/rexxc.testGroup
+===================================================================
+--- a/ooRexx/utilities/rexxc/rexxc.testGroup	(revision 14317)
++++ b/ooRexx/utilities/rexxc/rexxc.testGroup	(working copy)
+@@ -213,6 +213,47 @@
+   return
+ 
+ 
++-- running a compiled program that is truncated crashed the interpreter; it
++-- must be error 3.903, or 3.905 if it is encoded and cannot be decoded
++-- (bug #2304)
++::method test_truncated
++  source = .TemporaryTestFile~new(self, "test_truncated.rex")~~create("return 42")
++  compiled = .TemporaryTestFile~new(self, "test_truncated.rexc")
++  truncated = .TemporaryTestFile~new(self, "test_truncated_cut.rexc")
++  do option over "-s", "-e -s"
++    address "" "rexxc" self~q(source~fullName) self~q(compiled~fullName) option with output stem o. error stem e.
++    self~assertRc(0, rc, "rexxc" option)
++    data = charin(compiled~fullName, 1, chars(compiled~fullName))
++    call stream compiled~fullName, "c", "close"
++    if option == "-s" then             -- more data after the end does no harm
++      self~assertSame(42, self~runData(truncated~fullName, data || "xx"), "with more data")
++    self~assertSame(42, self~runData(truncated~fullName, data), option)
++    -- a shorter one is not recognized as compiled, but taken as source
++    header = data~pos("@REXX") + option~contains("-e")~?(30, 6)
++    do length = header + 1 by 7 while length < data~length - 8
++      code = self~runData(truncated~fullName, data~left(length))
++      self~assertTrue(code == 3.903 | (option~contains("-e") & code == 3.905), option "cut at" length "of" data~length":" code)
++    end
++    -- without its last bytes, an encoded program can still be complete
++    if option == "-s" then
++      self~assertSame(3.903, self~runData(truncated~fullName, data~left(data~length - 1)), "without the last byte")
++  end
++  source~delete
++  compiled~delete
++  truncated~delete
++
++-- the result of a program in a file with this data, or its error code
++::method runData private
++  use strict arg name, data
++  call SysFileDelete name
++  call charout name, data
++  call stream name, "c", "close"
++  signal on syntax
++  return .routine~newFile(name)~call
++  syntax:
++  return condition("o")~code
++
++
+ -- [bugs:#2156]: the language level a compiled program requires is the
+ -- 5.0.0 level (6.05), so that older releases can run it, unless the program
+ -- uses a feature that came later: the GC built-in function and ::OPTIONS
