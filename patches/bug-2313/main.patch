@@ -1,0 +1,494 @@
+Index: interpreter/classes/BagClass.cpp
+===================================================================
+--- a/interpreter/classes/BagClass.cpp	(revision 14275)
++++ b/interpreter/classes/BagClass.cpp	(working copy)
+@@ -172,6 +172,7 @@
+  */
+ RexxObject *BagClass::hasItemRexx(RexxObject *value, RexxObject *index)
+ {
++    checkInitialized();
+     requiredArgument(value, ARG_ONE);
+ 
+     // index is optional, but if specified, it must be equal to value
+@@ -195,6 +196,7 @@
+  */
+ RexxObject *BagClass::removeItemRexx(RexxObject *value, RexxObject *index)
+ {
++    checkInitialized();
+     requiredArgument(value, ARG_ONE);
+ 
+     // index is optional, but if specified, it must be equal to value
+Index: interpreter/classes/DirectoryClass.cpp
+===================================================================
+--- a/interpreter/classes/DirectoryClass.cpp	(revision 14275)
++++ b/interpreter/classes/DirectoryClass.cpp	(working copy)
+@@ -190,6 +190,7 @@
+  */
+ SupplierClass *DirectoryClass::supplier()
+ {
++    checkInitialized();
+     // get the supplier for the base collection.
+     Protected<SupplierClass> supplier = contents->supplier();
+ 
+@@ -229,6 +230,7 @@
+  */
+ ArrayClass *DirectoryClass::allIndexes()
+ {
++    checkInitialized();
+     // get the base set
+     Protected<ArrayClass> indexes = contents->allIndexes();
+ 
+@@ -249,6 +251,7 @@
+  */
+ ArrayClass *DirectoryClass::allItems()
+ {
++    checkInitialized();
+     // get the base set
+     Protected<ArrayClass> itemArray = contents->allItems();
+     // have a method table? we need to run the methods an append to the result
+@@ -479,6 +482,7 @@
+  */
+ RexxInternalObject *DirectoryClass::setMethodRexx(RexxString *name, MethodClass *methodobj)
+ {
++    checkInitialized();
+     Protected<RexxString> entryname = stringArgument(name, "index")->upper();
+     if (methodobj != OREF_NULL)
+     {
+Index: interpreter/classes/ListClass.cpp
+===================================================================
+--- a/interpreter/classes/ListClass.cpp	(revision 14275)
++++ b/interpreter/classes/ListClass.cpp	(working copy)
+@@ -90,6 +90,17 @@
+ 
+ 
+ /**
++ * Raise error 98.901: the collection does not have its contents
++ * yet.  The INIT method of a subclass has used it before calling
++ * its superclass.
++ */
++void ListClass::notInitialized()
++{
++    reportException(Error_Execution_noinit, this);
++}
++
++
++/**
+  * The init method for this class.  This does delayed
+  * initialization of this object until a INIT message is
+  * received during initialization.
+@@ -175,6 +186,7 @@
+  */
+ RexxInternalObject *ListClass::copy()
+ {
++    checkInitialized();
+     // make a copy of ourself (also copies the object variables)
+     ListClass *newlist = (ListClass *)this->RexxObject::copy();
+     // copy the backing contents
+@@ -194,6 +206,7 @@
+  */
+ ListContents::ItemLink ListClass::validateIndex(RexxObject *index, size_t position)
+ {
++    checkInitialized();
+     // this is required
+     requiredArgument(index, position);
+ 
+@@ -452,6 +465,7 @@
+  */
+ RexxObject *ListClass::insertRexx(RexxObject *value, RexxObject *index)
+ {
++    checkInitialized();
+     // a list cannot hold an empty entry
+     requiredArgument(value, ARG_ONE);
+     // figure out where to insert.
+@@ -537,6 +551,7 @@
+  */
+ RexxObject *ListClass::appendRexx(RexxObject *value)
+ {
++    checkInitialized();
+     requiredArgument(value, ARG_ONE);
+     return new_integer(append(value));
+ }
+@@ -576,6 +591,7 @@
+  */
+ RexxObject *ListClass::firstItemRexx()
+ {
++    checkInitialized();
+     return resultOrNil(firstItem());
+ }
+ 
+@@ -598,6 +614,7 @@
+  */
+ RexxObject *ListClass::lastItemRexx()
+ {
++    checkInitialized();
+     return resultOrNil(lastItem());
+ }
+ 
+@@ -621,6 +638,7 @@
+  */
+ RexxObject *ListClass::firstRexx()
+ {
++    checkInitialized();
+     return indexObject(firstIndex());
+ }
+ 
+@@ -644,6 +662,7 @@
+  */
+ RexxObject *ListClass::lastRexx()
+ {
++    checkInitialized();
+     return indexObject(lastIndex());
+ }
+ 
+@@ -780,6 +799,7 @@
+  */
+ ArrayClass *ListClass::allItems()
+ {
++    checkInitialized();
+     return contents->allItems();
+ }
+ 
+@@ -791,6 +811,7 @@
+  */
+ RexxObject *ListClass::emptyRexx()
+ {
++    checkInitialized();
+     empty();
+     return this;          // return receiving Array
+ }
+@@ -812,6 +833,7 @@
+  */
+ RexxObject *ListClass::isEmptyRexx()
+ {
++    checkInitialized();
+     return booleanObject(isEmpty());
+ }
+ 
+@@ -835,6 +857,7 @@
+  */
+ ArrayClass *ListClass::allIndexes()
+ {
++    checkInitialized();
+     return contents->allIndexes();
+ }
+ 
+@@ -849,6 +872,7 @@
+  */
+ RexxObject *ListClass::indexRexx(RexxObject *target)
+ {
++    checkInitialized();
+     // we require the index to be there.
+     requiredArgument(target, ARG_ONE);
+ 
+@@ -880,6 +904,7 @@
+  */
+ RexxObject *ListClass::hasItemRexx(RexxObject *target)
+ {
++    checkInitialized();
+     // we require the index to be there.
+     requiredArgument(target, ARG_ONE);
+     return booleanObject(contents->hasItem(target));
+@@ -908,6 +933,7 @@
+  */
+ RexxInternalObject *ListClass::removeItemRexx(RexxObject *target)
+ {
++    checkInitialized();
+     // we require the index to be there.
+     requiredArgument(target, ARG_ONE);
+ 
+@@ -935,6 +961,7 @@
+  */
+ SupplierClass *ListClass::supplier()
+ {
++    checkInitialized();
+     return contents->supplier();
+ }
+ 
+@@ -946,6 +973,7 @@
+  */
+ RexxObject *ListClass::itemsRexx()
+ {
++    checkInitialized();
+     return new_integer(items());
+ }
+ 
+Index: interpreter/classes/ListClass.hpp
+===================================================================
+--- a/interpreter/classes/ListClass.hpp	(revision 14275)
++++ b/interpreter/classes/ListClass.hpp	(working copy)
+@@ -134,6 +134,10 @@
+ 
+     // internal support methods
+     void initialize(size_t capacity = DefaultListSize);
++    // check that the superclass's INIT method has been called.  Only the methods
++    // that Rexx code can call need it.
++    inline void checkInitialized() { if (contents == OREF_NULL) { notInitialized(); } }
++    void notInitialized();
+     ListContents::ItemLink validateIndex(RexxObject *index, size_t position);
+     ListContents::ItemLink validateInsertionIndex(RexxObject *index, size_t position);
+     ListContents::ItemLink requiredIndex(RexxObject *index, size_t position);
+Index: interpreter/classes/RelationClass.cpp
+===================================================================
+--- a/interpreter/classes/RelationClass.cpp	(revision 14275)
++++ b/interpreter/classes/RelationClass.cpp	(working copy)
+@@ -159,6 +159,7 @@
+  */
+ SupplierClass *RelationClass::supplierRexx(RexxObject *index)
+ {
++    checkInitialized();
+     return contents->supplier(index);
+ }
+ 
+@@ -173,6 +174,7 @@
+  */
+ RexxObject *RelationClass::itemsRexx(RexxObject *index)
+ {
++    checkInitialized();
+     return new_integer(contents->items(index));
+ }
+ 
+@@ -187,6 +189,7 @@
+  */
+ RexxObject *RelationClass::removeItemRexx(RexxObject *value, RexxObject *index)
+ {
++    checkInitialized();
+     requiredArgument(value,ARG_ONE);
+     return resultOrNil(contents->removeItem(value, index));
+ }
+@@ -203,6 +206,7 @@
+  */
+ RexxObject *RelationClass::hasItemRexx(RexxObject *value, RexxObject *index)
+ {
++    checkInitialized();
+     requiredArgument(value, ARG_ONE);
+     return booleanObject(contents->hasItem(value, index));
+ }
+@@ -217,6 +221,7 @@
+  */
+ ArrayClass *RelationClass::allIndexRexx(RexxObject *value)
+ {
++    checkInitialized();
+     requiredArgument(value, ARG_ONE);
+     return contents->allIndex(value);
+ }
+@@ -231,6 +236,7 @@
+  */
+ ArrayClass *RelationClass::allAt(RexxObject *index)
+ {
++    checkInitialized();
+     requiredArgument(index, ARG_ONE);
+     return contents->getAll(index);
+ }
+@@ -246,6 +252,7 @@
+  */
+ ArrayClass *RelationClass::removeAll(RexxObject *index)
+ {
++    checkInitialized();
+     requiredArgument(index, ARG_ONE);
+     return contents->removeAll(index);
+ }
+Index: interpreter/classes/support/HashCollection.cpp
+===================================================================
+--- a/interpreter/classes/support/HashCollection.cpp	(revision 14275)
++++ b/interpreter/classes/support/HashCollection.cpp	(working copy)
+@@ -51,6 +51,17 @@
+ 
+ 
+ /**
++ * Raise error 98.901: the collection does not have its contents
++ * yet.  The INIT method of a subclass has used it before calling
++ * its superclass.
++ */
++void HashCollection::notInitialized()
++{
++    reportException(Error_Execution_noinit, this);
++}
++
++
++/**
+  * The init method for the base.  This does delayed
+  * initialization of this object until a INIT message is
+  * received during initialization.
+@@ -236,6 +247,7 @@
+  */
+ RexxInternalObject *HashCollection::copy()
+ {
++    checkInitialized();
+     // make a copy of the base object
+     Protected<HashCollection> newObj = (HashCollection *)RexxObject::copy();
+     // and copy the contents as well
+@@ -316,6 +328,7 @@
+  */
+ RexxObject *HashCollection::removeRexx(RexxObject *index)
+ {
++    checkInitialized();
+     // validate the argument for this collection type
+     validateIndex(index);
+ 
+@@ -348,6 +361,7 @@
+  */
+ ArrayClass *HashCollection::allAtRexx(RexxObject *index)
+ {
++    checkInitialized();
+     validateIndex(index);
+     return contents->getAll(index);
+ }
+@@ -365,6 +379,7 @@
+  */
+ RexxObject *HashCollection::getRexx(RexxObject *index)
+ {
++    checkInitialized();
+     validateIndex(index);
+     return resultOrNil(get(index));
+ }
+@@ -399,6 +414,7 @@
+  */
+ RexxObject *HashCollection::putRexx(RexxObject *item, RexxObject *index)
+ {
++    checkInitialized();
+     // validate both the index and value
+     validateValueIndex(item, index);
+ 
+@@ -533,6 +549,7 @@
+  */
+ RexxObject *HashCollection::hasIndexRexx(RexxObject *index)
+ {
++    checkInitialized();
+     validateIndex(index);
+     return booleanObject(hasIndex(index));
+ }
+@@ -562,6 +579,7 @@
+  */
+ RexxObject *HashCollection::indexRexx(RexxObject *target)
+ {
++    checkInitialized();
+     // required argument
+     requiredArgument(target, ARG_ONE);
+     // retrieve this from the hash table
+@@ -594,6 +612,7 @@
+  */
+ RexxObject *HashCollection::removeItemRexx(RexxObject *target)
+ {
++    checkInitialized();
+     // required argument
+     requiredArgument(target, ARG_ONE);
+     // the actual target class may use different semantics for this.
+@@ -624,6 +643,7 @@
+  */
+ RexxObject *HashCollection::hasItemRexx(RexxObject *target)
+ {
++    checkInitialized();
+     requiredArgument(target, ARG_ONE);
+     return booleanObject(hasItem(target));
+ }
+@@ -649,6 +669,7 @@
+  */
+ SupplierClass *HashCollection::supplier()
+ {
++    checkInitialized();
+     return contents->supplier();
+ }
+ 
+@@ -660,6 +681,7 @@
+  */
+ ArrayClass *HashCollection::allItems()
+ {
++    checkInitialized();
+     return contents->allItems();
+ }
+ 
+@@ -671,6 +693,7 @@
+  */
+ ArrayClass *HashCollection::allIndexes()
+ {
++    checkInitialized();
+     return contents->allIndexes();
+ }
+ 
+@@ -681,6 +704,7 @@
+  */
+ ArrayClass *HashCollection::uniqueIndexes()
+ {
++    checkInitialized();
+     return contents->uniqueIndexes();
+ }
+ 
+@@ -692,6 +716,7 @@
+  */
+ RexxObject *HashCollection::emptyRexx()
+ {
++    checkInitialized();
+     contents->empty();
+     return this;          // return receiving Array
+ }
+@@ -715,6 +740,7 @@
+  */
+ RexxObject *HashCollection::isEmptyRexx()
+ {
++    checkInitialized();
+     return booleanObject(contents->isEmpty());
+ }
+ 
+@@ -727,6 +753,7 @@
+  */
+ RexxObject *HashCollection::itemsRexx()
+ {
++    checkInitialized();
+     return new_integer(items());
+ }
+ 
+@@ -893,6 +920,7 @@
+  */
+ RexxObject *StringHashCollection::entryRexx(RexxObject *entryName)
+ {
++    checkInitialized();
+     // validate the index item and let entry handle it (entry
+     // also takes care of the uppercase)
+     validateIndex(entryName);
+@@ -912,6 +940,7 @@
+  */
+ RexxObject *StringHashCollection::removeEntryRexx(RexxObject *entryName)
+ {
++    checkInitialized();
+     // validate the index item and let entry handle it (entry
+     // also takes care of the uppercase)
+     validateIndex(entryName);
+@@ -929,6 +958,7 @@
+  */
+ RexxObject *StringHashCollection::hasEntryRexx(RexxObject *entryName)
+ {
++    checkInitialized();
+     validateIndex(entryName);
+     // get as an uppercase string
+     return booleanObject(hasEntry((RexxString *)entryName));
+@@ -945,6 +975,7 @@
+  */
+ RexxObject *StringHashCollection::setEntryRexx(RexxObject *entryName, RexxObject *entryObj)
+ {
++    checkInitialized();
+     // validate the argument and perform the base operation
+     validateIndex(entryName);
+     setEntry((RexxString *)entryName, entryObj);
+@@ -965,6 +996,7 @@
+  */
+ RexxObject *StringHashCollection::unknownRexx(RexxString *message, ArrayClass *arguments)
+ {
++    checkInitialized();
+     Protected<RexxString> messageName = stringArgument(message, ARG_ONE);
+     Protected<ArrayClass> argumentList = arrayArgument(arguments, ARG_TWO);
+ 
+Index: interpreter/classes/support/HashCollection.hpp
+===================================================================
+--- a/interpreter/classes/support/HashCollection.hpp	(revision 14275)
++++ b/interpreter/classes/support/HashCollection.hpp	(working copy)
+@@ -71,6 +71,10 @@
+     virtual bool requiresRehash() { return true; }
+ 
+     void initialize(size_t capacity = DefaultTableSize);
++    // check that the superclass's INIT method has been called.  Only the methods
++    // that Rexx code can call need it.
++    inline void checkInitialized() { if (contents == OREF_NULL) { notInitialized(); } }
++    void notInitialized();
+     void copyValues();
+     void expandContents();
+     void expandContents(size_t capacity );

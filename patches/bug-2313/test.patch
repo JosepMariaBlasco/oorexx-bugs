@@ -1,0 +1,69 @@
+Index: ooRexx/base/class/CollectionMethods.testGroup
+===================================================================
+--- a/ooRexx/base/class/CollectionMethods.testGroup	(revision 14275)
++++ b/ooRexx/base/class/CollectionMethods.testGroup	(working copy)
+@@ -173,5 +173,64 @@
+     self~assertSame(c, c~~empty)                           -- classic style
+     self~assertSame(c, c~empty)                            -- new style
+ 
++-- the INIT of a subclass uses the collection before it calls the superclass:
++-- error 98.901, not a crash
++::method test_collection_used_before_init
++  if self~collection == .Queue then return                 -- a Queue can be used
++  early = self~collection~subclass("Early")
++  early~define("INIT", .Array~of( -
++    "expose code", -
++    "use strict arg name, args", -
++    "signal on syntax", -
++    "self~sendWith(name, args)", -
++    "code = 'no error'", -
++    "signal ready", -
++    "syntax: code = condition('o')~code", -
++    "ready: self~init:super"))
++  early~define("CODE", "expose code; return code")
+ 
++  none = .Array~new
++  one  = .Array~of("1")
++  two  = .Array~of("1", "1")
++  tests = .Array~of(("[]", one), ("[]=", two), ("AT", one), ("PUT", two), -
++    ("HASINDEX", one), ("HASITEM", one), ("INDEX", one), ("REMOVE", one), -
++    ("REMOVEITEM", one), ("ITEMS", none), ("ISEMPTY", none), ("EMPTY", none), -
++    ("ALLITEMS", none), ("ALLINDEXES", none), ("MAKEARRAY", none), -
++    ("SUPPLIER", none), ("COPY", none))
++  c = self~collection~new
++  if c~isA(.List) then
++    tests~appendAll(.Array~of(("APPEND", one), ("INSERT", one), ("DELETE", one), -
++      ("INSERT", .Array~of("1", .nil)), ("SECTION", one), ("FIRST", none), -
++      ("LAST", none), ("FIRSTITEM", none), ("LASTITEM", none), ("NEXT", one), -
++      ("PREVIOUS", one)))
++  if c~isA(.Directory) | c~isA(.StringTable) then
++    tests~appendAll(.Array~of(("ENTRY", one), ("HASENTRY", one), -
++      ("SETENTRY", two), ("REMOVEENTRY", one), ("X", none), ("X=", one)))
++  if c~isA(.Directory) then
++    tests~append(.Array~of("SETMETHOD", .Array~of("X", "return 1")))
++  if c~isA(.Relation) then
++    tests~appendAll(.Array~of(("ALLAT", one), ("ALLINDEX", one), -
++      ("REMOVEALL", one), ("UNIQUEINDEXES", none), ("ITEMS", one), -
++      ("SUPPLIER", one), ("HASITEM", two), ("REMOVEITEM", two)))
++
++  do test over tests
++    c = early~new(test[1], test[2])
++    self~assertSame(98.901, c~code, test[1])
++    self~assertTrue(c~isEmpty, test[1])                    -- and it is good now
++  end
++
++-- an INIT that never calls the superclass is not an error
++::method test_collection_superclass_init_not_called
++  noInit = self~collection~subclass("NoInit")
++  noInit~define("INIT", "nop")
++  c = noInit~new
++  self~assertTrue(c~isEmpty)
++  self~assertSame(0, c~items)
++  self~assertSame(0, c~allItems~items)
++  if c~isA(.OrderedCollection) then c~append("1")
++  else c~put("1", "1")
++  self~assertSame(1, c~items)
++  self~assertTrue(c~hasItem("1"))
++
++
+ ::options novalue error
