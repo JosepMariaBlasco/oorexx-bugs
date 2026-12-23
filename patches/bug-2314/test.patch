@@ -1,0 +1,48 @@
+Index: ooRexx/API/oo/METHOD.testGroup
+===================================================================
+--- a/ooRexx/API/oo/METHOD.testGroup	(revision 14310)
++++ b/ooRexx/API/oo/METHOD.testGroup	(working copy)
+@@ -451,6 +451,15 @@
+   self~expectSyntax('88.907')
+   tester~TestInt64Arg('-9223372036854775809')
+ 
++-- bug #2314: a number between -1 and 0 that rounds to -1 lost its sign
++::method test_negative_rounds_to_minus_1
++  tester = .METHODtester~new
++  nines = '9'~copies(25)
++  self~assertSame(-1, tester~TestInt64Arg('-0.'nines))
++  self~assertSame(1, tester~TestInt64Arg('0.'nines))
++  self~assertSame(-1, tester~TestWholeNumberArg('-0.'nines))
++  self~assertSame(1, tester~TestWholeNumberArg('0.'nines))
++
+ -- test uint64_t
+ ::method 'testuint6401'
+   tester = .METHODtester~new
+Index: ooRexx/base/expressions/EXPONENT.testGroup
+===================================================================
+--- a/ooRexx/base/expressions/EXPONENT.testGroup	(revision 14310)
++++ b/ooRexx/base/expressions/EXPONENT.testGroup	(working copy)
+@@ -492,5 +492,23 @@
+    Numeric Digits 3
+    self~assertSame(3 ** 1.05, 3)
+ 
++-- bug #2314: an exponent between -1 and 0 that rounds to -1 lost its sign
++::method test_negative_exponent_rounds_to_minus_1
++   self~assertSame(0.5, 2 ** '-0.9999999999')
++   self~assertSame(0.1, 10 ** '-0.9999999999')
++   self~assertSame(0.5, 2 ** '-0.99999999995')
++   self~assertSame(0.5, 2 ** '-1.0000000001')
++   self~assertSame(0.125, 2 ** '-2.9999999999')
++   -- the positive ones have always worked
++   self~assertSame(2, 2 ** '0.9999999999')
++   Numeric Digits 1
++   self~assertSame(0.5, 2 ** '-0.99')
+ 
++-- all the digits count, so this is not a whole number
++::method test_negative_exponent_not_rounded
++   self~expectSyntax(26.8)
++   Numeric Digits 10
++   x = 2 ** '-0.9999999999'
++
++
+ ::options novalue error
