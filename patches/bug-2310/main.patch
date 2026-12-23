@@ -1,0 +1,30 @@
+Index: interpreter/memory/RexxMemory.cpp
+===================================================================
+--- a/interpreter/memory/RexxMemory.cpp	(revision 14275)
++++ b/interpreter/memory/RexxMemory.cpp	(working copy)
+@@ -815,14 +815,22 @@
+         return false;
+     }
+ 
++    // the stored size is the size of the whole file, and includes the size
++    // itself, which we have read already
++    if (bytesRead != sizeof(imageSize) || imageSize <= sizeof(imageSize))
++    {
++        Interpreter::logicError("the image is not valid");
++    }
++    imageSize -= sizeof(imageSize);
++
+     // Create new segment for image
+     imageBuffer = (char *)memoryObject.allocateImageBuffer(imageSize);
+     // Create an object the size of the
+     // image. We will be overwriting the
+     // object header.
+-    // read in the image, store the
+-    // the size read
+-    if (!image.read(imageBuffer, imageSize, imageSize))
++    // read in the image.  A short read is not an
++    // error for read(), so check the size too.
++    if (!image.read(imageBuffer, imageSize, bytesRead) || bytesRead != imageSize)
+     {
+         Interpreter::logicError("could not read in the image");
+     }
