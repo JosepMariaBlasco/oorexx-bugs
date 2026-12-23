@@ -1,0 +1,168 @@
+Index: extensions/rxsock/rxsock.cpp
+===================================================================
+--- a/extensions/rxsock/rxsock.cpp	(revision 14312)
++++ b/extensions/rxsock/rxsock.cpp	(working copy)
+@@ -59,6 +59,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <limits.h>
+ 
+ #include <ctype.h>
+ #include <setjmp.h>
+@@ -169,14 +170,17 @@
+ 
+ /*------------------------------------------------------------------
+  * convert a stem variable to an array of ints
++ *
++ * Returns false, with no array, if an item is not a number that a
++ * socket can have: a whole number, not negative, that fits in an int.
+  *------------------------------------------------------------------*/
+-void stemToIntArray(RexxCallContext *context, RexxObjectPtr stemSource, int &count, int *&arr)
++bool stemToIntArray(RexxCallContext *context, RexxObjectPtr stemSource, int &count, int *&arr)
+ {
+     StemManager stem(context);
+ 
+     if (!stem.resolveStem(stemSource))
+     {
+-        return;
++        return true;
+     }
+ 
+     // set initial values
+@@ -187,7 +191,7 @@
+     RexxObjectPtr countObj = stem.getValue((size_t)0);
+     if ( countObj == NULLOBJECT )
+     {
+-        return;
++        return true;
+     }
+ 
+     // try to convert this
+@@ -194,7 +198,7 @@
+     wholenumber_t temp;
+     if (!context->WholeNumber(countObj, &temp))
+     {
+-        return;
++        return true;
+     }
+ 
+     /*---------------------------------------------------------------
+@@ -203,7 +207,7 @@
+     arr = (int *)malloc(sizeof(int) * temp);
+     if (arr == NULL)
+     {
+-        return;
++        return true;
+     }
+ 
+     count = (int)temp;
+@@ -215,15 +219,16 @@
+     {
+         countObj = stem.getValue(i + 1);
+ 
+-        if (!context->ObjectToWholeNumber(countObj, &temp))
++        if (countObj == NULLOBJECT || !context->ObjectToWholeNumber(countObj, &temp) || temp < 0 || temp > INT_MAX)
+         {
+             free(arr);
+             arr = NULL;
+-            return;
++            count = 0;
++            return false;
+         }
+         arr[i]  = (int)temp;
+     }
+-    return;
++    return true;
+ }
+ 
+ /*------------------------------------------------------------------
+Index: extensions/rxsock/rxsock.h
+===================================================================
+--- a/extensions/rxsock/rxsock.h	(revision 14312)
++++ b/extensions/rxsock/rxsock.h	(working copy)
+@@ -64,9 +64,10 @@
+ void stripBlanks(char *string);
+ 
+ /*------------------------------------------------------------------
+- * convert a stem variable to an array of ints
++ * convert a stem variable to an array of ints (false: an item is
++ * not a number that a socket can have)
+  *------------------------------------------------------------------*/
+-void stemToIntArray(RexxCallContext *context, RexxObjectPtr stem, int &count, int *&arr);
++bool stemToIntArray(RexxCallContext *context, RexxObjectPtr stem, int &count, int *&arr);
+ 
+ /*------------------------------------------------------------------
+  * convert an array of ints to a stem variable
+Index: extensions/rxsock/rxsockfn.cpp
+===================================================================
+--- a/extensions/rxsock/rxsockfn.cpp	(revision 14312)
++++ b/extensions/rxsock/rxsockfn.cpp	(working copy)
+@@ -931,7 +931,24 @@
+ 
+ /*-/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\-*/
+ /*-\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/-*/
++#if !defined(WIN32)
+ /*------------------------------------------------------------------
++ * check that socket numbers can be used in an fd_set
++ *------------------------------------------------------------------*/
++static bool fitInFdSet(int count, const int *sockets)
++{
++    for (int i = 0; i < count; i++)
++    {
++        if (sockets[i] >= FD_SETSIZE)
++        {
++            return false;
++        }
++    }
++    return true;
++}
++#endif
++
++/*------------------------------------------------------------------
+  *  select()
+  *------------------------------------------------------------------*/
+ RexxRoutine4(int, SockSelect, OPTIONAL_RexxObjectPtr, array1, OPTIONAL_RexxObjectPtr, array2, OPTIONAL_RexxObjectPtr, array3, OPTIONAL_float, timeout)
+@@ -974,10 +991,39 @@
+     /*---------------------------------------------------------------
+      * get arrays of sockets
+      *---------------------------------------------------------------*/
+-    stemToIntArray(context, array1, rCount, rArray);
+-    stemToIntArray(context, array2, wCount, wArray);
+-    stemToIntArray(context, array3, eCount, eArray);
++    bool validItems = stemToIntArray(context, array1, rCount, rArray) &&
++                      stemToIntArray(context, array2, wCount, wArray) &&
++                      stemToIntArray(context, array3, eCount, eArray);
+ 
++    // An item that cannot be a socket is an error, as a socket that is not open
++    if (!validItems)
++    {
++        free(rArray);
++        free(wArray);
++        free(eArray);
++#if defined(WIN32)
++        WSASetLastError(WSAENOTSOCK);
++#else
++        errno = ENOTSOCK;
++#endif
++        setErrno(context, false);
++        return -1;
++    }
++
++#if !defined(WIN32)
++    // On Unix, an fd_set only has room for the numbers below FD_SETSIZE, and
++    // FD_SET() does not check that
++    if (!fitInFdSet(rCount, rArray) || !fitInFdSet(wCount, wArray) || !fitInFdSet(eCount, eArray))
++    {
++        free(rArray);
++        free(wArray);
++        free(eArray);
++        errno = EINVAL;
++        setErrno(context, false);
++        return -1;
++    }
++#endif
++
+ /*------------------------------------------------------------------
+  * unix-specific stuff
+  *------------------------------------------------------------------*/
