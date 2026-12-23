@@ -1,0 +1,16 @@
+Index: ooRexx/base/class/RexxQueue.testGroup
+===================================================================
+--- a/ooRexx/base/class/RexxQueue.testGroup	(revision 14268)
++++ b/ooRexx/base/class/RexxQueue.testGroup	(working copy)
+@@ -622,6 +622,11 @@
+   self~expectSyntax(98.901) -- Object "a C" was not correctly initialized
+   say .c~new~queued
+ 
++::method test_not_initialized_empty
++  -- EMPTY was the only method that did not check this: it crashed
++  self~expectSyntax(98.901) -- Object "a C" was not correctly initialized
++  .c~new~empty
++
+   ::class c subclass RexxQueue
+   ::method init
+ 
