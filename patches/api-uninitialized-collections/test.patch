@@ -1,0 +1,59 @@
+--- a/ooRexx/API/oo/METHOD.testGroup	2026-12-23 17:59:48.491360867 +0100
++++ b/ooRexx/API/oo/METHOD.testGroup	2026-12-23 17:59:48.500565138 +0100
+@@ -1647,6 +1647,30 @@
+   d = .directory~new
+   x = tester~TestStringTableRemove(d, "abc")
+ 
++-- the INIT of a subclass gives the collection to native code before it calls
++-- the superclass: error 98.901, not a crash (as in Rexx, bug #2313).
++-- The AT and REMOVE methods of the tester raise their own 88.900 when they get
++-- no value
++::method TestCollectionUsedBeforeInit
++  tests = .array~of( -
++    (.Directory, "TestDirectoryPut", .array~of(1, "abc"), 98.901), -
++    (.Directory, "TestDirectoryAt", .array~of("abc"), 88.900), -
++    (.Directory, "TestDirectoryRemove", .array~of("abc"), 88.900), -
++    (.StringTable, "TestStringTablePut", .array~of(1, "abc"), 98.901), -
++    (.StringTable, "TestStringTableAt", .array~of("abc"), 88.900), -
++    (.StringTable, "TestStringTableRemove", .array~of("abc"), 88.900))
++  do test over tests
++    c = earlyCollection(test[1], test[2], test[3])
++    self~assertSame(test[4], c~code, test[2])
++    c["ABC"] = 1                           -- and it is good now
++    self~assertSame(1, c["ABC"], test[2])
++  end
++  -- TestDecodeCondition clears the condition, and reports that there was one
++  c = earlyCollection(.Directory, "TestDecodeCondition", .array~new)
++  self~assertSame("no error", c~code)
++  self~assertSame(.nil, c~answer[1])
++  self~assertTrue(c~answer[6])
++
+ ::method TestIsInstanceOf01
+   tester = .METHODTester~new
+   self~assertTrue(tester~TestIsInstanceOf("abc", .String))
+@@ -4136,6 +4160,25 @@
+   halt:
+   return condition('o')
+ 
++-- a collection whose INIT calls a native method with itself, and then the
++-- INIT of its superclass
++::routine earlyCollection
++  use strict arg class, name, args
++  early = class~subclass("Early")
++  early~define("INIT", .array~of( -
++    "expose code answer", -
++    "use strict arg tester, name, args", -
++    "signal on syntax", -
++    "code = 'no error'", -
++    "tester~sendWith(name, .array~of(self)~~appendAll(args))", -
++    "if var('RESULT') then answer = result", -
++    "signal ready", -
++    "syntax: code = condition('o')~code", -
++    "ready: self~init:super"))
++  early~define("CODE", "expose code; return code")
++  early~define("ANSWER", "expose answer; return answer")
++  return early~new(.METHODTester~new, name, args)
++
+ ::routine rco_nomethodCondition
+   signal on nomethod
+   .object~new~noSuchMethod

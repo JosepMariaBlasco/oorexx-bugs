@@ -1,0 +1,60 @@
+--- a/interpreter/api/ThreadContextStubs.cpp	2026-12-23 17:59:36.350699082 +0100
++++ b/interpreter/api/ThreadContextStubs.cpp	2026-12-23 17:59:36.355770563 +0100
+@@ -1211,6 +1211,7 @@
+     try
+     {
+         Protected<RexxString> index = new_string(i);
++        ((DirectoryClass *)t)->checkInitialized();
+         ((DirectoryClass *)t)->put((RexxObject *)o, index);
+     }
+     catch (NativeActivation *)
+@@ -1224,6 +1225,7 @@
+     try
+     {
+         Protected<RexxString> index = new_string(i);
++        ((DirectoryClass *)t)->checkInitialized();
+         return context.ret(((DirectoryClass *)t)->get(index));
+     }
+     catch (NativeActivation *)
+@@ -1238,6 +1240,7 @@
+     try
+     {
+         Protected<RexxString> index = new_string(i);
++        ((DirectoryClass *)t)->checkInitialized();
+         return context.ret(((DirectoryClass *)t)->remove(index));
+     }
+     catch (NativeActivation *)
+@@ -1278,6 +1281,7 @@
+     try
+     {
+         Protected<RexxString> index = new_string(i);
++        ((StringTable *)t)->checkInitialized();
+         ((StringTable *)t)->put((RexxObject *)o, index);
+     }
+     catch (NativeActivation *)
+@@ -1291,6 +1295,7 @@
+     try
+     {
+         Protected<RexxString> index = new_string(i);
++        ((StringTable *)t)->checkInitialized();
+         return context.ret(((StringTable *)t)->get(index));
+     }
+     catch (NativeActivation *)
+@@ -1305,6 +1310,7 @@
+     try
+     {
+         Protected<RexxString> index = new_string(i);
++        ((StringTable *)t)->checkInitialized();
+         return context.ret(((StringTable *)t)->remove(index));
+     }
+     catch (NativeActivation *)
+--- a/interpreter/runtime/Interpreter.cpp	2026-12-23 17:59:36.354586791 +0100
++++ b/interpreter/runtime/Interpreter.cpp	2026-12-23 17:59:36.358661446 +0100
+@@ -584,6 +584,7 @@
+ void Interpreter::decodeConditionData(DirectoryClass *conditionObj, RexxCondition *condData)
+ {
+     memset(condData, 0, sizeof(RexxCondition));
++    conditionObj->checkInitialized();
+     RexxString *conditionName = (RexxString *)conditionObj->get(GlobalNames::CONDITION);
+     condData->conditionName = (RexxStringObject)conditionName;
+ 
