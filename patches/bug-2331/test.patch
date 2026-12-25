@@ -1,0 +1,165 @@
+--- a/ooRexx/API/oo/FUNCTION.testGroup
++++ b/ooRexx/API/oo/FUNCTION.testGroup
+@@ -1365,6 +1365,18 @@
+     self~assertSame("thrown", c~description)
+   end
+ 
++-- the redirection ends too when a REDIRECTING handler ends with an error (bug
++-- #2331): the stem is also the input, so it was not touched
++::method test_AddCommandEnvironment_throw_redirecting_output
++  call TestAddCommandEnvironment "rc-throw-r", "throw-redirecting"
++  s.0 = 2; s.1 = "a"; s.2 = "b"
++  do
++    address "rc-throw-r" "USER BOOM" with input stem s. output stem s.
++    self~fail("not thrown")
++  catch user boom
++    self~assertSame(0, s.0)
++  end
++
+ ::method test_AddCommandEnvironment_throw_error
+   -- ... a thrown ERROR too: it is not the command's ERROR, which stops at
+   -- the issuer; the code that catches it gets its RC
+--- a/ooRexx/base/class/CommandHandler.testGroup
++++ b/ooRexx/base/class/CommandHandler.testGroup
+@@ -677,6 +677,102 @@
+   self~assertSame("40.1 1", out.1)
+ 
+ 
++-- what a handler wrote before it ended with a condition is not lost (bug #2331)
++::method test_output_kept_after_condition
++  do how over "HALT", "USER", "SYNTAX", "THROW"
++    -- the same stem, array and stream as input and output: the output is
++    -- written when the command ends
++    s. = "-"; s.0 = 2; s.1 = "a"; s.2 = "b"
++    self~assertSame(how, outputBefore(how "LINEOUT", s., s.), how)
++    self~assertSame("1 out -", s.0 s.1 s.2, how)
++    a = .array~of("a", "b")
++    self~assertSame(how, outputBefore(how "LINEOUT", a, a), how)
++    self~assertSame("out", a~makeString("L", ","), how)
++    -- what charout left without a line end, in any target
++    o = .array~new
++    self~assertSame(how, outputBefore(how "CHAROUT", a, o), how)
++    self~assertSame("out", o~makeString("L", ","), how)
++  end
++
++::method test_error_kept_after_condition
++  .CommandHandler~register("t", .CHEnds~new)
++  s.0 = 2; s.1 = "a"; s.2 = "b"
++  signal on user boom
++  address t "USER ERROR" with input stem s. error stem s.
++  self~fail("no condition")
++boom:
++  self~assertSame("1 err", s.0 s.1)
++
++::method test_stream_closed_after_condition
++  -- the output stream is written and closed: another one can replace the file
++  .CommandHandler~register("t", .CHEnds~new)
++  file = .File~new("CommandHandler_2331.tmp")
++  do how over "HALT", "USER", "SYNTAX"
++    do
++      address t how "LINEOUT" with output stream (file~absolutePath)
++      self~fail("no condition")
++    catch halt
++      nop
++    catch user boom
++      nop
++    catch syntax
++      nop
++    end
++    self~assertSame("out", .File~readLines(file)~makeString("L", ","), how)
++    self~assertTrue(file~delete, how)
++  end
++
++::method test_condition_wins_over_error_in_output
++  -- an error while the output is written doesn't replace the condition
++  self~assertSame("SYNTAX 42.3", outputBefore("SYNTAX CHAROUT", .array~new, .CHFails~new, .true))
++  self~assertSame("USER", outputBefore("USER CHAROUT", .array~new, .CHFails~new))
++
++::method test_condition_garbage_collection
++  -- the frames of the handler are not there for a collection that comes
++  -- while its output is written
++  do i = 1 to 40
++    out = .CHAllocates~new
++    self~assertSame("SYNTAX 42.3", outputBefore("SYNTAX CHAROUT", .array~new, out, .true))
++    self~assertSame("out", out[1])
++    out = .CHAllocates~new
++    self~assertSame("USER", outputBefore("USER CHAROUT", .array~new, out))
++    self~assertSame("out", out[1])
++    -- a condition that the issuer doesn't trap
++    out = .CHAllocates~new
++    self~assertSame(42.3, outputUntrapped(out))
++    self~assertSame("out", out[1])
++  end
++
++-- the condition a command of CHEnds ends with
++::routine outputBefore
++  use arg command, in, out, code = .false
++  .CommandHandler~register("t", .CHEnds~new)
++  do
++    address t command with input using (in) output using (out)
++    return "none"
++  catch c = halt
++    return "HALT"
++  catch c = user boom
++    if c~thrown then return "THROW"
++    return "USER"
++  catch c = syntax
++    if code then return "SYNTAX" c~code
++    return "SYNTAX"
++  end
++
++::routine outputUntrapped
++  use arg out
++  signal on syntax
++  call issue out
++  return "none"
++syntax:
++  return condition("o")~code
++
++::routine issue
++  use arg out
++  address t "SYNTAX CHAROUT" with output using (out)
++
++
+ -- the handlers ----------------------------------------------------------------
+ 
+ ::class CHT subclass CommandHandler
+@@ -926,3 +1022,38 @@
+   result = below~command(command, caller)
+   if command~word(1) == "RETURN" then return "forwarded" result
+   return result
++
++
++-- writes, and ends with a condition
++::class CHEnds inherit CommandHandler
++::method command
++  use arg command, caller
++  parse var command how where
++  select case where
++    when "LINEOUT" then caller~output~lineout("out")
++    when "CHAROUT" then caller~output~charout("out")
++    when "ERROR" then caller~error~charout("err")
++  end
++  select case how
++    when "HALT" then raise halt return 1
++    when "USER" then raise user boom return 1
++    when "THROW" then throw user boom
++    when "SYNTAX" then x = 1 / 0
++  end
++
++
++-- as output: an error for each line
++::class CHFails subclass Array
++::method append
++  raise syntax 93.900 array("append failed")
++
++
++-- as output: needs a lot of storage
++::class CHAllocates subclass Array
++::method append
++  use arg line
++  do 50
++    a = .array~new(200)
++    a~append(copies("x", 1000))
++  end
++  self~append:super(line)
