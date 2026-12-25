@@ -1,0 +1,232 @@
+Index: interpreter/classes/ObjectClass.hpp
+===================================================================
+--- a/interpreter/classes/ObjectClass.hpp	(revision 14357)
++++ b/interpreter/classes/ObjectClass.hpp	(working copy)
+@@ -141,7 +141,7 @@
+      inline void setHasUninit() { flags |= HasUninit; }
+      inline void clearHasUninit() { flags &= ~HasUninit; }
+      inline bool isDeadObject() { return (flags & DeadObject) != 0; }
+-     inline void setDeadObject() { flags |= DeadObject; }
++     inline void setDeadObject() { flags = DeadObject; }     // nothing else, above all not the mark of an old object
+      inline void clearDeadObject() { flags &= ~DeadObject; }
+      inline void initHeader(size_t l, size_t mark)
+      {
+Index: interpreter/concurrency/Activity.cpp
+===================================================================
+--- a/interpreter/concurrency/Activity.cpp	(revision 14357)
++++ b/interpreter/concurrency/Activity.cpp	(working copy)
+@@ -1211,6 +1211,12 @@
+ void Activity::raiseException(RexxErrorCodes errcode, RexxString *description, ArrayClass *additional, RexxObject *result, DirectoryClass *location)
+ {
+     ProtectedObject keepLocation(location);
++    // an out of memory error needs some memory itself: give back the space
++    // that is kept aside for it, no matter which allocation has failed
++    if (errcode == Error_System_resources)
++    {
++        memoryObject.releaseRecoverySpace();
++    }
+     // during error processing, we need to request the string value of message
+     // substitution objects.  It is possible that the string process will also
+     // cause a syntax error, resulting in a recursion loop.  We snip that off here,
+@@ -1230,7 +1236,29 @@
+     // exception object is built from, but once removed from the stack they
+     // are no longer marked, and a garbage collection while the object is
+     // being built would reclaim them.
+-    conditionobj = createExceptionObject(errcode, description, additional, result);
++    //
++    // If the recovery space is not enough for an out of memory error, the same
++    // error would be raised again, for the same reason, until the stack
++    // overflows, so this is the end.
++    if (errcode == Error_System_resources && raisingResources)
++    {
++        Interpreter::logicError("Unrecoverable out of memory error");
++    }
++    {
++        // creating the object can raise a different error, which leaves
++        // from here with a C++ exception: the flag must be restored then too
++        class RaisingResources
++        {
++         public:
++            RaisingResources(bool &f, bool raising) : flag(f), saved(f) { flag = flag || raising; }
++            ~RaisingResources() { flag = saved; }
++         private:
++            bool &flag;
++            bool saved;
++        } raising(raisingResources, errcode == Error_System_resources);
++
++        conditionobj = createExceptionObject(errcode, description, additional, result);
++    }
+     // the error of a RAISE that comes after FINALLY clauses of callers have
+     // run: its location is that of the RAISE, taken before the frames
+     // that ran it ended (see currentLocation())
+Index: interpreter/concurrency/Activity.hpp
+===================================================================
+--- a/interpreter/concurrency/Activity.hpp	(revision 14357)
++++ b/interpreter/concurrency/Activity.hpp	(working copy)
+@@ -301,6 +301,7 @@
+     inline bool isNestable() { return waitingOnSemaphore; }
+     inline bool isWaiting() { return waitingForDispatch || waitingOnSemaphore; }
+     inline void setSuspended(bool s) { suspended = s; }
++    inline bool isRaisingResources() { return raisingResources; }
+     inline bool isInterpreterRoot() { return interpreterRoot; }
+     inline void setInterpreterRoot() { interpreterRoot = true; }
+     inline void setNestedActivity(Activity *a) { nestedActivity = a; }
+@@ -463,6 +464,7 @@
+     bool     stackcheck;                // stack space is to be checked (disabled during some error handling)
+     bool     exit;                      // activity loop is to exit
+     bool     requestingString;          // in error handling currently
++    bool     raisingResources;          // error 5 (system resources) is being raised
+     bool     sendingTraceOutput;        // a trace line is being sent to the .traceoutput target
+     bool     displayingCondition;       // an error is being displayed
+     bool     traceTargetFailed;         // the .traceoutput target failed while displaying it
+Index: interpreter/memory/MemorySegment.cpp
+===================================================================
+--- a/interpreter/memory/MemorySegment.cpp	(revision 14357)
++++ b/interpreter/memory/MemorySegment.cpp	(working copy)
+@@ -269,6 +269,7 @@
+     // to potentiall recover from errors in case there is an out of memory error. This
+     // doesn't need to be a full segment worth, 1/2 should do
+     recoverSegment = memory->newSegment(RecoverSegmentSize, RecoverSegmentSize);
++    recoverBlock = NULL;
+ }
+ 
+ 
+@@ -886,10 +887,76 @@
+             lastUsedSubpool[i] = usePool;
+         }
+     }
++
++    reserveRecoverySpace();
+ }
+ 
+ 
+ /**
++ * Once the recovery segment has been used, keep a block of the
++ * free storage aside in its place, so that a program that traps
++ * an out of memory error and releases its storage can have
++ * another one.  This is not a new segment, because the system
++ * might have no more memory to give: normal segments are never
++ * returned to it.
++ */
++void NormalSegmentSet::reserveRecoverySpace()
++{
++    // The block we had, if any, has been swept with the rest of its segment.
++    // It is still free, but it can be part of a larger block now.
++    bool hadBlock = recoverBlock != NULL;
++    recoverBlock = NULL;
++
++    // Take a new one only when there is plenty of free storage: a program
++    // that is still handling the error needs what is left.
++    if (recoverSegment != NULL || (!hadBlock && deadObjectBytes < RecoverSegmentSize * 4))
++    {
++        return;
++    }
++
++    // the error is being raised right now, this is what the space is for
++    Activity *activity = ActivityManager::currentActivity;
++    if (activity != OREF_NULL && activity->isRaisingResources())
++    {
++        return;
++    }
++
++    size_t length = Memory::roundObjectBoundary(RecoverSegmentSize);
++    DeadObject *block = largeDead.findFit(length);
++    if (block != NULL)
++    {
++        // return what we don't need to the pool
++        size_t remainder = block->getObjectSize() - length;
++        if (remainder >= Memory::MinimumObjectSize)
++        {
++            addDeadObject((char *)block + length, remainder);
++            block->setObjectSize(length);
++        }
++        recoverBlock = block;
++    }
++}
++
++
++/**
++ * Make the space that is kept aside for reporting an out of
++ * memory condition available for allocations.
++ */
++void NormalSegmentSet::releaseRecoverySpace()
++{
++    if (recoverSegment != NULL)
++    {
++        addSegment(recoverSegment);
++        recoverSegment = NULL;
++    }
++    else if (recoverBlock != NULL)
++    {
++        addDeadObject(recoverBlock);
++        recoverBlock = NULL;
++    }
++}
++
++
++/**
+  * Handle post-sweep processing for the set.
+  */
+ void LargeSegmentSet::completeSweepOperation()
+@@ -1169,16 +1236,11 @@
+             // still no luck?
+             if (newObject == OREF_NULL)
+             {
+-                // We have a recovery segment in our back pocket, but this
++                // We have some recovery space in our back pocket, but this
+                 // is needed to allow us to actually report that we have an
+-                // out of memory condition. We add this to the segment set, but
+-                // we will not try to use it to satisfy this request. We need this
+-                // to keep from crashing.
+-                if (recoverSegment != NULL)
+-                {
+-                    addSegment(recoverSegment);
+-                    recoverSegment = NULL;
+-                }
++                // out of memory condition. It is released when the error is
++                // raised, but we will not try to use it to satisfy this
++                // request.
+ 
+                 // if we have gone through all of that and still have nothing,
+                 // this is a real out-of-memory situation.
+Index: interpreter/memory/MemorySegment.hpp
+===================================================================
+--- a/interpreter/memory/MemorySegment.hpp	(revision 14357)
++++ b/interpreter/memory/MemorySegment.hpp	(working copy)
+@@ -440,6 +440,7 @@
+     DeadObject *donateObject(size_t allocationLength) override;
+     void    getInitialSet();
+     size_t suggestMemoryExpansion() override;
++    void releaseRecoverySpace();
+ 
+   protected:
+     void addDeadObject(DeadObject *object) override;
+@@ -449,6 +450,8 @@
+ 
+   private:
+ 
++    void reserveRecoverySpace();
++
+     // index of first dead free chain.  We start with the previous
+     // chain, as older tokenized images can contain objects smaller
+     // than our minimum.  If these are garbage collected individually,
+@@ -523,6 +526,7 @@
+     DeadObjectPool subpools[DeadPools];   /* our set of allocation subpools */
+     size_t lastUsedSubpool[DeadPools + 1];/* a look-aside index to tell us what pool to use for a given size */
+     MemorySegment *recoverSegment;        /* our last-ditch memory segment */
++    DeadObject *recoverBlock;             /* what replaces it, once it has been used */
+ };
+ 
+ 
+Index: interpreter/memory/RexxMemory.hpp
+===================================================================
+--- a/interpreter/memory/RexxMemory.hpp	(revision 14357)
++++ b/interpreter/memory/RexxMemory.hpp	(working copy)
+@@ -192,6 +192,7 @@
+     void        dumpImageStats();
+     void        scavengeSegmentSets(MemorySegmentSet *requester, size_t allocationLength);
+     void        transferSegmentToNormalSet(MemorySegment *segment);
++    inline void releaseRecoverySpace() { newSpaceNormalSegments.releaseRecoverySpace(); }
+     void        setUpMemoryTables(MapTable *old2newTable);
+     void        collectAndUninit(bool clearStack);
+     void        lastChanceUninit();
