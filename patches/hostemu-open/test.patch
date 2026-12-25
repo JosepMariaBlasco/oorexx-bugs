@@ -1,0 +1,60 @@
+Index: ooRexx/extensions/hostemu/hostemu.testGroup
+===================================================================
+--- a/ooRexx/extensions/hostemu/hostemu.testGroup	(revision 14365)
++++ b/ooRexx/extensions/hostemu/hostemu.testGroup	(working copy)
+@@ -352,5 +352,55 @@
+   'execio * diskw "/dev/full" (finis'
+   self~assertEquals(128, rc)
+ 
++-- DISKW replaces all that the file had
++::method test_execio_diskw_shorter
++  address "hostemu"
++  diskw. = self~toStem(self~fileLines)
++  self~diskwFileDelete
++  "execio * diskw" self~diskwFile "(finis stem diskw."
++  self~assertEquals(0, rc)
++  diskw. = self~toStem(.array~of("new"))
++  "execio * diskw" self~diskwFile "(finis stem diskw."
++  self~assertEquals(0, rc)
++  "execio * diskr" self~diskwFile "(finis stem diskr."
++  self~assertEquals(0, rc)
++  self~assertSameList(.array~of("new"), self~toArray(diskr.))
++  self~diskwFileDelete
+ 
++-- a read only file can be read (root could always read it)
++::method test_execio_diskr_read_only
++  address "hostemu"
++  diskw. = self~toStem(self~fileLines)
++  self~diskwFileDelete
++  "execio * diskw" self~diskwFile "(finis stem diskw."
++  self~assertEquals(0, rc)
++  file = .File~new(self~diskwFile~strip(, '"'))
++  file~setReadOnly
++  readOnly = self~diskrAll(self~diskwFile)
++  file~setWritable
++  self~diskwFileDelete
++  self~assertEquals(0, readOnly[1])
++  self~assertSameList(self~fileLines, readOnly[2])
++
++-- DISKR doesn't create a file
++::method test_execio_diskr_missing_file
++  self~diskwFileDelete
++  self~assertEquals(24, self~diskrAll(self~diskwFile)[1])
++  self~assertFalse(.File~new(self~diskwFile~strip(, '"'))~exists)
++
++-- a directory is not a file
++::method test_execio_diskr_directory
++  directory = .File~new(self~diskwFile~strip(, '"'))~parent
++  self~assertEquals(24, self~diskrAll('"'directory'"')[1])
++
++-- read a file that perhaps can't be opened: return code and lines
++::method diskrAll private
++  use strict arg file
++  signal on failure
++  address "hostemu" "execio * diskr" file "(finis stem diskr."
++  return .array~of(rc, self~toArray(diskr.))
++failure:
++  return .array~of(rc, .array~new)
++
++
+ ::options all syntax

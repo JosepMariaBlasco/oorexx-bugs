@@ -1,0 +1,57 @@
+Index: extensions/hostemu/platform/unix/hostemu.cpp
+===================================================================
+--- a/extensions/hostemu/platform/unix/hostemu.cpp	(revision 14365)
++++ b/extensions/hostemu/platform/unix/hostemu.cpp	(working copy)
+@@ -311,12 +311,17 @@
+             memset(pll, '\0', sizeof (LL));
+             strcpy(pll -> FileName, ExecIO_Options.aFilename);
+             if (ExecIO_Options.fRW) {
+-               /* DISKW */
++               /* DISKW: a new file, or an existing one, emptied */
+                pll -> pFile = fopen(pll -> FileName, "w+");
+                }
+             else {
+-               /* DISKR */
++               /* DISKR: never creates the file */
+                pll -> pFile = fopen(pll -> FileName, "r+");
++               /* read only files can not be opened in read / write mode (r+); */
++               /* a directory could be opened with r, but not read             */
++               if (pll -> pFile == NULL && errno != EISDIR) {
++                  pll -> pFile = fopen(pll -> FileName, "r");
++                  }
+                }
+             if (pll -> pFile == NULL) {
+                /* file could be opened so return an error */
+Index: extensions/hostemu/platform/windows/hostemu.cpp
+===================================================================
+--- a/extensions/hostemu/platform/windows/hostemu.cpp	(revision 14365)
++++ b/extensions/hostemu/platform/windows/hostemu.cpp	(working copy)
+@@ -309,18 +309,18 @@
+                }
+             memset(pll, '\0', sizeof (LL));
+             strcpy(pll -> FileName, ExecIO_Options.aFilename);
+-
+-            /* try to open an existing file */
+-            pll -> pFile = fopen(pll -> FileName, "r+");
+-
+-            /* read only files can not be opened in read / write mode (r+) */
+-            if ( pll -> pFile == NULL && ! ExecIO_Options.fRW ) {
+-               pll -> pFile = fopen(pll -> FileName, "r");
+-               }
+-            if (pll -> pFile == NULL) {
+-               /* no existing file, so open a new file */
++            if (ExecIO_Options.fRW) {
++               /* DISKW: a new file, or an existing one, emptied */
+                pll -> pFile = fopen(pll -> FileName, "w+");
+                }
++            else {
++               /* DISKR: never creates the file */
++               pll -> pFile = fopen(pll -> FileName, "r+");
++               /* read only files can not be opened in read / write mode (r+) */
++               if (pll -> pFile == NULL) {
++                  pll -> pFile = fopen(pll -> FileName, "r");
++                  }
++               }
+             if (pll -> pFile == NULL) {
+                /* nothing could be opened so return an error */
+                free(pll);
