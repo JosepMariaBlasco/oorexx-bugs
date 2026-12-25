@@ -1,0 +1,284 @@
+Index: ooRexx/base/runtime.objects/outOfMemory.testGroup
+===================================================================
+--- a/ooRexx/base/runtime.objects/outOfMemory.testGroup	(nonexistent)
++++ b/ooRexx/base/runtime.objects/outOfMemory.testGroup	(working copy)
+@@ -0,0 +1,268 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.    */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++parse source . . fileSpec
++group = .TestGroup~new(fileSpec)
++-- the limit is set with "ulimit -v", which is not enforced everywhere
++group~restrictOS("LINUX")
++group~add(.outOfMemory.testGroup)
++if group~isAutomatedTest then
++  return group
++else
++  return group~suite~execute~~print
++
++::requires 'ooTest.frm' -- load the ooRexxUnit classes
++::requires 'FileUtils.cls' -- for issueCmd
++
++::class outOfMemory.testGroup subclass ooTestCase public
++
++-- Run a program with little storage, and compare what it says.
++::method check private
++  use strict arg source, expected
++  limit = "ulimit -c 0; ulimit -v 300000;"
++  -- there are builds that cannot start with this limit (sanitizers)
++  output = .array~new
++  if issueCmd("(" || limit "rexx -e ""say 'started'"")", output) \== 0 | output[1] \== "started" then return
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("(" || limit "rexx" program~quotedName")", output)
++  program~delete
++  self~assertEquals(expected~makeString('L', ' '), output~makeString('L', ' '), "rexx ended with rc" theRC)
++  self~assertSame(0, theRC)
++
++-- bug #2324: the storage is filled, released, and filled again
++::method test_filled_several_times
++  self~check(.resources~small, .array~of("trapped 5.0", "trapped 5.0", "trapped 5.0", "trapped 5.0", "end"))
++
++-- The request that fails is a large one, when there is no room left for
++-- the small objects that are needed to report it.
++::method test_large_request_fails
++  self~check(.resources~large, .array~of("trapped 5.0", "trapped 5.0", "trapped 5.0", "trapped 5.0", "end"))
++
++-- The names of a stream are kept in C++ storage.  When there was none left, the
++-- interpreter was aborted.
++::method test_streams
++  self~check(.resources~streams, .array~of("trapped 5.0"))
++
++-- The same with other names of files, in native code and in the interpreter.
++::method test_file_names
++  self~check(.resources~fileNames, .array~of("QUALIFY 5.0", "DIRECTORY 5.0", "SYSFILEEXISTS 5.0", "FILE 5.0", "ROUTINE 5.0"))
++
++-- The buffer of a stream was lost when it could not be made larger.
++::method test_stream_buffer
++  self~check(.resources~streamBuffer, .array~of("trapped 48.1", "released"))
++
++-- A large object can use the space that small ones have released.
++::method test_large_after_small
++  self~check(.resources~largeAfterSmall, .array~of("end"))
++
++-- A small object can use a free block of a larger size.
++::method test_smaller_blocks
++  self~check(.resources~smallerBlocks, .array~of("end"))
++
++::resource small
++do 4
++  call fill
++end
++say 'end'
++exit
++
++fill: procedure
++  signal on syntax
++  node = .nil
++  do forever
++    node = .array~of(node)
++  end
++syntax:
++  code = condition('o')~code
++  drop node
++  say 'trapped' code
++  return
++::END
++
++::resource large
++do 4
++  call fill
++end
++say 'end'
++exit
++
++fill: procedure
++  signal on syntax name full
++  node = .nil
++  do forever
++    node = .array~of(node)
++  end
++full:
++  signal on syntax name again
++  big = .nil
++  do n = 1
++    big = .array~of(big, copies('x', 200000) || n)
++  end
++again:
++  code = condition('o')~code
++  drop node big
++  say 'trapped' code
++  return
++::END
++
++::resource streams
++signal on syntax
++all = .array~new(200000)
++do i = 1 to 200000
++  all[i] = .stream~new('f'i)
++end
++syntax:
++  code = condition('o')~code
++  drop all
++  say 'trapped' code
++::END
++
++::resource fileNames
++all = .array~new(200000)
++call fill
++do what over 'QUALIFY', 'DIRECTORY', 'SYSFILEEXISTS', 'FILE', 'ROUTINE'
++  code = try(what)
++  say what code
++end
++exit
++
++fill:
++  signal on syntax name full
++  do i = 1 to 200000
++    all[i] = .stream~new('f'i)
++  end
++full:
++  return
++
++try:
++  signal on syntax name failed
++  do 200
++    select case arg(1)
++      when 'QUALIFY'       then x = qualify('abc')
++      when 'DIRECTORY'     then x = directory()
++      when 'SYSFILEEXISTS' then x = SysFileExists('abc')
++      when 'FILE'          then x = .File~new('abc')~absolutePath
++      when 'ROUTINE'       then call notFoundAnywhere
++    end
++  end
++  return 'no error'
++failed:
++  return condition('o')~code
++::END
++
++::resource streamBuffer
++name = SysTempFileName('oom?????.tmp')
++-- one line of 150 MB: the buffer grows to 128 MB, and then it cannot
++file = .stream~new(name)
++file~open('write replace')
++file~charOut('x', 150000000)
++file~close
++before = size()
++call read
++file~close
++call SysFileDelete name
++if size() - before < 50000 then say 'released'
++else say 'not released:' before size()
++exit
++
++read:
++  signal on syntax
++  file~open('read')
++  line = file~lineIn
++  say 'read' line~length
++  return
++syntax:
++  say 'trapped' condition('o')~code
++  return
++
++-- the size of this process, in KB
++size: procedure
++  status = .stream~new('/proc/self/status')
++  status~open('read')
++  do 60
++    parse value status~lineIn with name size .
++    if name = 'VmSize:' then leave
++  end
++  status~close
++  return size
++::END
++
++::resource largeAfterSmall
++small = .array~new(3000000)
++call fill small, 100
++small~empty
++large = .array~new(1000)
++count = fill(large, 20000)
++drop large
++if count = 1000 then say 'end'
++else say count 'of 1000'
++exit
++
++fill: procedure
++  use arg array, length
++  signal on syntax
++  do i = 1 to array~size
++    array[i] = right(i, length)
++  end
++syntax:
++  return i - 1
++::END
++
++::resource smallerBlocks
++long = .array~new(3000000)
++short = .array~new(3000000)
++filled = fill(long, 100)
++do i = 1 to filled by 2
++  long[i] = .nil
++end
++count = fill(short, 40)
++drop short
++-- half of the blocks are free
++if count > filled % 4 then say 'end'
++else say count 'after' filled
++exit
++
++fill: procedure
++  use arg array, length
++  signal on syntax
++  do i = 1 to array~size
++    array[i] = right(i, length)
++  end
++syntax:
++  return i - 1
++::END
+
+Property changes on: ooRexx/base/runtime.objects/outOfMemory.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
