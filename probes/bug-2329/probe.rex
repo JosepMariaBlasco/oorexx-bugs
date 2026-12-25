@@ -15,6 +15,7 @@ select case case
     bad = ""
     do i = 0 to 255
       s.0 = 2; s.1 = "a" || d2c(i) || "b"; s.2 = "last"
+      call sysFileDelete f      -- on Windows DISKW does not truncate a file
       'execio * diskw "'f'" (finis stem s.'
       r. = ""
       'execio * diskr "'f'" (finis stem r.'
@@ -26,12 +27,21 @@ select case case
     bad = ""
     do i = 0 to 255
       s.0 = 2; s.1 = "a" || d2c(i); s.2 = "last"
+      call sysFileDelete f      -- on Windows DISKW does not truncate a file
       'execio * diskw "'f'" (finis stem s.'
       r. = ""
       'execio * diskr "'f'" (finis stem r.'
       if r.0 \== 2 | r.1 \== s.1 | r.2 \== s.2 then bad = bad d2x(i)
     end
     say "bytes that do not survive:" bad
+  end
+  when 'shorter' then do        -- fewer lines over a longer file
+    s.0 = 3; s.1 = "old 1"; s.2 = "old 2"; s.3 = "old 3"
+    'execio * diskw "'f'" (finis stem s.'
+    s.0 = 1; s.1 = "new"
+    'execio * diskw "'f'" (finis stem s.'
+    'execio * diskr "'f'" (finis stem r.'
+    say r.0 "lines:"; do i = 1 to r.0; say "["r.i"]"; end
   end
   when 'huge' then do
     s.0 = 2; s.1 = "a"; s.2 = "b"
