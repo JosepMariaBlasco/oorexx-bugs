@@ -1,0 +1,20 @@
+--- a/common/platform/unix/SysFile.cpp
++++ b/common/platform/unix/SysFile.cpp
+@@ -1027,6 +1027,8 @@
+         bufferedInput = 0;
+         filePointer = position;
+     }
++    // an end of file seen before the move says nothing about the new position
++    fileeof = false;
+     return true;
+ }
+ 
+@@ -1081,6 +1083,8 @@
+             errInfo = errno;
+             return false;
+         }
++        // an end of file seen before the move says nothing about the new position
++        fileeof = false;
+     }
+     return true;
+ }

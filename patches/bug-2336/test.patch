@@ -1,0 +1,51 @@
+--- a/ooRexx/base/class/Stream.testGroup
++++ b/ooRexx/base/class/Stream.testGroup
+@@ -3253,6 +3253,48 @@
+   return "\\.\pipe\"name
+ 
+ 
++-- ARRAYIN split long lines if the end of the file had been seen before: it
++-- counts the lines first
++::method test_arrayin_long_lines
++  file = "Stream_arrayin.tmp"
++  do size over 510, 511, 512, 513, 1000, 1023, 1024, 5000, 20000
++    lines = .array~of(copies("v", size), "fin")
++    call arrayinWrite file, lines
++    do mode over "read", "read nobuffer", "both", "both nobuffer"
++      stream = .stream~new(file)
++      stream~open(mode)
++      self~assertSameList(lines, stream~arrayIn, mode size)
++      -- and again, after going back
++      stream~seek("=1 read")
++      self~assertSameList(lines, stream~arrayIn, mode size "again")
++      stream~close
++    end
++  end
++  call sysFileDelete file
++
++-- the same with a buffer, when what is read ends where the buffer does
++::method test_arrayin_long_lines_end_of_buffer
++  file = "Stream_arrayin.tmp"
++  do before = 0 to 9
++    do size over 4094, 4095, 4096, 8191, 9000
++      lines = .array~of(copies("p", before), copies("v", size), "fin")
++      call arrayinWrite file, lines
++      stream = .stream~new(file)
++      stream~open("read")
++      self~assertSameList(lines, stream~arrayIn, before size)
++      stream~close
++    end
++  end
++  call sysFileDelete file
++
++::routine arrayinWrite
++  use strict arg file, lines
++  stream = .stream~new(file)
++  stream~open("write replace")
++  stream~arrayOut(lines)
++  stream~close
++
++
+ -- LINEOUT of a line to a stream: what LINEOUT returns, or the code of the
+ -- syntax error it raises
+ ::routine lineoutRC
