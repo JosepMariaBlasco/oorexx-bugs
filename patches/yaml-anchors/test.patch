@@ -1,0 +1,134 @@
+Index: ooRexx/extensions/yaml/yaml.testGroup
+===================================================================
+--- a/ooRexx/extensions/yaml/yaml.testGroup	(revision 14374)
++++ b/ooRexx/extensions/yaml/yaml.testGroup	(working copy)
+@@ -3403,7 +3403,129 @@
+   doc = .Yaml~new~parseString("%TAG !x! tag:example.com,2026:" || nl || "---" || nl || "k: !x!y v")
+   self~assertEquals("v", doc["k"], "a declared handle is fine")
+ 
++/*========================================================================*/
++/* Group 55 — Any node may have an anchor                                 */
++/*                                                                        */
++/* What followed an anchor on its line was read as a one-line scalar:     */
++/* "&a [x, y]" was the string "[x, y]".                                   */
++/*========================================================================*/
++::method "test55_NodesAfterAnchor"
++  nl = "0A"x
++  xy = .array~of("x", "y")
++  self~sameNode("p: &a [x, y]" || nl || "q: *a", xy, "flow sequence")
++  self~sameNode("p: &a [x, y] # comment" || nl || "q: *a", xy, "flow sequence and comment")
++  self~sameNode("p: &a [x," || nl || "  y]" || nl || "q: *a", xy, "flow sequence, two lines")
++  self~sameNode("p: &a" || nl || "- x" || nl || "- y" || nl || "q: *a", xy, "block sequence at the indent of the key")
++  t = .table~new~~put("1", "k")
++  self~sameNode("p: &a {k: 1}" || nl || "q: *a", t, "flow mapping")
++  self~sameNode("p: &a |" || nl || "  x" || nl || "  y" || nl || "q: *a", "x" || nl || "y" || nl, "block scalar")
++  self~sameNode("p: &a x" || nl || "  y" || nl || "q: *a", "x y", "plain scalar, two lines")
++  self~sameNode("p: &a 'x" || nl || "  y'" || nl || "q: *a", "x y", "quoted scalar, two lines")
++
++  doc = .Yaml~new~parseString("- &a [x, y]" || nl || "- *a")
++  self~assertTrue(yaml.deepEqual(.array~of(xy, xy), doc), "sequence item")
++  doc = .Yaml~new~parseString("? &a [x, y]" || nl || ": *a")
++  self~assertTrue(yaml.deepEqual(xy, doc~allIndexes[1]), "explicit key")
++  self~assertTrue(yaml.deepEqual(xy, doc~allItems[1]), "alias to an explicit key")
++
++  parse value self~errorOf("- &a *b") with line "|" msg
++  self~assertTrue(msg~startsWith("Anchor cannot precede alias"), "anchor and alias ("msg")")
++
++/* The anchor names the tagged node, whatever the order */
++::method "test55_TagAndAnchor"
++  nl = "0A"x
++  do yaml over .array~of("p: &a !t [x]" || nl || "q: *a", "p: !t &a [x]" || nl || "q: *a", -
++                         "p: !t &a" || nl || "  - x" || nl || "q: *a")
++    doc = .Yaml~new(.true, .true)~parseString(yaml)
++    self~assertTrue(doc["p"]~isA(.YamlTagged), yaml)
++    self~assertSame("!t", doc["p"]~tag, yaml)
++    self~assertTrue(yaml.deepEqual(.array~of("x"), doc["p"]~value), yaml)
++    self~assertTrue(doc["q"] == doc["p"], yaml)
++  end
++  doc = .Yaml~new(.true, .true)~parseString("- !t &a [x]" || nl || "- *a")
++  self~assertTrue(doc[1]~isA(.YamlTagged), "sequence item")
++  self~assertTrue(doc[2] == doc[1], "sequence item, alias")
++
++::method "test55_SequenceInSequenceWithMapping"
++  nl = "0A"x
++  doc = .Yaml~new~parseString("- - k: 1" || nl || "    j: 2" || nl || "  - z")
++  self~assertTrue(doc[1]~isA(.array), "a sequence")
++  self~assertEquals(1, doc[1][1]["k"])
++  self~assertEquals(2, doc[1][1]["j"])
++  self~assertEquals("z", doc[1][2])
++
++/*========================================================================*/
++/* Group 56 — What toYaml writes, checked as text                         */
++/*                                                                        */
++/* The parser accepts more than YAML does, so writing and reading back    */
++/* does not show that the text is right.                                  */
++/*========================================================================*/
++::method "test56_MappingInSequence"
++  nl = "0A"x
++  long = "x"~copies(90)                           -- too long for {k: ...}
++  t = .table~new~~put(long, "k")
++  self~assertSame("- k:" long || nl, .Yaml~toYaml(.array~of(t)))
++  self~assertSame("-" || nl || "  - k:" long || nl, .Yaml~toYaml(.array~of(.array~of(t))))
++
++  record = .table~new
++  do f = 1 to 5; record["f"f] = f; end
++  lines = .Yaml~toYamlArray(.array~of(record))
++  self~assertEquals(5, lines~items, "one line for each key")
++  do i = 1 to lines~items
++    if i = 1 then start = "- f"; else start = "  f"
++    self~assertSame(start, lines[i]~left(3), "line" i":" lines[i])
++  end
++
++::method "test56_TagOnItsKeysLine"
++  nl = "0A"x
++  long = "x"~copies(90)
++  t = .table~new~~put(.YamlTagged~new("!t", .table~new~~put(long, "k")), "p")
++  self~assertSame("p: !t" || nl || "  k:" long || nl, .Yaml~toYaml(t))
++
++::method "test56_AnchorsAreWritten"
++  nl = "0A"x
++  s = .array~of("x")
++  m = .identityTable~new~~put("a", s)
++  self~assertSame("&a" || nl || "- x" || nl, .Yaml~toYaml(s, 2, m), "the root")
++  self~assertSame("- &a" || nl || "  - x" || nl || "- *a" || nl, .Yaml~toYaml(.array~of(s, s), 2, m), "a sequence in a sequence")
++  t = .table~new~~put("v", "k")
++  m = .identityTable~new~~put("a", t)
++  self~assertSame("- &a" || nl || "  k: v" || nl || "- *a" || nl, .Yaml~toYaml(.array~of(t, t), 2, m), "a mapping in a sequence")
++
++::method "test56_AnchorsOfEachDocument"
++  nl = "0A"x
++  parser = .Yaml~new
++  doc = parser~parseString("p: &a [x]" || nl || "q: *a")
++  one = "p: &a" || nl || "  - x" || nl || "q: *a" || nl
++  self~assertSame("---" || nl || one || nl || "---" || nl || one, .Yaml~toYamlAll(.array~of(doc, doc), 2, parser~anchorMap))
++  emitter = .YamlXmlEmitter~new("xsd", parser~anchorMap)
++  self~assertSame(emitter~emit(doc), emitter~emit(doc), "XML")
++
++/* A mapping written without the document that has its merge source: its
++   keys were lost */
++::method "test56_MergeSourceNotWritten"
++  nl = "0A"x
++  parser = .Yaml~new
++  doc = parser~parseString("b: &b {x: 1}" || nl || "d:" || nl || "  <<: *b" || nl || "  z: 3")
++  part = .Yaml~toYaml(doc["d"], 2, parser~anchorMap, parser~mergeSourceMap)
++  self~assertEquals(0, part~pos("<<"), part)
++  back = .Yaml~new~parseString(part)
++  self~assertEquals(1, back["x"], part)
++  self~assertEquals(3, back["z"], part)
++  whole = .Yaml~toYaml(doc, 2, parser~anchorMap, parser~mergeSourceMap)
++  self~assertTrue(whole~pos("<<: *b") > 0, whole)
++
+ /*------------------------------------------------------------------------*/
++/* sameNode — p has the value expected, and q is the same node            */
++/*------------------------------------------------------------------------*/
++::method sameNode
++  use strict arg yaml, expected, title
++  doc = .Yaml~new~parseString(yaml)
++  self~assertTrue(yaml.deepEqual(expected, doc["p"]), title)
++  self~assertEquals(2, doc~items, title "- items")
++  self~assertTrue(doc["q"] == doc["p"], title "- alias")
++
++/*------------------------------------------------------------------------*/
+ /* errorOf — "line|message" of the YamlError the YAML raises              */
+ /*------------------------------------------------------------------------*/
+ ::method errorOf
