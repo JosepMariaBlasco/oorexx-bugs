@@ -1,0 +1,40 @@
+Index: ooRexx/base/class/File.testGroup
+===================================================================
+--- a/ooRexx/base/class/File.testGroup	(revision 14350)
++++ b/ooRexx/base/class/File.testGroup	(working copy)
+@@ -1096,4 +1096,35 @@
+     self~assertTrue(file~canWrite, "canWrite, closed after" how)
+   end
+ 
++
++-- an item without a string value raises an error, which must not cost the file
++-- its contents
++::method test_write_error_keeps_file
++  file = .File~new("delMe.file.keep")
++  bad = .FileTestNoString~new
++  do mode over "Replace", "Append"
++    .File~writeChars(file, "old", "Replace")
++    self~assertTrue(self~writeFails("writeLines", file, .array~of("new", bad), mode), "writeLines" mode)
++    self~assertSame("old", .File~readChars(file), "writeLines" mode)
++    self~assertTrue(self~writeFails("writeChars", file, bad, mode), "writeChars" mode)
++    self~assertSame("old", .File~readChars(file), "writeChars" mode)
++  end
++  file~delete
++  -- and must not make a file
++  self~assertTrue(self~writeFails("writeLines", file, .array~of(bad), "Replace"))
++  self~assertFalse(file~exists)
++
++::method writeFails private
++  signal on syntax
++  .File~sendWith(arg(1), .array~of(arg(2), arg(3), arg(4)))
++  return .false
++syntax:
++  return .true
++
+ ::options all syntax
++
++
++-- raises an error when asked for its string value
++::class FileTestNoString
++::method request
++  raise syntax 93.900 array ("no string value")
