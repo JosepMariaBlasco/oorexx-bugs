@@ -1,0 +1,174 @@
+Index: interpreter/execution/NativeActivation.cpp
+===================================================================
+--- a/interpreter/execution/NativeActivation.cpp	(revision 14374)
++++ b/interpreter/execution/NativeActivation.cpp	(working copy)
+@@ -41,6 +41,7 @@
+ /* Primitive Native Activation Class                                          */
+ /*                                                                            */
+ /******************************************************************************/
++#include <new>
+ #include "RexxCore.h"
+ #include "StringClass.hpp"
+ #include "ArrayClass.hpp"
+@@ -1300,6 +1301,7 @@
+     PNATIVEMETHOD methp = _code->getEntry();
+ 
+     size_t activityLevel = activity->getActivationLevel();
++    bool outOfMemory = false;                // the native code has run out of C++ storage
+     trapErrors = true;                       // we trap errors from here
+     try
+     {
+@@ -1318,6 +1320,16 @@
+     catch (NativeActivation *)
+     {
+     }
++    // new has failed in the native code.  Any other frame above this one has not been
++    // unwound, and then there is no way to go on.
++    catch (std::bad_alloc &)
++    {
++        if (activity->getTopStackFrame() != this)
++        {
++            throw;
++        }
++        outOfMemory = true;
++    }
+     // there is a subtle interaction between native and rexx activations when
+     // native calls make calls to APIs that in turn invoke Rexx code.  When conditions
+     // occur and the stack is being unwound, the ApiContext destructors will release
+@@ -1354,6 +1366,10 @@
+     receiver = OREF_NULL;
+ 
+     checkConditions();                   // see if we have conditions to raise now
++    if (outOfMemory)
++    {
++        reportException(Error_System_resources);
++    }
+ 
+     // set the return value and get outta here
+     resultObj = result;
+@@ -1415,6 +1431,7 @@
+     PNATIVEROUTINE methp = _code->getEntry();
+ 
+     size_t activityLevel = activity->getActivationLevel();
++    bool outOfMemory = false;                // the native code has run out of C++ storage
+     trapErrors = true;                       // we trap error conditions now
+     try
+     {
+@@ -1434,6 +1451,16 @@
+     catch (NativeActivation *)
+     {
+     }
++    // new has failed in the native code.  Any other frame above this one has not been
++    // unwound, and then there is no way to go on.
++    catch (std::bad_alloc &)
++    {
++        if (activity->getTopStackFrame() != this)
++        {
++            throw;
++        }
++        outOfMemory = true;
++    }
+ 
+     // if we're not the current kernel holder when things return, make sure we
+     // get the lock before we continue
+@@ -1451,6 +1478,10 @@
+     receiver = OREF_NULL;
+ 
+     checkConditions();                   // see if we have conditions to raise now
++    if (outOfMemory)
++    {
++        reportException(Error_System_resources);
++    }
+ 
+     // set the return value and get outta here.
+     resultObj = result;
+Index: interpreter/memory/FileNameBuffer.cpp
+===================================================================
+--- a/interpreter/memory/FileNameBuffer.cpp	(revision 14374)
++++ b/interpreter/memory/FileNameBuffer.cpp	(working copy)
+@@ -35,6 +35,7 @@
+ /*                                                                            */
+ /*----------------------------------------------------------------------------*/
+ 
++#include <new>
+ #include "RexxCore.h"
+ #include "FileNameBuffer.hpp"
+ #include "ActivityManager.hpp"
+@@ -76,7 +77,7 @@
+     }
+ 
+     bufferSize = initial;
+-    buffer = new char[bufferSize];
++    buffer = new (std::nothrow) char[bufferSize];
+ 
+     // if we can't allocate, then raise the error
+     if (buffer == NULL)
+@@ -100,7 +101,7 @@
+ 
+     if (bufferSize < newSize)
+     {
+-        char *newBuffer = new char[newSize];
++        char *newBuffer = new (std::nothrow) char[newSize];
+ 
+         // if we can't allocate, then raise the error
+         if (newBuffer == NULL)
+@@ -119,10 +120,18 @@
+ 
+ 
+ /**
+- * Handle a memory error. Base implementation is for just raising a normal exception.
+- * This can only be used within internal code when the kernel lock is held.
++ * Handle a memory error.  Base implementation is for just raising a normal exception.
++ * This can only be done when this thread holds the kernel lock.  Native methods and
++ * routines run without it, and they get here too: directly, or because a virtual
++ * call made in a constructor does not reach the subclasses.  There we throw what new
++ * would have thrown, and NativeActivation turns it into the same error.
+  */
+ void FileNameBuffer::handleMemoryError()
+ {
++    Activity *activity = ActivityManager::currentActivity;
++    if (activity == OREF_NULL || !activity->isThread(SysActivity::queryThreadID()))
++    {
++        throw std::bad_alloc();
++    }
+     reportException(Error_System_resources);
+ }
+Index: interpreter/streamLibrary/StreamNative.cpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.cpp	(revision 14374)
++++ b/interpreter/streamLibrary/StreamNative.cpp	(working copy)
+@@ -222,7 +222,14 @@
+         {
+             return bufferAddress; /* return the existing one           */
+         }
+-        bufferAddress = (char *)realloc(bufferAddress, length);
++        // if this fails, the old buffer is still ours, with its old length
++        char *newBuffer = (char *)realloc(bufferAddress, length);
++        if (newBuffer == NULL)
++        {
++            raiseException(Rexx_Error_System_service_service,
++                context->String("Stream buffer allocation failure"));
++        }
++        bufferAddress = newBuffer;
+     }
+     else
+     {
+@@ -233,13 +240,13 @@
+         }
+ 
+         bufferAddress = (char *)malloc(length);
++        if (bufferAddress == NULL)
++        {
++            raiseException(Rexx_Error_System_service_service,
++                context->String("Stream buffer allocation failure"));
++        }
+     }
+     bufferLength = length;
+-    if (bufferAddress == NULL)
+-    {
+-        raiseException(Rexx_Error_System_service_service,
+-            context->String("Stream buffer allocation failure"));
+-    }
+     // and return the new buffer address
+     return bufferAddress;
+ }
