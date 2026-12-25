@@ -1,0 +1,504 @@
+Index: interpreter/classes/support/CompoundVariableTail.cpp
+===================================================================
+--- a/interpreter/classes/support/CompoundVariableTail.cpp	(revision 14352)
++++ b/interpreter/classes/support/CompoundVariableTail.cpp	(working copy)
+@@ -311,10 +311,11 @@
+     // a BIG tail!)
+     if (!temp.isNull())
+     {
+-        temp->expand(needed + ALLOCATION_PAD);
++        // this returns a new buffer, with the data copied
++        temp = temp->expand(needed + ALLOCATION_PAD);
+         tail = temp->getData();
+         current = tail + length;
+-        remainder += needed + ALLOCATION_PAD;
++        remainder = temp->getBufferSize() - length;
+     }
+     // allocate a completly new buffer, copying our
+     // existing tail data into it.
+Index: common/platform/unix/SysFile.cpp
+===================================================================
+--- a/common/platform/unix/SysFile.cpp	(revision 14350)
++++ b/common/platform/unix/SysFile.cpp	(working copy)
+@@ -287,10 +287,12 @@
+         return true;
+     }
+ 
+-    // if we're buffering, make sure the buffers are flushed
+-    if (buffered)
++    // if we're buffering, make sure the buffers are flushed.  We close the
++    // file even if that fails, but the caller needs to know about lost data
++    int flushError = 0;
++    if (buffered && !flush())
+     {
+-        flush();
++        flushError = errInfo;
+     }
+     // free out storage areas first
+     if (filename != NULL)
+@@ -319,6 +321,12 @@
+     // always clear this on a close
+     fileHandle = -1;
+ 
++    // the data still in the buffer is lost
++    if (flushError != 0)
++    {
++        errInfo = flushError;
++        return false;
++    }
+     return true;
+ }
+ 
+@@ -335,11 +343,17 @@
+         if (writeBuffered && bufferPosition > 0)
+         {
+             // write this out...but if it fails, we need to bail
+-            ssize_t written = writeData(buffer, bufferPosition);
++            size_t partial;
++            ssize_t written = writeData(buffer, bufferPosition, &partial);
+             // did we have an error?
+             if (written <= 0)
+             {
+                 errInfo = errno;
++                // keep the data that did not get written, and only that, so
++                // that a later flush can write it
++                memmove(buffer, buffer + partial, bufferPosition - partial);
++                bufferPosition -= partial;
++                filePointer += partial;
+                 return false;
+             }
+             // update the real output position
+@@ -396,7 +410,10 @@
+         // do we have pending output in the buffer?
+         if (writeBuffered)
+         {
+-            flush();
++            if (!flush())
++            {
++                return false;
++            }
+             writeBuffered = false;
+             bufferPosition = 0;
+             bufferedInput = 0;
+@@ -507,10 +524,12 @@
+  *
+  * @param data   The data to write.
+  * @param length The data length.
++ * @param partial
++ *               If given, the number of bytes written before any error.
+  *
+  * @return The number of bytes written, or -1 on error
+  */
+-ssize_t SysFile::writeData(const char *data, size_t length)
++ssize_t SysFile::writeData(const char *data, size_t length, size_t *partial)
+ {
+     // anytime we write data to the stream, we invalidate our cached
+     // file size because it's likely no longer valid
+@@ -532,6 +551,10 @@
+         // write error?  bail out
+         if (justWritten <= 0)
+         {
++            if (partial != NULL)
++            {
++                *partial = bytesWritten;
++            }
+             return -1;
+         }
+         length -= justWritten;
+@@ -538,6 +561,10 @@
+         bytesWritten += justWritten;
+         data += justWritten;
+     }
++    if (partial != NULL)
++    {
++        *partial = bytesWritten;
++    }
+     return bytesWritten;
+ }
+ 
+@@ -554,6 +581,9 @@
+  */
+ bool SysFile::write(const char *data, size_t len, size_t &bytesWritten)
+ {
++    // nothing written yet, in case we have an error
++    bytesWritten = 0;
++
+     // writing zero bytes is a NOP
+     if (len == 0)
+     {
+@@ -591,7 +621,10 @@
+         if (len > bufferSize)
+         {
+             // flush an existing data from the buffer
+-            flush();
++            if (!flush())
++            {
++                return false;
++            }
+             // write this out directly
+             ssize_t written = writeData(data, len);
+             // oh, oh...got a problem
+@@ -607,7 +640,6 @@
+             return true;
+         }
+ 
+-        bytesWritten = len;
+         // ok, we have can fit in the buffer, but we might need to do this
+         // in chunks
+         while (len > 0)
+@@ -615,8 +647,17 @@
+             // is the buffer full?
+             if (bufferPosition == bufferSize)
+             {
+-                // flush the buffer now
+-                flush();
++                // flush the buffer now.  If that fails there is no room for
++                // the rest of the data
++                if (!flush())
++                {
++                    // take back what we have added, so that the program can
++                    // write the data again
++                    size_t added = bytesWritten < bufferPosition ? bytesWritten : bufferPosition;
++                    bufferPosition -= added;
++                    bytesWritten -= added;
++                    return false;
++                }
+             }
+ 
+             // append to the buffer
+@@ -626,6 +667,7 @@
+             bufferPosition += blocksize;
+             data += blocksize;
+             len -= blocksize;
++            bytesWritten += blocksize;
+         }
+         return true;
+     }
+@@ -728,6 +770,11 @@
+         bytesWritten += termlen;
+         return true;
+     }
++    // no line end: take back the line too, if it is still in the buffer
++    if (buffered && writeBuffered)
++    {
++        bufferPosition -= len < bufferPosition ? len : bufferPosition;
++    }
+     return false;
+ }
+ 
+@@ -913,7 +960,10 @@
+ bool SysFile::seekForwardLines(int64_t startPosition, int64_t &lineCount, int64_t &endPosition)
+ {
+     // make sure we flush any output data
+-    flush();
++    if (!flush())
++    {
++        return false;
++    }
+ 
+     // get a buffer for searching
+     char *buffer = (char *)malloc(LINE_POSITIONING_BUFFER);
+@@ -995,7 +1045,10 @@
+     if (writeBuffered)
+     {
+         // flush any pending data
+-        flush();
++        if (!flush())
++        {
++            return false;
++        }
+         // reset all buffer pointers
+         writeBuffered = false;
+         bufferPosition = 0;
+Index: common/platform/unix/SysFile.hpp
+===================================================================
+--- a/common/platform/unix/SysFile.hpp	(revision 14350)
++++ b/common/platform/unix/SysFile.hpp	(working copy)
+@@ -143,7 +143,7 @@
+ 
+ protected:
+     void   getStreamTypeInfo();
+-    ssize_t writeData(const char *data, size_t length);
++    ssize_t writeData(const char *data, size_t length, size_t *partial = NULL);
+ 
+     int    fileHandle;      // separate file handle
+     int    errInfo;         // last error info
+Index: common/platform/windows/SysFile.cpp
+===================================================================
+--- a/common/platform/windows/SysFile.cpp	(revision 14350)
++++ b/common/platform/windows/SysFile.cpp	(working copy)
+@@ -268,10 +268,12 @@
+         return true;
+     }
+ 
+-    // if we're buffering, make sure the buffers are flushed
+-    if (buffered)
++    // if we're buffering, make sure the buffers are flushed.  We close the
++    // file even if that fails, but the caller needs to know about lost data
++    int flushError = 0;
++    if (buffered && !flush())
+     {
+-        flush();
++        flushError = errInfo;
+     }
+     // free out storage areas first
+     if (filename != NULL)
+@@ -300,6 +302,12 @@
+     // always clear this on a close
+     fileHandle = -1;
+ 
++    // the data still in the buffer is lost
++    if (flushError != 0)
++    {
++        errInfo = flushError;
++        return false;
++    }
+     return true;
+ }
+ 
+@@ -316,11 +324,17 @@
+         if (writeBuffered && bufferPosition > 0)
+         {
+             // write this out...but if it fails, we need to bail
+-            ssize_t written = writeData(buffer, bufferPosition);
++            size_t partial;
++            ssize_t written = writeData(buffer, bufferPosition, &partial);
+             // did we have an error?
+             if (written <= 0)
+             {
+                 errInfo = errno;
++                // keep the data that did not get written, and only that, so
++                // that a later flush can write it
++                memmove(buffer, buffer + partial, bufferPosition - partial);
++                bufferPosition -= partial;
++                filePointer += partial;
+                 return false;
+             }
+             // update the real output position
+@@ -377,7 +391,10 @@
+         // do we have pending output in the buffer?
+         if (writeBuffered)
+         {
+-            flush();
++            if (!flush())
++            {
++                return false;
++            }
+             writeBuffered = false;
+             bufferPosition = 0;
+             bufferedInput = 0;
+@@ -485,10 +502,12 @@
+  *
+  * @param data   The data to write.
+  * @param length The data length.
++ * @param partial
++ *               If given, the number of bytes written before any error.
+  *
+  * @return The number of bytes written, or -1 on error
+  */
+-ssize_t SysFile::writeData(const char *data, size_t length)
++ssize_t SysFile::writeData(const char *data, size_t length, size_t *partial)
+ {
+     // anytime we write data to the stream, we invalidate our cached
+     // file size because it's likely no longer valid
+@@ -510,6 +529,10 @@
+         // write error?  bail out
+         if (justWritten <= 0)
+         {
++            if (partial != NULL)
++            {
++                *partial = bytesWritten;
++            }
+             return -1;
+         }
+         length -= justWritten;
+@@ -516,6 +539,10 @@
+         bytesWritten += justWritten;
+         data += justWritten;
+     }
++    if (partial != NULL)
++    {
++        *partial = bytesWritten;
++    }
+     return bytesWritten;
+ }
+ 
+@@ -532,6 +559,9 @@
+  */
+ bool SysFile::write(const char *data, size_t len, size_t &bytesWritten)
+ {
++    // nothing written yet, in case we have an error
++    bytesWritten = 0;
++
+     // writing zero bytes is a NOP
+     if (len == 0)
+     {
+@@ -569,7 +599,10 @@
+         if (len > bufferSize)
+         {
+             // flush an existing data from the buffer
+-            flush();
++            if (!flush())
++            {
++                return false;
++            }
+             // write this out directly
+             ssize_t written = writeData(data, len);
+             // oh, oh...got a problem
+@@ -585,7 +618,6 @@
+             return true;
+         }
+ 
+-        bytesWritten = len;
+         // ok, we have can fit in the buffer, but we might need to do this
+         // in chunks
+         while (len > 0)
+@@ -593,8 +625,17 @@
+             // is the buffer full?
+             if (bufferPosition == bufferSize)
+             {
+-                // flush the buffer now
+-                flush();
++                // flush the buffer now.  If that fails there is no room for
++                // the rest of the data
++                if (!flush())
++                {
++                    // take back what we have added, so that the program can
++                    // write the data again
++                    size_t added = bytesWritten < bufferPosition ? bytesWritten : bufferPosition;
++                    bufferPosition -= added;
++                    bytesWritten -= added;
++                    return false;
++                }
+             }
+ 
+             // append to the buffer
+@@ -604,6 +645,7 @@
+             bufferPosition += blocksize;
+             data += blocksize;
+             len -= blocksize;
++            bytesWritten += blocksize;
+         }
+         return true;
+     }
+@@ -696,6 +738,11 @@
+         bytesWritten += termlen;
+         return true;
+     }
++    // no line end: take back the line too, if it is still in the buffer
++    if (buffered && writeBuffered)
++    {
++        bufferPosition -= len < bufferPosition ? len : bufferPosition;
++    }
+     return false;
+ }
+ 
+@@ -881,7 +928,10 @@
+ bool SysFile::seekForwardLines(int64_t startPosition, int64_t &lineCount, int64_t &endPosition)
+ {
+     // make sure we flush any output data
+-    flush();
++    if (!flush())
++    {
++        return false;
++    }
+ 
+     // get a buffer for searching
+     char *buffer = (char *)malloc(LINE_POSITIONING_BUFFER);
+@@ -963,7 +1013,10 @@
+     if (writeBuffered)
+     {
+         // flush any pending data
+-        flush();
++        if (!flush())
++        {
++            return false;
++        }
+         // reset all buffer pointers
+         writeBuffered = false;
+         bufferPosition = 0;
+Index: common/platform/windows/SysFile.hpp
+===================================================================
+--- a/common/platform/windows/SysFile.hpp	(revision 14350)
++++ b/common/platform/windows/SysFile.hpp	(working copy)
+@@ -135,7 +135,7 @@
+ 
+ protected:
+     void   getStreamTypeInfo();
+-    ssize_t writeData(const char *data, size_t length);
++    ssize_t writeData(const char *data, size_t length, size_t *partial = NULL);
+     int    readBlock(void *data, unsigned int length);
+ 
+     int    fileHandle;      // separate file handle
+Index: interpreter/streamLibrary/StreamNative.cpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.cpp	(revision 14350)
++++ b/interpreter/streamLibrary/StreamNative.cpp	(working copy)
+@@ -496,22 +496,31 @@
+  *
+  * This raises a NOTREADY condition if any errors occur on the
+  * close.
++ *
++ * @param errorString
++ *               The result of a failed close is the string ERROR:n, not
++ *               the default result.
+  */
+-void StreamInfo::close()
++void StreamInfo::close(bool errorString)
+ {
+     // do the stream close
+     bool closed = fileInfo.close();
+     // free our data buffer
+     freeBuffer();
++    // no longer open for business, even if there was an error
++    isopen = false;
++    state = StreamUnknown;
+     // and raise a NOTREADY condition if anything went amiss
+     if (!closed)
+     {
+-        defaultResult = context->WholeNumberToObject(HOST_ERRNO(fileInfo.errorInfo()));
++        if (errorString)
++        {
++            char work[30];
++            snprintf(work, sizeof(work), "ERROR:%d", HOST_ERRNO(fileInfo.errorInfo()));
++            defaultResult = context->NewStringFromAsciiz(work);
++        }
+         notreadyError();
+     }
+-    // no longer open for business
+-    isopen = false;
+-    state = StreamUnknown;
+ }
+ 
+ /**
+@@ -2180,7 +2189,7 @@
+         return "";                        /* return empty string               */
+     }
+ 
+-    close();                            /* go close the stream               */
++    close(true);                        /* go close the stream               */
+     return "READY:";                    /* return the success indicator      */
+ }
+ 
+@@ -2313,7 +2322,7 @@
+     // if already open, make sure we close this
+     if (isopen)
+     {
+-        close();
++        close(true);
+     }
+ 
+     // we sorted out the characteristics of this during the init.  Make
+Index: interpreter/streamLibrary/StreamNative.hpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.hpp	(revision 14350)
++++ b/interpreter/streamLibrary/StreamNative.hpp	(working copy)
+@@ -95,7 +95,7 @@
+     void  eof();
+     void  checkEof();
+     void  checkStreamType();
+-    void  close();
++    void  close(bool errorString = false);
+     const char *openStd(const char *options);
+     const char *handleOpen(const char *options);
+     void  resetFields();
