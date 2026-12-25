@@ -1,0 +1,105 @@
+Index: ooRexx/base/class/CommandHandler.testGroup
+===================================================================
+--- a/ooRexx/base/class/CommandHandler.testGroup	(revision 14374)
++++ b/ooRexx/base/class/CommandHandler.testGroup	(working copy)
+@@ -727,6 +727,30 @@
+   self~assertSame("SYNTAX 42.3", outputBefore("SYNTAX CHAROUT", .array~new, .CHFails~new, .true))
+   self~assertSame("USER", outputBefore("USER CHAROUT", .array~new, .CHFails~new))
+ 
++-- bug #2332: tracing a command must not raise NOSTRING for its RC
++
++::method test_failure_nil_rc_signal_on_any
++  self~assertSame("FAILURE 1", nilRC("FAILURE", "N", "ANY"))
++
++::method test_failure_nil_rc_nostring_trapped
++  self~assertSame("FAILURE 1", nilRC("FAILURE", "N", "BOTH"))
++
++::method test_error_nil_rc_trace_error
++  self~assertSame("ERROR 1", nilRC("ERROR", "E", "ANY"))
++
++::method test_result_nil_trace_commands
++  self~assertSame("none 1", nilRC("RETURN", "C", "ANY"))
++
++-- the RC(...) line is still traced, also for an integer of more than 9 digits
++::method test_trace_rc_line
++  self~assertSame(1, tracedRC(5))
++  self~assertSame(1, tracedRC(3221225477))
++  self~assertSame(1, tracedRC(" 7 "))
++  self~assertSame(0, tracedRC(0))
++  self~assertSame(0, tracedRC("abc"))
++  self~assertSame(0, tracedRC(.nil))
++
++
+ ::method test_condition_garbage_collection
+   -- the frames of the handler are not there for a collection that comes
+   -- while its output is written
+@@ -743,6 +767,45 @@
+     self~assertSame("out", out[1])
+   end
+ 
++-- the condition raised by a command whose RC is .nil, and whether RC is .nil
++::routine nilRC
++  use arg how, setting, traps
++  .CommandHandler~register("v", .CHNil~new(how, .nil))
++  .traceOutput~destination(.CHTrace~new)           -- the traced lines go nowhere
++  condition = "none"
++  if traps == "ANY" then signal on any name trapped
++  else do
++    signal on failure name trapped
++    signal on nostring name trapped
++  end
++  trace value setting
++  address v "x"
++  signal done
++trapped:
++  condition = condition("C")
++done:
++  trace off
++  .traceOutput~destination
++  return condition (rc == .nil)
++
++
++-- how many RC(...) lines the trace of a command that returns VALUE has
++::routine tracedRC
++  use arg value
++  .CommandHandler~register("v", .CHNil~new("RETURN", value))
++  lines = .CHTrace~new
++  .traceOutput~destination(lines)
++  trace c
++  address v "x"
++  trace off
++  .traceOutput~destination
++  count = 0
++  do line over lines
++    if line~pos('"RC(') > 0 then count += 1
++  end
++  return count
++
++
+ -- the condition a command of CHEnds ends with
+ ::routine outputBefore
+   use arg command, in, out, code = .false
+@@ -1057,3 +1120,23 @@
+     a~append(copies("x", 1000))
+   end
+   self~append:super(line)
++
++
++-- returns VALUE, or raises ERROR or FAILURE with it
++::class CHNil inherit CommandHandler
++::method init
++  expose how value
++  use arg how, value
++::method command
++  expose how value
++  use arg command, caller
++  if how == "RETURN" then return value
++  return caller~raise(how, value)
++
++
++-- as .TRACEOUTPUT: keeps the lines
++::class CHTrace subclass Array
++::method lineout
++  use arg line
++  self~append(line~makeString)
++  return 0
