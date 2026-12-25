@@ -1,0 +1,1172 @@
+Index: extensions/rxftp/rxftp.cls
+===================================================================
+--- a/extensions/rxftp/rxftp.cls	(revision 14377)
++++ b/extensions/rxftp/rxftp.cls	(working copy)
+@@ -81,7 +81,6 @@
+ ::method dsock attribute private unguarded -- data socket
+ ::method rdone attribute private unguarded -- send/receive done flag
+ 
+-::method actv_port  attribute private -- local host data port
+ ::method csock      attribute private -- command socket
+ ::method lhost      attribute private -- local host ip address
+ ::method mode       attribute private -- .true = active mode, .false = passive
+@@ -90,34 +89,32 @@
+ ::method rcport     attribute private -- remote FTP host command port
+ ::method resp       attribute private -- raw unparsed command response buffer
+ ::method rhost      attribute private -- remote FTP host name/ip address
++::method raddr      attribute private unguarded -- ip address of the command connection
+ ::method srvr_os    attribute private -- remote FTP host operating system
+ ::method traceflg   attribute private -- .true = display ftp commands
+-::method exttraceflg attribute private -- .true = display ftp commands prefixed with time
+-::method tracelog   attribute private -- trace log file stream
++::method exttraceflg attribute private unguarded -- .true = display ftp commands prefixed with time
++::method tracelog   attribute private unguarded -- trace log file stream
+ ::method user       attribute private -- remote FTP host user name
+ ::method version    attribute private -- version of this class
+ ::method thrdstatus attribute private unguarded -- finish status of a thread
++::method accepted   attribute private unguarded -- .true/.false = download accepted/refused, .nil = not yet known
++::method accepting  attribute private unguarded -- .true = waiting for the server to connect (active mode)
++::method finished   attribute private unguarded -- .true = the server will not connect any more (active mode)
+ 
+ 
+ /*----------------------------------------------------------------------------*/
+-/* Method: actvrecv                                                           */
+-/* Description: active receive on the data port                               */
++/* Method: actvlisten                                                         */
++/* Description: listen on a free port, and tell it to the ftp server          */
+ /*----------------------------------------------------------------------------*/
+ 
+-::method actvrecv private unguarded
++::method actvlisten private
+ 
+-self~data = ''
+-if arg() = 1 then use arg flocal
+-else flocal = .nil
++self~finished = .false
+ 
+-/* set the receive done flag to false */
+-self~rdone = .false
+-self~thrdstatus = ''
+-
+ /* get a socket */
+ self~debugsay('Getting a socket.')
+ self~dsock = SockSocket('AF_INET', 'SOCK_STREAM', 'IPPROTO_TCP')
+-if dsock = -1 then do
++if self~dsock = -1 then do
+    self~debugsay('Error getting socket.')
+    self~debugsay('Errno =' errno)
+    self~dsock = 0
+@@ -124,37 +121,53 @@
+    return -1
+    end
+ 
+-/* bind it to our data port */
+-self~debugsay('Getting cmd socket info.')
++/* bind it to any free port of the address that we use with the server, and   */
++/* listen before the server knows the port                                    */
+ retc = SockGetSockName(self~csock, 'addr.!')
+-addr.!port = self~actv_port
+-self~debugsay('Binding socket using port' addr.!port)
++addr.!port = 0
+ retc = SockBind(self~dsock, 'addr.!')
++if retc = 0 then retc = SockListen(self~dsock, 1)
++if retc = 0 then retc = SockGetSockName(self~dsock, 'addr.!')
+ if retc <> 0 then do
+-   self~debugsay('Error: Unable to bind to port' addr.!port'.')
+-   self~debugsay('Errno =' errno)
+-   call SockShutDown self~dsock, 2
+-   call SockClose self~dsock
+-   self~dsock = 0
+-   return -1
+-   end
+-
+-/* listen and accept a connection */
+-retc = SockListen(self~dsock, 1)
+-if retc <> 0 then do
+    self~debugsay('Error: Unable to listen on socket.')
+    self~debugsay('Errno =' errno)
+-   call SockShutDown self~dsock, 2
+-   call SockClose self~dsock
+-   self~dsock = 0
+-   return -1
+    end
++else do
++   self~debugsay('Listening on port' addr.!port)
++   url = addr.!addr~translate(',', '.')','addr.!port % 256','addr.!port // 256
++   if self~transactsock('PORT' url, '200') = .false then return 0
++   self~debugsay(self~cmdresponse[self~cmdresponse~items])
++   end
++call SockShutDown self~dsock, 2
++call SockClose self~dsock
++self~dsock = 0
++return -1
+ 
++
++/*----------------------------------------------------------------------------*/
++/* Method: actvrecv                                                           */
++/* Description: active receive on the data port                               */
++/*----------------------------------------------------------------------------*/
++
++::method actvrecv private unguarded
++
++self~data = ''
++if arg() = 1 then use arg flocal
++else flocal = .nil
++
++/* set the receive done flag to false */
++self~rdone = .false
++self~thrdstatus = ''
++self~accepted = .nil
++
+ /* set up the local file if necessary */
+ if flocal <> .nil then do
++   /* only see if we can write it: the server can still refuse the download, */
++   /* and then the file must keep its contents                               */
+    floc = .stream~new(flocal)
+-   retc = floc~open('write replace')
+-   if retc <> 'READY:' then do
++   retc = floc~open('write append')
++   if retc = 'READY:' then floc~close()
++   else do
+       self~debugsay('Error opening local file.')
+       call SockShutDown self~dsock, 2
+       call SockClose self~dsock
+@@ -164,21 +177,30 @@
+    end
+ maxbuf = 16384
+ 
++self~accepting = .true
++
+ reply 0
+ 
+-self~debugsay('Accepting connection.')
+-ndsock = SockAccept(self~dsock)
++ndsock = self~acceptdata(self~dsock)
++self~dsock = max(ndsock, 0)
++self~accepting = .false
+ if ndsock = -1 then do
+-   self~debugsay('Error: Unable to accept on socket.')
+-   self~debugsay('Errno =' errno)
+-   call SockShutDown self~dsock, 2
+-   call SockClose self~dsock
+-   self~dsock = 0
+-   if flocal <> .nil then floc~close()
+    self~rdone = .true
+    return
+    end
+ 
++/* the server's answer decides if we replace the local file */
++if flocal <> .nil then do
++   floc = self~replacelocal(flocal)
++   if floc = .nil then do
++      self~dsock = 0
++      call SockShutDown ndsock, 2
++      call SockClose ndsock
++      self~rdone = .true
++      return
++      end
++   end
++
+ self~debugsay('Connected, receiving data.')
+ bytesrcvd = SockRecv(ndsock, 'resp', self~bufsize)
+ do while bytesrcvd > 0
+@@ -198,11 +220,9 @@
+    bytesrcvd = SockRecv(ndsock, 'resp', self~bufsize)
+    end
+ 
++self~dsock = 0
+ call SockShutDown ndsock, 2
+ call SockClose ndsock
+-call SockShutDown self~dsock, 2
+-call SockClose self~dsock
+-self~dsock = 0
+ 
+ if flocal <> .nil then do
+    if self~ascii = .true then self~remove_cr()
+@@ -232,41 +252,6 @@
+ self~rdone = .false
+ self~thrdstatus = ''
+ 
+-/* get a socket */
+-self~debugsay('Getting a socket.')
+-self~dsock = SockSocket('AF_INET', 'SOCK_STREAM', 'IPPROTO_TCP')
+-if self~dsock = -1 then do
+-   self~debugsay('Error getting socket.')
+-   self~debugsay('Errno =' errno)
+-   return -1
+-   end
+-
+-/* bind it to our data port */
+-self~debugsay('Getting cmd socket info.')
+-retc = SockGetSockName(self~csock, 'addr.!')
+-addr.!port = self~actv_port
+-self~debugsay('Binding socket using port' addr.!port)
+-retc = SockBind(self~dsock, 'addr.!')
+-if retc <> 0 then do
+-   self~debugsay('Error: Unable to bind to port' addr.!port'.')
+-   self~debugsay('Errno =' errno)
+-   call SockShutDown self~dsock, 2
+-   call SockClose self~dsock
+-   self~dsock = 0
+-   return -1
+-   end
+-
+-/* listen and accept a connection */
+-retc = SockListen(self~dsock, 1)
+-if retc <> 0 then do
+-   self~debugsay('Error: Unable to listen on socket.')
+-   self~debugsay('Errno =' errno)
+-   call SockShutDown self~dsock, 2
+-   call SockClose self~dsock
+-   self~dsock = 0
+-   return -1
+-   end
+-
+ /* set up the local file */
+ floc = .stream~new(flocal)
+ retc = floc~open('read')
+@@ -279,16 +264,14 @@
+    end
+ maxbuf = 16384
+ 
++self~accepting = .true
++
+ reply 0
+ 
+-self~debugsay('Accepting connection.')
+-ndsock = SockAccept(self~dsock)
++ndsock = self~acceptdata(self~dsock)
++self~dsock = max(ndsock, 0)
++self~accepting = .false
+ if ndsock = -1 then do
+-   self~debugsay('Error: Unable to accept on socket.')
+-   self~debugsay('Errno =' errno)
+-   call SockShutDown self~dsock, 2
+-   call SockClose self~dsock
+-   self~dsock = 0
+    if flocal <> .nil then floc~close()
+    self~rdone = .true
+    return
+@@ -312,11 +295,9 @@
+    if bytessent = -1 then do
+       self~debugsay('Error during SockSend.')
+       self~debugsay('Errno =' errno)
++      self~dsock = 0
+       call SockShutDown ndsock, 2
+       call SockClose ndsock
+-      call SockShutDown self~dsock, 2
+-      call SockClose self~dsock
+-      self~dsock = 0
+       floc~close()
+       self~rdone = .true
+       return
+@@ -333,11 +314,9 @@
+    else self~data = floc~charin(, maxbuf)
+    end
+ 
++self~dsock = 0
+ call SockShutDown ndsock, 2
+ call SockClose ndsock
+-call SockShutDown self~dsock, 2
+-call SockClose self~dsock
+-self~dsock = 0
+ 
+ floc~charout(self~data)
+ floc~close()
+@@ -353,6 +332,53 @@
+ 
+ 
+ /*----------------------------------------------------------------------------*/
++/* Method: acceptdata                                                         */
++/* Description: wait for the data connection of the ftp server (active mode)  */
++/*              and close the listening socket. Connections from any other    */
++/*              host are closed. Returns -1 if the server does not connect.   */
++/*----------------------------------------------------------------------------*/
++
++::method acceptdata private unguarded
++use arg lsock
++
++self~debugsay('Accepting connection.')
++ndsock = -1
++do forever
++   /* this must be read before we look for a connection: the server connects  */
++   /* before it says that it has finished, so none can be missed              */
++   finished = self~finished
++   reads.0 = 1
++   reads.1 = lsock
++   ready = SockSelect('reads.', , , 0)
++   if ready < 0 then do
++      self~debugsay('Error: Unable to accept on socket.')
++      self~debugsay('Errno =' errno)
++      leave
++      end
++   if ready = 0 then do
++      if finished then do
++         self~debugsay('Error: the server did not connect to the data port.')
++         leave
++         end
++      call SysSleep .01
++      iterate
++      end
++   ndsock = SockAccept(lsock, 'peer.!')
++   if ndsock = -1 then iterate
++   if peer.!addr == self~raddr then leave
++   self~debugsay('Refused a data connection from' peer.!addr'.')
++   call SockShutDown ndsock, 2
++   call SockClose ndsock
++   ndsock = -1
++   end
++
++call SockShutDown lsock, 2
++call SockClose lsock
++if ndsock = -1 then self~thrdstatus = '425'
++return ndsock
++
++
++/*----------------------------------------------------------------------------*/
+ /* Method: chkipaddr                                                          */
+ /* Description: basic check for a valid ip dotted decimal address             */
+ /*----------------------------------------------------------------------------*/
+@@ -369,6 +395,21 @@
+ 
+ 
+ /*----------------------------------------------------------------------------*/
++/* Method: chkline                                                            */
++/* Description: refuse an argument with a line break, which would end the ftp */
++/*              command and begin another one                                 */
++/*----------------------------------------------------------------------------*/
++
++::method chkline private
++use arg position, value
++where = value~string~verify('0D0A'x, 'Match')
++if where > 0 then
++   raise syntax 88.940 array (position, 'a carriage return or a line feed', -
++                              "'"value~string~substr(where, 1)~c2x"'X")
++return
++
++
++/*----------------------------------------------------------------------------*/
+ /* Method: debugsay                                                           */
+ /* Description: say the message if debug = .true                              */
+ /*----------------------------------------------------------------------------*/
+@@ -386,6 +427,29 @@
+ 
+ 
+ /*----------------------------------------------------------------------------*/
++/* Method: enddata                                                            */
++/* Description: the server has given its last answer to a transfer command.   */
++/*              If it is an error (the argument is .true), end the transfer   */
++/*              and wait for its thread, so that nothing is left behind       */
++/*----------------------------------------------------------------------------*/
++
++::method enddata private
++use arg failed
++
++self~finished = .true
++do while self~accepting
++   call SysSleep .01
++   end
++if failed = .false then return
++
++if self~dsock <> 0 then call SockShutDown self~dsock, 2
++do while self~rdone = .false
++   call SysSleep .01
++   end
++return
++
++
++/*----------------------------------------------------------------------------*/
+ /* Method: ftppasv                                                            */
+ /* Description: ask the server to provide a port for the data connecion       */
+ /*----------------------------------------------------------------------------*/
+@@ -403,13 +467,13 @@
+    end
+ self~mode = .false /* server now in passive mode */
+ 
+-/* get the host address and port */
++/* Get the port. The address is not used: a hostile server could name any     */
++/* host. The data connection always goes to the host we are logged on to.     */
+ temp = self~cmdresponse[self~cmdresponse~items]
+ self~debugsay(temp)
+-parse var temp . '(' h1 ',' h2 ',' h3 ',' h4 ',' p1 ',' p2 ')' .
++parse var temp . '(' h1 ',' . ',' . ',' . ',' p1 ',' p2 ')' .
+ if h1 = '' then
+- parse value temp~subword(temp~words) with h1 ',' h2 ',' h3 ',' h4 ',' p1 ',' p2 '.'
+-self~rhost = h1'.'h2'.'h3'.'h4
++ parse value temp~subword(temp~words) with . ',' . ',' . ',' . ',' p1 ',' p2 '.'
+ self~pasv_port = (p1 * 256) + p2
+ 
+ self~ftperrno = ''
+@@ -430,6 +494,7 @@
+ /* set the receive done flag to false */
+ self~rdone = .false
+ self~thrdstatus = ''
++self~accepted = .nil
+ 
+ /* get a socket */
+ self~debugsay('Getting a socket.')
+@@ -443,11 +508,11 @@
+ /* connect to the ftp server data port */
+ addr.!family = 'AF_INET'
+ addr.!port = self~pasv_port
+-addr.!addr = self~rhost
+-self~debugsay('Connecting to' self~rhost':'self~pasv_port'.')
++addr.!addr = self~raddr
++self~debugsay('Connecting to' self~raddr':'self~pasv_port'.')
+ retc = SockConnect(self~dsock, 'addr.!')
+ if retc <> 0 then do
+-   self~debugsay('Error: Unable to connect to' self~rhost':'self~pasv_port)
++   self~debugsay('Error: Unable to connect to' self~raddr':'self~pasv_port)
+    self~debugsay('Errno =' errno)
+    call SockShutDown self~dsock, 2
+    call SockClose self~dsock
+@@ -457,9 +522,12 @@
+ 
+ /* set up the local file if necessary */
+ if flocal <> .nil then do
++   /* only see if we can write it: the server can still refuse the download, */
++   /* and then the file must keep its contents                               */
+    floc = .stream~new(flocal)
+-   retc = floc~open('write replace')
+-   if retc <> 'READY:' then do
++   retc = floc~open('write append')
++   if retc = 'READY:' then floc~close()
++   else do
+       self~debugsay('Error opening local file.')
+       call SockShutDown self~dsock, 2
+       call SockClose self~dsock
+@@ -466,14 +534,29 @@
+       self~dsock = 0
+       return -1
+       end
+-   self~debugsay('Opened local file.')
+    end
+ maxbuf = 16384
+ 
+ reply 0
+ 
++/* our own copy: ftpLogoff resets the attribute */
++dsock = self~dsock
++
++/* the server's answer decides if we replace the local file */
++if flocal <> .nil then do
++   floc = self~replacelocal(flocal)
++   if floc = .nil then do
++      self~dsock = 0
++      call SockShutDown dsock, 2
++      call SockClose dsock
++      self~rdone = .true
++      return
++      end
++   self~debugsay('Opened local file.')
++   end
++
+ self~debugsay('Connected, recieving data.')
+-bytesrcvd = SockRecv(self~dsock, 'resp', self~bufsize)
++bytesrcvd = SockRecv(dsock, 'resp', self~bufsize)
+ do while bytesrcvd > 0
+    self~debugsay('SockRecv:' bytesrcvd 'bytes received.')
+    self~debugsay('Errno =' errno)
+@@ -489,12 +572,12 @@
+          end
+       self~data = ''
+       end
+-   bytesrcvd = SockRecv(self~dsock, 'resp', self~bufsize)
++   bytesrcvd = SockRecv(dsock, 'resp', self~bufsize)
+    end
+ 
+-call SockShutDown self~dsock, 2
+-call SockClose self~dsock
+ self~dsock = 0
++call SockShutDown dsock, 2
++call SockClose dsock
+ 
+ if flocal <> .nil then do
+    self~debugsay('Writing' length(self~data) 'bytes to file.')
+@@ -513,6 +596,29 @@
+ 
+ 
+ /*----------------------------------------------------------------------------*/
++/* Method: replacelocal                                                       */
++/* Description: wait for the server's answer to the download command, then    */
++/*              open the local file; .nil if refused or if the open fails     */
++/*----------------------------------------------------------------------------*/
++
++::method replacelocal private unguarded
++use arg flocal
++
++do while self~accepted = .nil
++   call SysSleep .01
++   end
++if self~accepted = .false then return .nil
++
++floc = .stream~new(flocal)
++if floc~open('write replace') <> 'READY:' then do
++   self~debugsay('Error opening local file.')
++   self~thrdstatus = '550'
++   return .nil
++   end
++return floc
++
++
++/*----------------------------------------------------------------------------*/
+ /* Method: pasvsend                                                           */
+ /* Description: passive send on the data port                                 */
+ /*----------------------------------------------------------------------------*/
+@@ -539,11 +645,11 @@
+ /* connect to the ftp server data port */
+ addr.!family = 'AF_INET'
+ addr.!port = self~pasv_port
+-addr.!addr = self~rhost
+-self~debugsay('Connecting to' self~rhost':'self~pasv_port'.')
++addr.!addr = self~raddr
++self~debugsay('Connecting to' self~raddr':'self~pasv_port'.')
+ retc = SockConnect(self~dsock, 'addr.!')
+ if retc <> 0 then do
+-   self~debugsay('Error: Unable to connect to' self~rhost':'self~pasv_port)
++   self~debugsay('Error: Unable to connect to' self~raddr':'self~pasv_port)
+    self~debugsay('Errno =' errno)
+    call SockShutDown self~dsock, 2
+    call SockClose self~dsock
+@@ -566,6 +672,9 @@
+ 
+ reply 0
+ 
++/* our own copy: ftpLogoff resets the attribute */
++dsock = self~dsock
++
+ /* send the file */
+ self~debugsay('Connected, sending data.')
+ if self~ascii = .true then do
+@@ -580,13 +689,13 @@
+    end
+ else self~data = floc~charin(, maxbuf)
+ do while self~data~length() > 0
+-   bytessent = SockSend(self~dsock, self~data)
++   bytessent = SockSend(dsock, self~data)
+    if bytessent = -1 then do
+       self~debugsay('Error during SockSend.')
+       self~debugsay('Errno =' errno)
+-      call SockShutDown self~dsock, 2
+-      call SockClose self~dsock
+       self~dsock = 0
++      call SockShutDown dsock, 2
++      call SockClose dsock
+       floc~close()
+       self~rdone = .true
+       return
+@@ -603,9 +712,9 @@
+    else self~data = floc~charin(, maxbuf)
+    end
+ 
+-call SockShutDown self~dsock, 2
+-call SockClose self~dsock
+ self~dsock = 0
++call SockShutDown dsock, 2
++call SockClose dsock
+ 
+ self~debugsay('Closing file.')
+ floc~close()
+@@ -652,19 +761,7 @@
+ /* active or passive mode? */
+ if self~mode = .true then do
+    /* active mode */
+-   retc = SockGetSockName(self~csock, 'addr.!')
+-   hostaddr = addr.!addr
+-   hostaddr = translate(hostaddr, ',', '.')
+-   /* TCP can hold a port after it has been closed so use the next available */
+-   if self~actv_port = 0 then self~actv_port = addr.!port + 1
+-   else self~actv_port = self~actv_port + 1
+-   p1 = self~actv_port
+-   p2 = p1 // 256
+-   p1 = trunc(p1 / 256, 0)
+-   url = hostaddr','p1','p2
+-   retc = self~transactsock('PORT' url, '200')
+-   self~debugsay(self~cmdresponse[self~cmdresponse~items])
+-   if retc = .true then do
++   if self~actvlisten() = -1 then do
+       self~response = .array~new()
+       self~debugsay('Error: port command to' self~rhost 'failed.')
+       self~ftperrno = 'FTPCOMMAND'
+@@ -693,6 +790,7 @@
+ 
+ /* perform transaction */
+ retc = self~transactsock(ftpcmd fremote, '150')
++if retc = .true then self~enddata(.true)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~debugsay('Error:' ftpcmd 'command to' self~rhost 'failed.')
+@@ -703,6 +801,7 @@
+ /* get the transfer complete message */
+ self~debugsay('Waiting for file complete message.')
+ retc = self~recvresponse('226')
++self~enddata(retc)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~response = .array~new()
+@@ -723,6 +822,14 @@
+    /* we are just going to ignore any error from FtpSetType here */
+    end
+ 
++/* check to see if an error happened during the transfer */
++if self~thrdstatus <> '' then do
++   self~response = .array~new()
++   self~debugsay('Error:' ftpcmd 'command to' self~rhost 'failed.')
++   self~ftperrno = 'FTPCOMMAND'
++   return -1
++   end
++
+ self~response = .array~new()
+ self~ftperrno = ''
+ return 0
+@@ -744,6 +851,10 @@
+ /* fill the response buffer if necessary */
+ if self~resp = '' then do while self~resp~pos('0D0A'x) = 0
+    bytesrcvd = SockRecv(self~csock, 'rcvdata', self~bufsize)
++   if bytesrcvd = 0 then do
++      self~debugsay('SockRecv error: the server closed the connection')
++      return .true
++      end
+    self~resp = self~resp || rcvdata
+    if bytesrcvd = -1 then do
+       self~debugsay('SockRecv error: the error code was' Errno)
+@@ -880,7 +991,6 @@
+ /*----------------------------------------------------------------------------*/
+ 
+ ::method setdefaults private
+-self~actv_port = 0               -- local active mode port
+ self~ascii = .true               -- .true = ascii transfer type, .false = binary
+ self~cr_remove = .true           -- .true = remove CR bytes from ASCII downloads
+ self~csock = 0                   -- command socket
+@@ -894,9 +1004,12 @@
+ self~pasv_port = ''              -- port on the passive host
+ self~rcport = 21                 -- default remote command port
+ self~rdone= .false               -- send/receive done flag
++self~accepting = .false          -- waiting for a data connection flag
++self~finished = .false           -- no more data connections flag
+ self~resp = ''                   -- raw unparsed command socket response buffer
+ self~response = .nil             -- parsed last command response from the server
+ self~rhost = ''                  -- host name or ip address of the ftp server
++self~raddr = ''                  -- ip address of the ftp server
+ self~srvr_os = ''                -- remote host operating system
+ self~traceflg = 0                -- .true = display ftp commands
+ self~exttraceflg = .false        -- .true = display ftp commands prefixed with time
+@@ -979,6 +1092,7 @@
+ /* check/get args */
+ if arg() > 3 then raise syntax 93.902 array (3)
+ if arg() < 2 then raise syntax 93.901 array (2)
++self~chkline(2, arg(2))
+ if arg() = 2 then do
+    use arg flocal, fremote
+    retc = self~putfile('APPE', flocal, fremote)
+@@ -1000,6 +1114,7 @@
+ /* check/get args */
+ if arg() > 1 then raise syntax 93.902 array (1)
+ if arg() < 1 then raise syntax 93.901 array (1)
++self~chkline(1, arg(1))
+ 
+ /* perform transaction */
+ retc = self~transactsock('CWD' arg(1), '2')
+@@ -1026,6 +1141,7 @@
+ /* check/get args */
+ if arg() > 1 then raise syntax 93.902 array (1)
+ if arg() < 1 then raise syntax 93.901 array (1)
++self~chkline(1, arg(1))
+ use arg pattern
+ 
+ /* perform transaction */
+@@ -1047,6 +1163,8 @@
+ 
+ ::method FtpDir
+ 
++if arg(1, 'e') then self~chkline(1, arg(1))
++
+ /* what operating system is the remote server using? */
+ if self~srvr_os = '' then do
+    retc = self~FtpSys()
+@@ -1069,19 +1187,7 @@
+ /* active or passive mode? */
+ if self~mode = .true then do
+    /* active mode */
+-   retc = SockGetSockName(self~csock, 'addr.!')
+-   hostaddr = addr.!addr
+-   hostaddr = hostaddr~translate(',', '.')
+-   /* TCP can hold a port after it has been closed so use the next available */
+-   if self~actv_port = 0 then self~actv_port = addr.!port + 1
+-   else self~actv_port = self~actv_port + 1
+-   p1 = self~actv_port
+-   p2 = p1 // 256
+-   p1 = trunc(p1 / 256, 0)
+-   url = hostaddr','p1','p2
+-   retc = self~transactsock('PORT' url, '200')
+-   self~debugsay(self~cmdresponse[self~cmdresponse~items])
+-   if retc = .true then do
++   if self~actvlisten() = -1 then do
+       self~response = .array~new()
+       self~debugsay('Error: port command to' self~rhost 'failed.')
+       self~ftperrno = 'FTPCOMMAND'
+@@ -1109,6 +1215,7 @@
+ /* perform transaction */
+ parse var cmd ftpcmd .
+ retc = self~transactsock(cmd, '150')
++if retc = .true then self~enddata(.true)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~response = .array~new()
+@@ -1120,6 +1227,7 @@
+ /* get the transfer complete message */
+ self~debugsay('Waiting for file complete message.')
+ retc = self~recvresponse('226')
++self~enddata(retc)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~response = .array~new()
+@@ -1133,6 +1241,14 @@
+    call SysSleep .1
+    end
+ 
++/* check to see if an error happened during the transfer */
++if self~thrdstatus <> '' then do
++   self~response = .array~new()
++   self~debugsay('Error:' ftpcmd 'command to' self~rhost 'failed.')
++   self~ftperrno = 'FTPCOMMAND'
++   return -1
++   end
++
+ /* split the response into lines */
+ self~response = .array~new()
+ self~debugsay('Parsing received data.')
+@@ -1159,6 +1275,7 @@
+ /* check/get args */
+ if arg() > 3 then raise syntax 93.902 array (3)
+ if arg() < 2 then raise syntax 93.901 array (2)
++self~chkline(2, arg(2))
+ if arg() = 2 then do
+    use arg flocal, fremote
+    tmptype = self~ascii
+@@ -1171,6 +1288,7 @@
+ end
+ 
+ self~thrdstatus = ''
++existed = .file~new(flocal)~exists
+ 
+ /* change transfer type if necessary */
+ if tmptype <> self~ascii then do
+@@ -1191,19 +1309,7 @@
+ /* get the data */
+ if self~mode = .true then do
+    /* active mode */
+-   retc = SockGetSockName(self~csock, 'addr.!')
+-   hostaddr = addr.!addr
+-   hostaddr = hostaddr~translate(',', '.')
+-   /* TCP can hold a port after it has been closed so use the next available */
+-   if self~actv_port = 0 then self~actv_port = addr.!port + 1
+-   else self~actv_port = self~actv_port + 1
+-   p1 = self~actv_port
+-   p2 = p1 // 256
+-   p1 = trunc(p1 / 256, 0)
+-   url = hostaddr','p1','p2
+-   retc = self~transactsock('PORT' url, '200')
+-   self~debugsay(self~cmdresponse[self~cmdresponse~items])
+-   if retc = .true then do
++   if self~actvlisten() = -1 then do
+       self~response = .array~new()
+       self~debugsay('Error: port command to' self~rhost 'failed.')
+       self~ftperrno = 'FTPCOMMAND'
+@@ -1232,8 +1338,12 @@
+ 
+ /* perform transaction */
+ retc = self~transactsock('RETR' fremote, '150')
++self~accepted = (retc = .false)
++if retc = .true then self~enddata(.true)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
++   /* the check for write access can have made an empty file */
++   if existed = .false then call SysFileDelete flocal
+    self~response = .array~new()
+    self~debugsay('Error: RETR command to' self~rhost 'failed.')
+    self~ftperrno = 'FTPCOMMAND'
+@@ -1243,6 +1353,7 @@
+ /* get the transfer complete message */
+ self~debugsay('Waiting for file complete message.')
+ retc = self~recvresponse('226')
++self~enddata(retc)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~response = .array~new()
+@@ -1329,9 +1440,11 @@
+ /* be sure to stop tracing if it is active */
+ retc = self~FtpTraceLogOff
+ 
+-/* shutdown the socket */
+-call SockShutDown self~csock, 2
+-call SockClose self~csock
++/* shutdown the socket, if there is one: 0 would be the standard input */
++if self~csock <> 0 then do
++   call SockShutDown self~csock, 2
++   call SockClose self~csock
++   end
+ 
+ /* reset all the defaults */
+ self~setdefaults
+@@ -1346,6 +1459,8 @@
+ 
+ ::method FtpLs
+ 
++if arg(1, 'e') then self~chkline(1, arg(1))
++
+ /* what operating system is the remote server using? */
+ if self~srvr_os = '' then do
+    retc = self~FtpSys()
+@@ -1365,19 +1480,7 @@
+ /* active or passive mode? */
+ if self~mode = .true then do
+    /* active mode */
+-   retc = SockGetSockName(self~csock, 'addr.!')
+-   hostaddr = addr.!addr
+-   hostaddr = hostaddr~translate(',', '.')
+-   /* TCP can hold a port after it has been closed so use the next available */
+-   if self~actv_port = 0 then self~actv_port = addr.!port + 1
+-   else self~actv_port = self~actv_port + 1
+-   p1 = self~actv_port
+-   p2 = p1 // 256
+-   p1 = trunc(p1 / 256, 0)
+-   url = hostaddr','p1','p2
+-   retc = self~transactsock('PORT' url, '200')
+-   self~debugsay(self~cmdresponse[self~cmdresponse~items])
+-   if retc = .true then do
++   if self~actvlisten() = -1 then do
+       self~response = .array~new()
+       self~debugsay('Error: port command to' self~rhost 'failed.')
+       self~ftperrno = 'FTPCOMMAND'
+@@ -1405,6 +1508,7 @@
+ /* perform transaction */
+ parse var cmd ftpcmd .
+ retc = self~transactsock(cmd, '150')
++if retc = .true then self~enddata(.true)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~response = .array~new()
+@@ -1416,6 +1520,7 @@
+ /* get the transfer complete message */
+ self~debugsay('Waiting for file complete message.')
+ retc = self~recvresponse('226')
++self~enddata(retc)
+ self~debugsay(self~cmdresponse[self~cmdresponse~items])
+ if retc = .true then do
+    self~response = .array~new()
+@@ -1429,6 +1534,14 @@
+    call SysSleep .1
+    end
+ 
++/* check to see if an error happened during the transfer */
++if self~thrdstatus <> '' then do
++   self~response = .array~new()
++   self~debugsay('Error:' ftpcmd 'command to' self~rhost 'failed.')
++   self~ftperrno = 'FTPCOMMAND'
++   return -1
++   end
++
+ /* split the response into lines */
+ self~response = .array~new()
+ self~debugsay('Parsing received data.')
+@@ -1455,6 +1568,7 @@
+ /* check/get args */
+ if arg() > 1 then raise syntax 93.902 array (1)
+ if arg() < 1 then raise syntax 93.901 array (1)
++self~chkline(1, arg(1))
+ 
+ /* perform transaction */
+ retc = self~transactsock('MKD' arg(1), '2')
+@@ -1479,6 +1593,7 @@
+ /* check/get args */
+ if arg() > 3 then raise syntax 93.902 array (3)
+ if arg() < 2 then raise syntax 93.901 array (2)
++self~chkline(2, arg(2))
+ if arg() = 2 then do
+    use arg flocal, fremote
+    retc = self~putfile('STOR', flocal, fremote)
+@@ -1500,6 +1615,7 @@
+ /* check/get args */
+ if arg() > 3 then raise syntax 93.902 array (3)
+ if arg() < 2 then raise syntax 93.901 array (2)
++self~chkline(2, arg(2))
+ if arg() = 2 then do
+    use arg flocal, fremote
+    retc = self~putfile('STOU', flocal, fremote)
+@@ -1551,6 +1667,7 @@
+ /* check/get args */
+ if arg() > 1 then raise syntax 93.902 array (1)
+ if arg() < 1 then raise syntax 93.901 array (1)
++self~chkline(1, arg(1))
+ 
+ /* perform transaction */
+ startresp = self~cmdresponse~items + 2
+@@ -1583,6 +1700,8 @@
+ /* check/get args */
+ if arg() > 2 then raise syntax 93.902 array (2)
+ if arg() < 2 then raise syntax 93.901 array (2)
++self~chkline(1, arg(1))
++self~chkline(2, arg(2))
+ use arg oldname, newname
+ 
+ /* perform transaction */
+@@ -1613,6 +1732,7 @@
+ /* check/get args */
+ if arg() > 1 then raise syntax 93.902 array (1)
+ if arg() < 1 then raise syntax 93.901 array (1)
++self~chkline(1, arg(1))
+ 
+ /* perform transaction */
+ retc = self~transactsock('RMD' arg(1), '2')
+@@ -1698,6 +1818,9 @@
+ /* check the arguments */
+ if arg() > 4 then raise syntax 93.902 array (4)
+ if arg() < 1 then raise syntax 93.901 array (1)
++do i = 1 to arg()
++   if arg(i, 'e') then self~chkline(i, arg(i))
++   end
+ select
+    when arg() = 1 then do
+       use arg thost
+@@ -1781,6 +1904,10 @@
+    return -1
+    end
+ 
++/* the only host that we exchange data with */
++call SockGetPeerName self~csock, 'peer.!'
++self~raddr = peer.!addr
++
+ /* get the header message from the server */
+ self~debugsay('waiting on the header from' self~rhost)
+ retc = self~recvresponse('2')
+@@ -1838,6 +1965,7 @@
+ /* check/get args */
+ if arg() > 1 then raise syntax 93.902 array (1)
+ if arg() < 1 then raise syntax 93.901 array (1)
++self~chkline(1, arg(1))
+ 
+ /* perform transaction */
+ retc = self~transactsock('SITE' arg(1), '2')
+Index: interpreter/execution/NativeActivation.cpp
+===================================================================
+--- a/interpreter/execution/NativeActivation.cpp	(revision 14377)
++++ b/interpreter/execution/NativeActivation.cpp	(working copy)
+@@ -41,6 +41,7 @@
+ /* Primitive Native Activation Class                                          */
+ /*                                                                            */
+ /******************************************************************************/
++#include <new>
+ #include "RexxCore.h"
+ #include "StringClass.hpp"
+ #include "ArrayClass.hpp"
+@@ -1300,6 +1301,7 @@
+     PNATIVEMETHOD methp = _code->getEntry();
+ 
+     size_t activityLevel = activity->getActivationLevel();
++    bool outOfMemory = false;                // the native code has run out of C++ storage
+     trapErrors = true;                       // we trap errors from here
+     try
+     {
+@@ -1318,6 +1320,16 @@
+     catch (NativeActivation *)
+     {
+     }
++    // new has failed in the native code.  Any other frame above this one has not been
++    // unwound, and then there is no way to go on.
++    catch (std::bad_alloc &)
++    {
++        if (activity->getTopStackFrame() != this)
++        {
++            throw;
++        }
++        outOfMemory = true;
++    }
+     // there is a subtle interaction between native and rexx activations when
+     // native calls make calls to APIs that in turn invoke Rexx code.  When conditions
+     // occur and the stack is being unwound, the ApiContext destructors will release
+@@ -1354,6 +1366,10 @@
+     receiver = OREF_NULL;
+ 
+     checkConditions();                   // see if we have conditions to raise now
++    if (outOfMemory)
++    {
++        reportException(Error_System_resources);
++    }
+ 
+     // set the return value and get outta here
+     resultObj = result;
+@@ -1415,6 +1431,7 @@
+     PNATIVEROUTINE methp = _code->getEntry();
+ 
+     size_t activityLevel = activity->getActivationLevel();
++    bool outOfMemory = false;                // the native code has run out of C++ storage
+     trapErrors = true;                       // we trap error conditions now
+     try
+     {
+@@ -1434,6 +1451,16 @@
+     catch (NativeActivation *)
+     {
+     }
++    // new has failed in the native code.  Any other frame above this one has not been
++    // unwound, and then there is no way to go on.
++    catch (std::bad_alloc &)
++    {
++        if (activity->getTopStackFrame() != this)
++        {
++            throw;
++        }
++        outOfMemory = true;
++    }
+ 
+     // if we're not the current kernel holder when things return, make sure we
+     // get the lock before we continue
+@@ -1451,6 +1478,10 @@
+     receiver = OREF_NULL;
+ 
+     checkConditions();                   // see if we have conditions to raise now
++    if (outOfMemory)
++    {
++        reportException(Error_System_resources);
++    }
+ 
+     // set the return value and get outta here.
+     resultObj = result;
+Index: interpreter/memory/FileNameBuffer.cpp
+===================================================================
+--- a/interpreter/memory/FileNameBuffer.cpp	(revision 14377)
++++ b/interpreter/memory/FileNameBuffer.cpp	(working copy)
+@@ -35,6 +35,7 @@
+ /*                                                                            */
+ /*----------------------------------------------------------------------------*/
+ 
++#include <new>
+ #include "RexxCore.h"
+ #include "FileNameBuffer.hpp"
+ #include "ActivityManager.hpp"
+@@ -76,7 +77,7 @@
+     }
+ 
+     bufferSize = initial;
+-    buffer = new char[bufferSize];
++    buffer = new (std::nothrow) char[bufferSize];
+ 
+     // if we can't allocate, then raise the error
+     if (buffer == NULL)
+@@ -100,7 +101,7 @@
+ 
+     if (bufferSize < newSize)
+     {
+-        char *newBuffer = new char[newSize];
++        char *newBuffer = new (std::nothrow) char[newSize];
+ 
+         // if we can't allocate, then raise the error
+         if (newBuffer == NULL)
+@@ -119,10 +120,18 @@
+ 
+ 
+ /**
+- * Handle a memory error. Base implementation is for just raising a normal exception.
+- * This can only be used within internal code when the kernel lock is held.
++ * Handle a memory error.  Base implementation is for just raising a normal exception.
++ * This can only be done when this thread holds the kernel lock.  Native methods and
++ * routines run without it, and they get here too: directly, or because a virtual
++ * call made in a constructor does not reach the subclasses.  There we throw what new
++ * would have thrown, and NativeActivation turns it into the same error.
+  */
+ void FileNameBuffer::handleMemoryError()
+ {
++    Activity *activity = ActivityManager::currentActivity;
++    if (activity == OREF_NULL || !activity->isThread(SysActivity::queryThreadID()))
++    {
++        throw std::bad_alloc();
++    }
+     reportException(Error_System_resources);
+ }
+Index: interpreter/memory/RexxMemory.cpp
+===================================================================
+--- a/interpreter/memory/RexxMemory.cpp	(revision 14377)
++++ b/interpreter/memory/RexxMemory.cpp	(working copy)
+@@ -812,20 +812,40 @@
+     // read in for the size of the image
+     if (!image.read((char *)&imageSize, sizeof(imageSize), bytesRead))
+     {
++        image.close();
+         return false;
+     }
+ 
++    // the stored size is the size of the whole file, and includes the size
++    // itself, which we have read already.  The file can be longer, if something
++    // has padded it, but not shorter.  getSize() gives 0 if it cannot tell.
++    int64_t fileSize = 0;
++    if (bytesRead != sizeof(imageSize) || imageSize <= sizeof(imageSize) ||
++        (image.getSize(fileSize) && fileSize > 0 && (uint64_t)imageSize > (uint64_t)fileSize))
++    {
++        Interpreter::logicError("the image is not valid");
++    }
++    imageSize -= sizeof(imageSize);
++
+     // Create new segment for image
+     imageBuffer = (char *)memoryObject.allocateImageBuffer(imageSize);
++    if (imageBuffer == NULL)
++    {
++        Interpreter::logicError("not enough storage for the image");
++    }
+     // Create an object the size of the
+     // image. We will be overwriting the
+     // object header.
+-    // read in the image, store the
+-    // the size read
+-    if (!image.read(imageBuffer, imageSize, imageSize))
++    // read in the image.  A short read is not an
++    // error for read(), so check the size too.
++    if (!image.read(imageBuffer, imageSize, bytesRead) || bytesRead != imageSize)
+     {
+         Interpreter::logicError("could not read in the image");
+     }
++
++    // SysFile has no destructor: without this, the image file would stay open
++    // until the process ends
++    image.close();
+     return true;
+ }
+ 
+Index: interpreter/streamLibrary/StreamNative.cpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.cpp	(revision 14377)
++++ b/interpreter/streamLibrary/StreamNative.cpp	(working copy)
+@@ -222,7 +222,14 @@
+         {
+             return bufferAddress; /* return the existing one           */
+         }
+-        bufferAddress = (char *)realloc(bufferAddress, length);
++        // if this fails, the old buffer is still ours, with its old length
++        char *newBuffer = (char *)realloc(bufferAddress, length);
++        if (newBuffer == NULL)
++        {
++            raiseException(Rexx_Error_System_service_service,
++                context->String("Stream buffer allocation failure"));
++        }
++        bufferAddress = newBuffer;
+     }
+     else
+     {
+@@ -233,13 +240,13 @@
+         }
+ 
+         bufferAddress = (char *)malloc(length);
++        if (bufferAddress == NULL)
++        {
++            raiseException(Rexx_Error_System_service_service,
++                context->String("Stream buffer allocation failure"));
++        }
+     }
+     bufferLength = length;
+-    if (bufferAddress == NULL)
+-    {
+-        raiseException(Rexx_Error_System_service_service,
+-            context->String("Stream buffer allocation failure"));
+-    }
+     // and return the new buffer address
+     return bufferAddress;
+ }

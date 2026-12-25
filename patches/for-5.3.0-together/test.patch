@@ -1,0 +1,581 @@
+Index: ooRexx/extensions/rxftp/rxftp.testGroup
+===================================================================
+--- a/ooRexx/extensions/rxftp/rxftp.testGroup	(nonexistent)
++++ b/ooRexx/extensions/rxftp/rxftp.testGroup	(working copy)
+@@ -0,0 +1,389 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language      Association. All rights reserved.    */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++
++parse source . . s
++group = .TestGroup~new(s)
++group~add(.rxftp.testGroup)
++if group~isAutomatedTest then return group
++suite = group~suite
++testResult = suite~execute
++testResult~print
++return testResult
++
++::requires 'ooTest.frm'
++::requires 'rxftp.cls'
++::requires 'streamsocket.cls'
++
++::class "rxftp.testGroup" public subclass ooTestCase
++
++::method tearDown
++  .File~new("delMe.rxftp")~delete
++
++-- run a download from a server that gives this answer to RETR
++::method download private
++  use strict arg answer, contents
++  server = .rxftpTestServer~new(answer, contents)
++  ftp = .rxftp~new
++  ftp~ftpSetMode("PASSIVE")
++  self~assertEquals(0, ftp~ftpSetUser(server~address, "user", "secret"))
++  answered = ftp~ftpGet("delMe.rxftp", "remote", "Binary")
++  ftp~ftpLogoff
++  return answered
++
++-- a download that the server refuses must not touch the local file
++::method test_get_refused_keeps_file
++  file = .File~new("delMe.rxftp")
++  .File~writeChars(file, "old contents", "Replace")
++  self~assertEquals(-1, self~download("550 no such file", "new"))
++  self~assertSame("old contents", .File~readChars(file))
++
++-- nor leave an empty one
++::method test_get_refused_makes_no_file
++  self~assertEquals(-1, self~download("550 no such file", "new"))
++  self~assertFalse(.File~new("delMe.rxftp")~exists)
++
++::method test_get_replaces_file
++  file = .File~new("delMe.rxftp")
++  do contents over "new", "", copies("0123456789", 10000)
++    .File~writeChars(file, "old contents", "Replace")
++    self~assertEquals(0, self~download("150 here it comes", contents))
++    self~assertSame(contents, .File~readChars(file))
++    file~delete
++    self~assertEquals(0, self~download("150 here it comes", contents))
++    self~assertSame(contents, .File~readChars(file))
++  end
++
++-- log on to a server
++::method logon private
++  use strict arg server, mode = "PASSIVE"
++  ftp = .rxftp~new
++  self~assertEquals(0, ftp~ftpSetUser(server~address, "user", "secret"))
++  ftp~ftpSetMode(mode)
++  ftp~ftpSetType("Binary")
++  return ftp
++
++-- The address in the answer to PASV is not used: a hostile server could send
++-- us to any host. Here it names 127.0.0.2, and nobody listens there.
++::method test_pasv_address_not_used
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  server = .rxftpTestServer~new("150 go on", "new", "127,0,0,2")
++  ftp = self~logon(server)
++  self~assertEquals(0, ftp~ftpPut("delMe.rxftp", "remote"))
++  self~assertEquals(0, ftp~ftpGet("delMe.rxftp", "remote"))
++  self~assertEquals(0, ftp~ftpLs)
++  ftp~ftpLogoff
++  self~assertSame("some data", server~received)
++  self~assertSame("new", .File~readChars("delMe.rxftp"))
++
++::method test_active
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  server = .rxftpTestServer~new("150 go on", "new")
++  ftp = self~logon(server, "ACTIVE")
++  self~assertEquals(0, ftp~ftpPut("delMe.rxftp", "remote"))
++  self~assertEquals(0, ftp~ftpGet("delMe.rxftp", "remote"))
++  self~assertEquals(0, ftp~ftpLs)
++  ftp~ftpLogoff
++  self~assertSame("some data", server~received)
++  self~assertSame("new", .File~readChars("delMe.rxftp"))
++
++-- in active mode, a connection from any other host is closed
++::method test_active_other_host
++  if \.rxftpTestServer~hasOtherAddress then return
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  server = .rxftpTestServer~new("150 go on", "new", , "both")
++  ftp = self~logon(server, "ACTIVE")
++  self~assertEquals(0, ftp~ftpPut("delMe.rxftp", "remote"))
++  self~assertSame("some data", server~received)
++  self~assertSame("", server~stolen)
++  self~assertEquals(0, ftp~ftpGet("delMe.rxftp", "remote"))
++  self~assertSame("new", .File~readChars("delMe.rxftp"))
++  ftp~ftpLogoff
++
++-- if only another host connects, the transfer fails, and does not wait for ever
++::method test_active_only_other_host
++  if \.rxftpTestServer~hasOtherAddress then return
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  server = .rxftpTestServer~new("150 go on", "new", , "other")
++  ftp = self~logon(server, "ACTIVE")
++  self~assertEquals(-1, ftp~ftpPut("delMe.rxftp", "remote"))
++  self~assertSame("", server~stolen)
++  self~assertEquals(-1, ftp~ftpGet("delMe.rxftp", "remote"))
++  self~assertEquals(-1, ftp~ftpLs)
++  self~assertSame("some data", .File~readChars("delMe.rxftp"))
++  ftp~ftpLogoff
++
++-- a refused transfer in active mode left an activity waiting for ever, and the
++-- program did not end
++::method test_active_refused
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  .File~writeChars("delMe.rxftp.rex", -
++    "parse arg port" .endOfLine -
++    "ftp = .rxftp~new" .endOfLine -
++    "ftp~ftpSetUser('127.0.0.1:'port, 'user', 'secret')" .endOfLine -
++    "ftp~ftpSetMode('ACTIVE')" .endOfLine -
++    "call charout , ftp~ftpGet('delMe.rxftp', 'x') ftp~ftpPut('delMe.rxftp', 'x') ftp~ftpLs" .endOfLine -
++    "ftp~ftpLogoff" .endOfLine -
++    "::requires 'rxftp.cls'" .endOfLine, "Replace")
++  server = .rxftpTestServer~new("550 no", "new")
++  parse value server~address with ":" port
++  address system "rexx delMe.rxftp.rex" port with output stem out. error stem err.
++  .File~new("delMe.rxftp.rex")~delete
++  self~assertEquals("-1 -1 -1", out.1)
++  self~assertSame("some data", .File~readChars("delMe.rxftp"))
++
++-- many transfers: the port used in active mode could be in use
++::method test_active_many
++  do 40
++    .File~writeChars("delMe.rxftp", "some data", "Replace")
++    server = .rxftpTestServer~new("150 go on", "new")
++    ftp = self~logon(server, "ACTIVE")
++    self~assertEquals(0, ftp~ftpPut("delMe.rxftp", "remote"))
++    self~assertEquals(0, ftp~ftpGet("delMe.rxftp", "remote"))
++    self~assertEquals(0, ftp~ftpLs)
++    ftp~ftpLogoff
++  end
++
++-- with debug messages, the transfers never ended
++::method test_debug
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  .File~writeChars("delMe.rxftp.rex", -
++    "parse arg port" .endOfLine -
++    "ftp = .rxftp~new" .endOfLine -
++    "ftp~debug = .true" .endOfLine -
++    "ftp~ftpSetUser('127.0.0.1:'port, 'user', 'secret')" .endOfLine -
++    "say 'put' ftp~ftpPut('delMe.rxftp', 'x')" .endOfLine -
++    "ftp~ftpSetMode('ACTIVE')" .endOfLine -
++    "say 'get' ftp~ftpGet('delMe.rxftp', 'x')" .endOfLine -
++    "ftp~ftpLogoff" .endOfLine -
++    "::requires 'rxftp.cls'" .endOfLine, "Replace")
++  server = .rxftpTestServer~new("150 go on", "new")
++  parse value server~address with ":" port
++  out = .array~new
++  err = .array~new
++  address system "rexx delMe.rxftp.rex" port with output using (out) error using (err)
++  .File~new("delMe.rxftp.rex")~delete
++  self~assertTrue(out~hasItem("put 0"))
++  self~assertTrue(out~hasItem("get 0"))
++
++-- The standard input was closed by ftpLogoff without a connection, and could be
++-- by ftpLogoff right after a refused transfer.
++::method test_standard_input_not_closed
++  .File~writeChars("delMe.rxftp", "a line", "Replace")
++  .File~writeChars("delMe.rxftp.rex", -
++    "parse arg port" .endOfLine -
++    ".rxftp~new~ftpLogoff" .endOfLine -
++    "ftp = .rxftp~new" .endOfLine -
++    "ftp~ftpSetUser('127.0.0.1:'port, 'user', 'secret')" .endOfLine -
++    "ftp~ftpGet('delMe.rxftp', 'x')" .endOfLine -
++    "ftp~ftpLogoff" .endOfLine -
++    "call SysSleep .1" .endOfLine -
++    "parse pull line; say line" .endOfLine -
++    "::requires 'rxftp.cls'" .endOfLine, "Replace")
++  server = .rxftpTestServer~new("550 no", "new")
++  parse value server~address with ":" port
++  address system "rexx delMe.rxftp.rex" port "< delMe.rxftp" with output stem out. error stem err.
++  .File~new("delMe.rxftp.rex")~delete
++  self~assertEquals("a line", out.1)
++
++-- a line break would end the command and begin another one
++::method test_line_breaks
++  .File~writeChars("delMe.rxftp", "some data", "Replace")
++  server = .rxftpTestServer~new("150 go on", "new")
++  ftp = self~logon(server)
++  before = server~commands~items
++  do break over "0D0A"x, "0A"x, "0D"x
++    bad = "a" || break || "DELE b"
++    found = "'"break~left(1)~c2x"'X"
++    do name over .array~of("ftpChDir", "ftpDelete", "ftpDir", "ftpLs", "ftpMkDir", "ftpQuote", "ftpRmDir", "ftpSite")
++      self~refused(ftp, name, .array~of(bad), 1, found)
++    end
++    do name over .array~of("ftpAppend", "ftpGet", "ftpPut", "ftpPutUnique")
++      self~refused(ftp, name, .array~of("delMe.rxftp", bad), 2, found)
++      self~refused(ftp, name, .array~of("delMe.rxftp", bad, "Binary"), 2, found)
++    end
++    self~refused(ftp, "ftpRename", .array~of(bad, "b"), 1, found)
++    self~refused(ftp, "ftpRename", .array~of("b", bad), 2, found)
++    do i = 1 to 4
++      args = .array~of("127.0.0.1", "user", "secret", "account")
++      args[i] = bad
++      self~refused(.rxftp~new, "ftpSetUser", args, i, found)
++    end
++  end
++  -- nothing was sent, and the connection still works
++  self~assertEquals(before, server~commands~items)
++  self~assertEquals(0, ftp~ftpChDir("a b"))
++  self~assertSame("CWD a b", server~commands~lastItem)
++  self~assertSame("some data", .File~readChars("delMe.rxftp"))
++  ftp~ftpLogoff
++
++::method refused private
++  use strict arg ftp, name, args, position, found
++  signal on syntax
++  ftp~sendWith(name, args)
++  self~fail(name "accepted a line break in argument" position)
++syntax:
++  cond = condition("O")
++  if cond~code \= 88.940 then raise propagate
++  self~assertSame(position, cond~additional[1], name)
++  self~assertSame(found, cond~additional[3], name)
++
++-- this was an endless loop
++::method test_server_closes_connection
++  server = .rxftpTestServer~new("150 go on", "new")
++  ftp = self~logon(server)
++  self~assertEquals(-1, ftp~ftpSite("CLOSE"))
++  self~assertEquals("FTPCOMMAND", ftp~ftpErrno)
++  ftp~ftpLogoff
++
++-- An FTP server for one session. PASVADDRESS is the address in the answer to
++-- PASV. CONNECT tells who connects in active mode: the server ("server"),
++-- another host first and then the server ("both"), or only another host
++-- ("other").
++::class rxftpTestServer
++
++-- can we use a second local address? (not on macOS)
++::method hasOtherAddress class
++  s = .Socket~new
++  can = s~bind(.InetAddress~new("127.0.0.2", 0)) = 0
++  s~close
++  return can
++
++::attribute commands get unguarded  -- all the commands received
++::attribute received get unguarded  -- the last upload
++::attribute stolen get unguarded    -- what another host got
++
++::method init
++  expose door answer contents pasvAddress connect commands received stolen
++  use strict arg answer, contents, pasvAddress = "127,0,0,1", connect = "server"
++  commands = .array~new
++  received = ""
++  stolen = ""
++  door = self~listen
++  self~serve
++
++::method address
++  expose door
++  return "127.0.0.1:"door~getSockName~port
++
++::method listen private
++  door = .Socket~new
++  door~bind(.InetAddress~new("127.0.0.1", 0))
++  door~listen(1)
++  return door
++
++::method serve unguarded
++  expose door answer contents pasvAddress commands received stolen
++  reply
++  client = .StreamSocket~new(door~accept)
++  client~lineOut("220 ready")
++  port = 0
++  do until verb == "QUIT"
++    line = client~lineIn
++    if client~state \== "READY" then leave
++    commands~append(line)
++    parse var line verb rest
++    select case verb
++      when "PASV" then do
++        data = self~listen
++        port = data~getSockName~port
++        client~lineOut("227 ok ("pasvAddress","port % 256","port // 256")")
++      end
++      when "PORT" then do
++        parse var rest . "," . "," . "," . "," p1 "," p2
++        port = p1 * 256 + p2
++        data = .nil
++        client~lineOut("200 ok")
++      end
++      when "RETR", "STOR", "NLST" then do
++        accepted = answer~left(1) = 1
++        client~lineOut(answer)
++        if data \== .nil then do
++          peer = data~accept
++          data~close
++        end
++        else if accepted then peer = self~connectTo(port, verb == "STOR")
++        else iterate
++        if peer \== .nil then do
++          if accepted then do
++            if verb == "STOR" then received = self~readAll(peer)
++            else self~sendAll(peer, contents)
++          end
++          peer~close
++        end
++        if accepted then client~lineOut("226 done")
++      end
++      when "SITE" then leave
++      otherwise client~lineOut("200 ok")
++    end
++  end
++  client~close
++  door~close
++
++-- connect to the client in active mode, after another host, if asked for
++::method connectTo private unguarded
++  expose connect contents stolen
++  use strict arg port, upload
++  if connect \== "server" then do
++    other = .Socket~new
++    other~bind(.InetAddress~new("127.0.0.2", 0))
++    other~connect(.InetAddress~new("127.0.0.1", port))
++    if upload then stolen = self~readAll(other)
++    else self~sendAll(other, "content of another host")
++    other~close
++    if connect == "other" then return .nil
++  end
++  peer = .Socket~new
++  peer~connect(.InetAddress~new("127.0.0.1", port))
++  return peer
++
++::method readAll private unguarded
++  use strict arg peer
++  all = ""
++  do forever
++    chunk = peer~recv(4096)
++    if chunk == .nil | chunk == "" then return all
++    all ||= chunk
++  end
++
++::method sendAll private unguarded
++  use strict arg peer, rest
++  do while rest \== ""
++    sent = peer~send(rest)
++    if sent < 1 then return
++    rest = rest~substr(sent + 1)
++  end
+
+Property changes on: ooRexx/extensions/rxftp/rxftp.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
+Index: ooRexx/base/runtime.objects/outOfMemory.testGroup
+===================================================================
+--- a/ooRexx/base/runtime.objects/outOfMemory.testGroup	(nonexistent)
++++ b/ooRexx/base/runtime.objects/outOfMemory.testGroup	(working copy)
+@@ -0,0 +1,160 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.    */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++parse source . . fileSpec
++group = .TestGroup~new(fileSpec)
++-- the limit is set with "ulimit -v", which is not enforced everywhere
++group~restrictOS("LINUX")
++group~add(.outOfMemory.testGroup)
++if group~isAutomatedTest then
++  return group
++else
++  return group~suite~execute~~print
++
++::requires 'ooTest.frm' -- load the ooRexxUnit classes
++::requires 'FileUtils.cls' -- for issueCmd
++
++::class outOfMemory.testGroup subclass ooTestCase public
++
++-- Run a program with little storage, and compare what it says.
++::method check private
++  use strict arg source, expected
++  limit = "ulimit -c 0; ulimit -v 300000;"
++  -- there are builds that cannot start with this limit (sanitizers)
++  output = .array~new
++  if issueCmd("(" || limit "rexx -e ""say 'started'"")", output) \== 0 | output[1] \== "started" then return
++  program = .TemporaryTestFile~new(self, self~getName".tmp.rex")~create(source)
++  output = .array~new
++  theRC = issueCmd("(" || limit "rexx" program~quotedName")", output)
++  program~delete
++  self~assertEquals(expected~makeString('L', ' '), output~makeString('L', ' '), "rexx ended with rc" theRC)
++  self~assertSame(0, theRC)
++
++-- The names of a stream are kept in C++ storage.  When there was none left, the
++-- interpreter was aborted.
++::method test_streams
++  self~check(.resources~streams, .array~of("trapped 5.0"))
++
++-- The same with other names of files, in native code and in the interpreter.
++::method test_file_names
++  self~check(.resources~fileNames, .array~of("QUALIFY 5.0", "DIRECTORY 5.0", "SYSFILEEXISTS 5.0", "FILE 5.0", "ROUTINE 5.0"))
++
++-- The buffer of a stream was lost when it could not be made larger.
++::method test_stream_buffer
++  self~check(.resources~streamBuffer, .array~of("trapped 48.1", "released"))
++
++::resource streams
++signal on syntax
++all = .array~new(200000)
++do i = 1 to 200000
++  all[i] = .stream~new('f'i)
++end
++syntax:
++  code = condition('o')~code
++  drop all
++  say 'trapped' code
++::END
++
++::resource fileNames
++all = .array~new(200000)
++call fill
++do what over 'QUALIFY', 'DIRECTORY', 'SYSFILEEXISTS', 'FILE', 'ROUTINE'
++  code = try(what)
++  say what code
++end
++exit
++
++fill:
++  signal on syntax name full
++  do i = 1 to 200000
++    all[i] = .stream~new('f'i)
++  end
++full:
++  return
++
++try:
++  signal on syntax name failed
++  do 200
++    select case arg(1)
++      when 'QUALIFY'       then x = qualify('abc')
++      when 'DIRECTORY'     then x = directory()
++      when 'SYSFILEEXISTS' then x = SysFileExists('abc')
++      when 'FILE'          then x = .File~new('abc')~absolutePath
++      when 'ROUTINE'       then call notFoundAnywhere
++    end
++  end
++  return 'no error'
++failed:
++  return condition('o')~code
++::END
++
++::resource streamBuffer
++name = SysTempFileName('oom?????.tmp')
++-- one line of 150 MB: the buffer grows to 128 MB, and then it cannot
++file = .stream~new(name)
++file~open('write replace')
++file~charOut('x', 150000000)
++file~close
++before = size()
++call read
++file~close
++call SysFileDelete name
++if size() - before < 50000 then say 'released'
++else say 'not released:' before size()
++exit
++
++read:
++  signal on syntax
++  file~open('read')
++  line = file~lineIn
++  say 'read' line~length
++  return
++syntax:
++  say 'trapped' condition('o')~code
++  return
++
++-- the size of this process, in KB
++size: procedure
++  status = .stream~new('/proc/self/status')
++  status~open('read')
++  do 60
++    parse value status~lineIn with name size .
++    if name = 'VmSize:' then leave
++  end
++  status~close
++  return size
++::END
+
+Property changes on: ooRexx/base/runtime.objects/outOfMemory.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property

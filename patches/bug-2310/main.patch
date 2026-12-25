@@ -1,8 +1,8 @@
 Index: interpreter/memory/RexxMemory.cpp
 ===================================================================
---- a/interpreter/memory/RexxMemory.cpp	(revision 14284)
+--- a/interpreter/memory/RexxMemory.cpp	(revision 14377)
 +++ b/interpreter/memory/RexxMemory.cpp	(working copy)
-@@ -812,20 +812,33 @@
+@@ -812,20 +812,40 @@
      // read in for the size of the image
      if (!image.read((char *)&imageSize, sizeof(imageSize), bytesRead))
      {
@@ -11,8 +11,11 @@ Index: interpreter/memory/RexxMemory.cpp
      }
  
 +    // the stored size is the size of the whole file, and includes the size
-+    // itself, which we have read already
-+    if (bytesRead != sizeof(imageSize) || imageSize <= sizeof(imageSize))
++    // itself, which we have read already.  The file can be longer, if something
++    // has padded it, but not shorter.  getSize() gives 0 if it cannot tell.
++    int64_t fileSize = 0;
++    if (bytesRead != sizeof(imageSize) || imageSize <= sizeof(imageSize) ||
++        (image.getSize(fileSize) && fileSize > 0 && (uint64_t)imageSize > (uint64_t)fileSize))
 +    {
 +        Interpreter::logicError("the image is not valid");
 +    }
@@ -20,6 +23,10 @@ Index: interpreter/memory/RexxMemory.cpp
 +
      // Create new segment for image
      imageBuffer = (char *)memoryObject.allocateImageBuffer(imageSize);
++    if (imageBuffer == NULL)
++    {
++        Interpreter::logicError("not enough storage for the image");
++    }
      // Create an object the size of the
      // image. We will be overwriting the
      // object header.
