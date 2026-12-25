@@ -1,0 +1,76 @@
+Index: ooRexx/extensions/hostemu/hostemu.testGroup
+===================================================================
+--- a/ooRexx/extensions/hostemu/hostemu.testGroup	(revision 14350)
++++ b/ooRexx/extensions/hostemu/hostemu.testGroup	(working copy)
+@@ -286,5 +286,71 @@
+   self~assertSameList(self~fileLines~section(1, lines), self~toArray(diskr.))
+   self~diskwFileDelete
+ 
++-- a line can have any length and hold any character
++::method test_execio_any_line
++  address "hostemu"
++  lines = .array~of("a" || "00"x || "b", "00"x, copies("x", 99999), copies("y", 200000), "", "last")
++  -- stem to file to stem
++  diskw. = self~toStem(lines)
++  self~diskwFileDelete
++  "execio * diskw" self~diskwFile "(finis stem diskw."
++  self~assertEquals(0, rc)
++  "execio * diskr" self~diskwFile "(finis stem diskr."
++  self~assertEquals(0, rc)
++  self~assertSameList(lines, self~toArray(diskr.))
++  -- the line number counts lines, not pieces of them
++  "execio 1 diskr" self~diskwFile "5 (finis stem diskr."
++  self~assertEquals(0, rc)
++  self~assertSame("", diskr.1)
++  "execio 1 diskr" self~diskwFile "6 (finis stem diskr."
++  self~assertEquals(0, rc)
++  self~assertSame("last", diskr.1)
++  -- queue to file to queue
++  self~session~empty
++  do line over lines
++    self~session~queue(line)
++  end
++  self~diskwFileDelete
++  "execio * diskw" self~diskwFile "(finis"
++  self~assertEquals(0, rc)
++  "execio * diskr" self~diskwFile "(finis"
++  self~assertEquals(0, rc)
++  self~assertSameList(lines, self~session~makeArray)
++  self~session~empty
++  self~diskwFileDelete
+ 
++-- a count too big for an integer was taken modulo 2**32
++::method test_execio_huge_numbers
++  address "hostemu"
++  "execio 4294967297 diskr" self~diskrFile "(finis stem diskr."
++  self~assertEquals(2, rc)
++  self~assertSame(self~diskrLines~items, diskr.0)
++  "execio 1 diskr" self~diskrFile "4294967297 (finis stem diskr."
++  self~assertEquals(2, rc)
++  self~assertEquals(0, diskr.0)
++
++-- the options can be given in any order
++::method test_execio_diskr_skip_any_order
++  address "hostemu"
++  self~session~empty
++  do options over "skip", "skip lifo", "lifo skip", "skip fifo", "skip lifo finis"
++    "execio 2 diskr" self~diskrFile "("options
++    self~assertEquals(0, rc, options)
++    self~assertEquals(0, self~session~queued, options)
++  end
++
++-- a write that fails gives a return code
++::method test_execio_diskw_error
++  if \.File~new("/dev/full")~exists then return
++  address "hostemu"
++  -- 28 is ENOSPC
++  diskw. = self~toStem(self~fileLines)
++  'execio * diskw "/dev/full" (finis stem diskw.'
++  self~assertEquals(128, rc)
++  self~session~empty
++  self~session~queue("line")
++  'execio * diskw "/dev/full" (finis'
++  self~assertEquals(128, rc)
++
++
+ ::options all syntax
