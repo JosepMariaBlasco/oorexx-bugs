@@ -16,7 +16,7 @@ R
 chmod +x "$w/run-wasm"
 cmake -G Ninja -S "$w/main" -B "$w/build" -DCMAKE_TOOLCHAIN_FILE="$w/main/cmake/wasi-sdk-p1-threads.cmake" \
   -DWASI_SDK_PREFIX="$WASI_SDK_PATH" -DCMAKE_CROSSCOMPILING_EMULATOR="$w/run-wasm" -DCMAKE_BUILD_TYPE=Release
-ninja -C "$w/build" rexx_exe class_files
+ninja -C "$w/build" rexx_exe rexx_img class_files
 ls -l "$w/build/bin" | tee "$w/out/bin.txt"
 mkdir -p "$w/path"; m=$(ls "$w"/build/bin/rexx.wasm "$w"/build/bin/rexx 2>/dev/null | head -1)
 printf '#!/bin/sh\nexec %s %s "$@"\n' "$w/run-wasm" "$m" > "$w/path/rexx"; chmod +x "$w/path/rexx"
