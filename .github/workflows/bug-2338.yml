@@ -1,0 +1,70 @@
+name: bug-2338
+
+# rxapi can't be started (Windows): rexx with no rxapi.exe beside it, with and
+# without the patch, x64 and x86, normal heap and page heap
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14393"
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion patch ca-certificates > /dev/null && break
+            sleep 20
+          done
+          svn export -q -r ${{ inputs.rev }} https://svn.code.sf.net/p/oorexx/code-0/main/trunk src-clean
+          cp -r src-clean src-patched
+          (cd src-patched && patch -p1 < $GITHUB_WORKSPACE/patches/bug-2338/main.patch)
+          tar czf src.tgz src-clean src-patched
+      - uses: actions/upload-artifact@v4
+        with:
+          name: src
+          path: src.tgz
+  windows:
+    needs: source
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+        variant: [clean, patched]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: src
+      - shell: bash
+        run: tar xzf src.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=${{ inputs.rev }} ..\src-${{ matrix.variant }} > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1
+          set rc=%errorlevel%
+          findstr /i /c:"error" /c:"SysLocalAPIManager" ..\ninja.log
+          exit /b %rc%
+      - name: Probe
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\probes\bug-2338\run.ps1" -build "$env:GITHUB_WORKSPACE\build\bin" -variant "${{ matrix.variant }} ${{ matrix.arch }}" *>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\probe.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.arch }}-${{ matrix.variant }}
+          path: |
+            probe.log
+            ninja.log
