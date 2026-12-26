@@ -35,12 +35,12 @@
  /*----------------------------------------------------------------------------*/
  
 -::method actvrecv private unguarded
-+::method actvlisten private
- 
+-
 -self~data = ''
 -if arg() = 1 then use arg flocal
 -else flocal = .nil
--
++::method actvlisten private
+ 
 -/* set the receive done flag to false */
 -self~rdone = .false
 -self~thrdstatus = ''
@@ -270,7 +270,7 @@
  
  floc~charout(self~data)
  floc~close()
-@@ -353,6 +332,53 @@
+@@ -353,6 +332,59 @@
  
  
  /*----------------------------------------------------------------------------*/
@@ -306,7 +306,13 @@
 +      iterate
 +      end
 +   ndsock = SockAccept(lsock, 'peer.!')
-+   if ndsock = -1 then iterate
++   if ndsock = -1 then do
++      /* the other side can have closed the connection already                */
++      if errno = 'ECONNABORTED' then iterate
++      self~debugsay('Error: Unable to accept on socket.')
++      self~debugsay('Errno =' errno)
++      leave
++      end
 +   if peer.!addr == self~raddr then leave
 +   self~debugsay('Refused a data connection from' peer.!addr'.')
 +   call SockShutDown ndsock, 2
@@ -324,7 +330,7 @@
  /* Method: chkipaddr                                                          */
  /* Description: basic check for a valid ip dotted decimal address             */
  /*----------------------------------------------------------------------------*/
-@@ -369,6 +395,21 @@
+@@ -369,6 +401,21 @@
  
  
  /*----------------------------------------------------------------------------*/
@@ -346,7 +352,7 @@
  /* Method: debugsay                                                           */
  /* Description: say the message if debug = .true                              */
  /*----------------------------------------------------------------------------*/
-@@ -386,6 +427,29 @@
+@@ -386,6 +433,29 @@
  
  
  /*----------------------------------------------------------------------------*/
@@ -376,7 +382,7 @@
  /* Method: ftppasv                                                            */
  /* Description: ask the server to provide a port for the data connecion       */
  /*----------------------------------------------------------------------------*/
-@@ -403,13 +467,13 @@
+@@ -403,13 +473,13 @@
     end
  self~mode = .false /* server now in passive mode */
  
@@ -394,7 +400,7 @@
  self~pasv_port = (p1 * 256) + p2
  
  self~ftperrno = ''
-@@ -430,6 +494,7 @@
+@@ -430,6 +500,7 @@
  /* set the receive done flag to false */
  self~rdone = .false
  self~thrdstatus = ''
@@ -402,7 +408,7 @@
  
  /* get a socket */
  self~debugsay('Getting a socket.')
-@@ -443,11 +508,11 @@
+@@ -443,11 +514,11 @@
  /* connect to the ftp server data port */
  addr.!family = 'AF_INET'
  addr.!port = self~pasv_port
@@ -417,7 +423,7 @@
     self~debugsay('Errno =' errno)
     call SockShutDown self~dsock, 2
     call SockClose self~dsock
-@@ -457,23 +522,41 @@
+@@ -457,23 +528,41 @@
  
  /* set up the local file if necessary */
  if flocal <> .nil then do
@@ -463,7 +469,7 @@
  do while bytesrcvd > 0
     self~debugsay('SockRecv:' bytesrcvd 'bytes received.')
     self~debugsay('Errno =' errno)
-@@ -489,12 +572,12 @@
+@@ -489,12 +578,12 @@
           end
        self~data = ''
        end
@@ -479,7 +485,7 @@
  
  if flocal <> .nil then do
     self~debugsay('Writing' length(self~data) 'bytes to file.')
-@@ -513,6 +596,29 @@
+@@ -513,6 +602,29 @@
  
  
  /*----------------------------------------------------------------------------*/
@@ -509,7 +515,7 @@
  /* Method: pasvsend                                                           */
  /* Description: passive send on the data port                                 */
  /*----------------------------------------------------------------------------*/
-@@ -539,11 +645,11 @@
+@@ -539,11 +651,11 @@
  /* connect to the ftp server data port */
  addr.!family = 'AF_INET'
  addr.!port = self~pasv_port
@@ -524,7 +530,7 @@
     self~debugsay('Errno =' errno)
     call SockShutDown self~dsock, 2
     call SockClose self~dsock
-@@ -566,6 +672,9 @@
+@@ -566,6 +678,9 @@
  
  reply 0
  
@@ -534,7 +540,7 @@
  /* send the file */
  self~debugsay('Connected, sending data.')
  if self~ascii = .true then do
-@@ -580,13 +689,13 @@
+@@ -580,13 +695,13 @@
     end
  else self~data = floc~charin(, maxbuf)
  do while self~data~length() > 0
@@ -551,7 +557,7 @@
        floc~close()
        self~rdone = .true
        return
-@@ -603,9 +712,9 @@
+@@ -603,9 +718,9 @@
     else self~data = floc~charin(, maxbuf)
     end
  
@@ -563,7 +569,7 @@
  
  self~debugsay('Closing file.')
  floc~close()
-@@ -652,19 +761,7 @@
+@@ -652,19 +767,7 @@
  /* active or passive mode? */
  if self~mode = .true then do
     /* active mode */
@@ -584,7 +590,7 @@
        self~response = .array~new()
        self~debugsay('Error: port command to' self~rhost 'failed.')
        self~ftperrno = 'FTPCOMMAND'
-@@ -693,6 +790,7 @@
+@@ -693,6 +796,7 @@
  
  /* perform transaction */
  retc = self~transactsock(ftpcmd fremote, '150')
@@ -592,7 +598,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~debugsay('Error:' ftpcmd 'command to' self~rhost 'failed.')
-@@ -703,6 +801,7 @@
+@@ -703,6 +807,7 @@
  /* get the transfer complete message */
  self~debugsay('Waiting for file complete message.')
  retc = self~recvresponse('226')
@@ -600,7 +606,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~response = .array~new()
-@@ -723,6 +822,14 @@
+@@ -723,6 +828,14 @@
     /* we are just going to ignore any error from FtpSetType here */
     end
  
@@ -615,7 +621,7 @@
  self~response = .array~new()
  self~ftperrno = ''
  return 0
-@@ -744,6 +851,10 @@
+@@ -744,6 +857,10 @@
  /* fill the response buffer if necessary */
  if self~resp = '' then do while self~resp~pos('0D0A'x) = 0
     bytesrcvd = SockRecv(self~csock, 'rcvdata', self~bufsize)
@@ -626,7 +632,7 @@
     self~resp = self~resp || rcvdata
     if bytesrcvd = -1 then do
        self~debugsay('SockRecv error: the error code was' Errno)
-@@ -880,7 +991,6 @@
+@@ -880,7 +997,6 @@
  /*----------------------------------------------------------------------------*/
  
  ::method setdefaults private
@@ -634,7 +640,7 @@
  self~ascii = .true               -- .true = ascii transfer type, .false = binary
  self~cr_remove = .true           -- .true = remove CR bytes from ASCII downloads
  self~csock = 0                   -- command socket
-@@ -894,9 +1004,12 @@
+@@ -894,9 +1010,12 @@
  self~pasv_port = ''              -- port on the passive host
  self~rcport = 21                 -- default remote command port
  self~rdone= .false               -- send/receive done flag
@@ -647,7 +653,7 @@
  self~srvr_os = ''                -- remote host operating system
  self~traceflg = 0                -- .true = display ftp commands
  self~exttraceflg = .false        -- .true = display ftp commands prefixed with time
-@@ -979,6 +1092,7 @@
+@@ -979,6 +1098,7 @@
  /* check/get args */
  if arg() > 3 then raise syntax 93.902 array (3)
  if arg() < 2 then raise syntax 93.901 array (2)
@@ -655,7 +661,7 @@
  if arg() = 2 then do
     use arg flocal, fremote
     retc = self~putfile('APPE', flocal, fremote)
-@@ -1000,6 +1114,7 @@
+@@ -1000,6 +1120,7 @@
  /* check/get args */
  if arg() > 1 then raise syntax 93.902 array (1)
  if arg() < 1 then raise syntax 93.901 array (1)
@@ -663,7 +669,7 @@
  
  /* perform transaction */
  retc = self~transactsock('CWD' arg(1), '2')
-@@ -1026,6 +1141,7 @@
+@@ -1026,6 +1147,7 @@
  /* check/get args */
  if arg() > 1 then raise syntax 93.902 array (1)
  if arg() < 1 then raise syntax 93.901 array (1)
@@ -671,7 +677,7 @@
  use arg pattern
  
  /* perform transaction */
-@@ -1047,6 +1163,8 @@
+@@ -1047,6 +1169,8 @@
  
  ::method FtpDir
  
@@ -680,7 +686,7 @@
  /* what operating system is the remote server using? */
  if self~srvr_os = '' then do
     retc = self~FtpSys()
-@@ -1069,19 +1187,7 @@
+@@ -1069,19 +1193,7 @@
  /* active or passive mode? */
  if self~mode = .true then do
     /* active mode */
@@ -701,7 +707,7 @@
        self~response = .array~new()
        self~debugsay('Error: port command to' self~rhost 'failed.')
        self~ftperrno = 'FTPCOMMAND'
-@@ -1109,6 +1215,7 @@
+@@ -1109,6 +1221,7 @@
  /* perform transaction */
  parse var cmd ftpcmd .
  retc = self~transactsock(cmd, '150')
@@ -709,7 +715,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~response = .array~new()
-@@ -1120,6 +1227,7 @@
+@@ -1120,6 +1233,7 @@
  /* get the transfer complete message */
  self~debugsay('Waiting for file complete message.')
  retc = self~recvresponse('226')
@@ -717,7 +723,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~response = .array~new()
-@@ -1133,6 +1241,14 @@
+@@ -1133,6 +1247,14 @@
     call SysSleep .1
     end
  
@@ -732,7 +738,7 @@
  /* split the response into lines */
  self~response = .array~new()
  self~debugsay('Parsing received data.')
-@@ -1159,6 +1275,7 @@
+@@ -1159,6 +1281,7 @@
  /* check/get args */
  if arg() > 3 then raise syntax 93.902 array (3)
  if arg() < 2 then raise syntax 93.901 array (2)
@@ -740,7 +746,7 @@
  if arg() = 2 then do
     use arg flocal, fremote
     tmptype = self~ascii
-@@ -1171,6 +1288,7 @@
+@@ -1171,6 +1294,7 @@
  end
  
  self~thrdstatus = ''
@@ -748,7 +754,7 @@
  
  /* change transfer type if necessary */
  if tmptype <> self~ascii then do
-@@ -1191,19 +1309,7 @@
+@@ -1191,19 +1315,7 @@
  /* get the data */
  if self~mode = .true then do
     /* active mode */
@@ -769,7 +775,7 @@
        self~response = .array~new()
        self~debugsay('Error: port command to' self~rhost 'failed.')
        self~ftperrno = 'FTPCOMMAND'
-@@ -1232,8 +1338,12 @@
+@@ -1232,8 +1344,12 @@
  
  /* perform transaction */
  retc = self~transactsock('RETR' fremote, '150')
@@ -782,7 +788,7 @@
     self~response = .array~new()
     self~debugsay('Error: RETR command to' self~rhost 'failed.')
     self~ftperrno = 'FTPCOMMAND'
-@@ -1243,6 +1353,7 @@
+@@ -1243,6 +1359,7 @@
  /* get the transfer complete message */
  self~debugsay('Waiting for file complete message.')
  retc = self~recvresponse('226')
@@ -790,7 +796,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~response = .array~new()
-@@ -1329,9 +1440,11 @@
+@@ -1329,9 +1446,11 @@
  /* be sure to stop tracing if it is active */
  retc = self~FtpTraceLogOff
  
@@ -805,7 +811,7 @@
  
  /* reset all the defaults */
  self~setdefaults
-@@ -1346,6 +1459,8 @@
+@@ -1346,6 +1465,8 @@
  
  ::method FtpLs
  
@@ -814,7 +820,7 @@
  /* what operating system is the remote server using? */
  if self~srvr_os = '' then do
     retc = self~FtpSys()
-@@ -1365,19 +1480,7 @@
+@@ -1365,19 +1486,7 @@
  /* active or passive mode? */
  if self~mode = .true then do
     /* active mode */
@@ -835,7 +841,7 @@
        self~response = .array~new()
        self~debugsay('Error: port command to' self~rhost 'failed.')
        self~ftperrno = 'FTPCOMMAND'
-@@ -1405,6 +1508,7 @@
+@@ -1405,6 +1514,7 @@
  /* perform transaction */
  parse var cmd ftpcmd .
  retc = self~transactsock(cmd, '150')
@@ -843,7 +849,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~response = .array~new()
-@@ -1416,6 +1520,7 @@
+@@ -1416,6 +1526,7 @@
  /* get the transfer complete message */
  self~debugsay('Waiting for file complete message.')
  retc = self~recvresponse('226')
@@ -851,7 +857,7 @@
  self~debugsay(self~cmdresponse[self~cmdresponse~items])
  if retc = .true then do
     self~response = .array~new()
-@@ -1429,6 +1534,14 @@
+@@ -1429,6 +1540,14 @@
     call SysSleep .1
     end
  
@@ -866,7 +872,7 @@
  /* split the response into lines */
  self~response = .array~new()
  self~debugsay('Parsing received data.')
-@@ -1455,6 +1568,7 @@
+@@ -1455,6 +1574,7 @@
  /* check/get args */
  if arg() > 1 then raise syntax 93.902 array (1)
  if arg() < 1 then raise syntax 93.901 array (1)
@@ -874,7 +880,7 @@
  
  /* perform transaction */
  retc = self~transactsock('MKD' arg(1), '2')
-@@ -1479,6 +1593,7 @@
+@@ -1479,6 +1599,7 @@
  /* check/get args */
  if arg() > 3 then raise syntax 93.902 array (3)
  if arg() < 2 then raise syntax 93.901 array (2)
@@ -882,7 +888,7 @@
  if arg() = 2 then do
     use arg flocal, fremote
     retc = self~putfile('STOR', flocal, fremote)
-@@ -1500,6 +1615,7 @@
+@@ -1500,6 +1621,7 @@
  /* check/get args */
  if arg() > 3 then raise syntax 93.902 array (3)
  if arg() < 2 then raise syntax 93.901 array (2)
@@ -890,7 +896,7 @@
  if arg() = 2 then do
     use arg flocal, fremote
     retc = self~putfile('STOU', flocal, fremote)
-@@ -1551,6 +1667,7 @@
+@@ -1551,6 +1673,7 @@
  /* check/get args */
  if arg() > 1 then raise syntax 93.902 array (1)
  if arg() < 1 then raise syntax 93.901 array (1)
@@ -898,7 +904,7 @@
  
  /* perform transaction */
  startresp = self~cmdresponse~items + 2
-@@ -1583,6 +1700,8 @@
+@@ -1583,6 +1706,8 @@
  /* check/get args */
  if arg() > 2 then raise syntax 93.902 array (2)
  if arg() < 2 then raise syntax 93.901 array (2)
@@ -907,7 +913,7 @@
  use arg oldname, newname
  
  /* perform transaction */
-@@ -1613,6 +1732,7 @@
+@@ -1613,6 +1738,7 @@
  /* check/get args */
  if arg() > 1 then raise syntax 93.902 array (1)
  if arg() < 1 then raise syntax 93.901 array (1)
@@ -915,7 +921,7 @@
  
  /* perform transaction */
  retc = self~transactsock('RMD' arg(1), '2')
-@@ -1698,6 +1818,9 @@
+@@ -1698,6 +1824,9 @@
  /* check the arguments */
  if arg() > 4 then raise syntax 93.902 array (4)
  if arg() < 1 then raise syntax 93.901 array (1)
@@ -925,7 +931,7 @@
  select
     when arg() = 1 then do
        use arg thost
-@@ -1781,6 +1904,10 @@
+@@ -1781,6 +1910,10 @@
     return -1
     end
  
@@ -936,7 +942,7 @@
  /* get the header message from the server */
  self~debugsay('waiting on the header from' self~rhost)
  retc = self~recvresponse('2')
-@@ -1838,6 +1965,7 @@
+@@ -1838,6 +1971,7 @@
  /* check/get args */
  if arg() > 1 then raise syntax 93.902 array (1)
  if arg() < 1 then raise syntax 93.901 array (1)
