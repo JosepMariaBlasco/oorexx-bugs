@@ -1,0 +1,23 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14400)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -154,7 +154,8 @@
+   .file~new(target)~delete
+   self~assertEquals(expected, actual)
+ 
+--- a stream can be used again after a close that failed
++-- a stream can be used again after a close that failed.  The first characters
++-- are written before: NetBSD writes nothing at all of what goes over the limit
+ ::method test_disk_full_reopen
+   if .ooRexxUnit.OSName = "WINDOWS" then return
+ 
+@@ -164,6 +165,8 @@
+     "parse arg file", -
+     "s = .stream~new(file)", -
+     "s~open('write replace')", -
++    "s~charout('xxxxx')", -
++    "s~flush", -
+     "s~lineout(copies('x', 3000))", -
+     "say s~close~left(6)", -
+     "say s~open('read')", -

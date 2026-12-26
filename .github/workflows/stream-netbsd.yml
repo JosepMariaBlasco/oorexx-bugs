@@ -1,0 +1,33 @@
+name: stream-netbsd
+
+# Stream.testGroup on NetBSD, with and without a test patch.
+# See ci/stream-netbsd.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14400"
+      patchset:
+        description: directory under patches/ (test.patch)
+        default: bug-2326-netbsd
+
+jobs:
+  netbsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run in a NetBSD VM
+        uses: vmactions/netbsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: /usr/sbin/pkg_add cmake subversion-base ncurses
+          run: sh ci/stream-netbsd.sh ${{ inputs.rev }} ${{ inputs.patchset }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stream-netbsd
+          path: stream
