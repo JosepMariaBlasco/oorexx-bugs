@@ -1,0 +1,44 @@
+name: wasi
+
+# ooRexx trunk for WASI (wasi-sdk 34, wasmtime), with and without a patch set:
+# the .rex programs of the patch set, and some test groups.  See ci/wasi.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14390"
+      patchset:
+        description: directory under patches/
+        default: wasi-empty-name
+      groups:
+        description: test groups to run (paths under test/trunk, space separated)
+        default: ooRexx/base/rexxutil/SysFileXXX.testGroup
+
+jobs:
+  wasi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        patch: ["none", "patched"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q subversion ninja-build
+          curl -sSfL https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-34/wasi-sdk-34.0-x86_64-linux.tar.gz | tar xz -C "$HOME"
+          echo "WASI_SDK_PATH=$HOME/wasi-sdk-34.0-x86_64-linux" >> "$GITHUB_ENV"
+          curl -sSfL https://github.com/bytecodealliance/wasmtime/releases/download/v40.0.0/wasmtime-v40.0.0-x86_64-linux.tar.xz | tar xJ -C "$HOME"
+          echo "$HOME/wasmtime-v40.0.0-x86_64-linux" >> "$GITHUB_PATH"
+      - name: Build and test
+        env:
+          PROGRAMS: ${{ inputs.patchset }}
+        run: bash ci/wasi.sh ${{ inputs.rev }} ${{ matrix.patch == 'none' && 'none' || inputs.patchset }} "${{ inputs.groups }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wasi-${{ matrix.patch }}
+          path: wasi/out
