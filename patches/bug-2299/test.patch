@@ -1,0 +1,63 @@
+Index: ooRexx/base/rexxutil/SysStemSort.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysStemSort.testGroup	(revision 14394)
++++ b/ooRexx/base/rexxutil/SysStemSort.testGroup	(working copy)
+@@ -408,6 +408,42 @@
+   self~expectSyntax("40.924")
+   rv = SysStemSort('a.')
+ 
++-- bug #2299: a wrong count must not ask for storage for all of its items
++::method test_huge_count
++  s.0 = 999999999
++  s.1 = 'a'
++  self~assertEquals("40.924 2", self~sortError(s.))
++  self~assertEquals("40.924 2", self~sortError(s., 2))
++  s.2 = 'b'
++  self~assertEquals("40.924 3", self~sortError(s.))
++  self~assertEquals("40.924 3", self~sortError(s., 2, 999999998))
++  -- the last one exists, but not those between
++  s.999999999 = 'c'
++  self~assertEquals("40.924 3", self~sortError(s.))
++  -- a range that exists can be sorted
++  s.1 = 'z'
++  self~assertEquals(0, SysStemSort(s., , , 1, 2))
++  self~assertEquals("b z", s.1 s.2)
++
++-- converting an item to a string can run a method that drops another one
++::method test_item_dropped_by_makestring
++  s.0 = 3
++  s.1 = .StemSortDropper~new(s.)
++  s.2 = 'b'
++  s.3 = 'a'
++  self~assertEquals("40.924 3", self~sortError(s.))
++
++-- returns the code of the error of a sort, and the position it reports
++::method sortError
++  use strict arg s., first = 1, last = (s.0)
++  signal on syntax
++  call SysStemSort s., , , first, last
++  return "no error"
++
++syntax:
++  additional = condition("o")~additional
++  return condition("o")~code additional[1]
++
+ -- An error of SysStemSort that nobody traps (the four above, without
+ -- expectSyntax) crashed the interpreter (SIGSEGV) instead of ending the
+ -- program with the error.  A trap in any caller avoids the crash, so each
+@@ -462,4 +498,15 @@
+ -- End of class: SysStemSort.testGroup
+ 
+ 
++-- its string value drops item 3 of the stem
++::class StemSortDropper
++::method init
++  expose s.
++  use strict arg s.
++::method makeString
++  expose s.
++  drop s.3
++  return "z"
++
++
+ ::options novalue error
