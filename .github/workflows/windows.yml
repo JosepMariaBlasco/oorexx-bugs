@@ -53,6 +53,8 @@ jobs:
           done
           if [ -f patches/$PATCHSET/main.patch ]; then (cd src-patched/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
           if [ -f patches/$PATCHSET/test.patch ]; then (cd src-patched/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
+          # folders that the patch set removes whole, one per line (main/... or test/...)
+          if [ -f patches/$PATCHSET/remove.txt ]; then while read -r d; do test -d "src-patched/$d" && rm -r "src-patched/$d" || exit 1; done < patches/$PATCHSET/remove.txt; fi
           # the clean build runs the patched tests too, to show which fail without the patch
           if [ -f patches/$PATCHSET/test.patch ]; then (cd src-clean/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
           if [ -d probes/$PATCHSET ]; then mkdir -p src-patched/probes && cp -r probes/$PATCHSET src-patched/probes/ && : > src-patched/probes/$PATCHSET/NUL.txt; fi

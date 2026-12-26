@@ -15,6 +15,7 @@ material.
 
 - `patches/<name>/main.patch`, `test.patch`: `patch -p1` on `main/trunk`
   and `test/trunk`; either may be missing.
+  `remove.txt` (only `windows.yml`): folders to remove whole, one per line.
 - `.github/workflows/windows.yml`: builds a revision with and without a
   patch set (MSVC, Ninja) and runs a test group and the full suite.
 - `.github/workflows/windows-installer.yml`: builds a Windows NSIS installer
