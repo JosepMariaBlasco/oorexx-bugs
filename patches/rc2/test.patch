@@ -1,0 +1,441 @@
+--- a/ooRexx/base/class/Array.testGroup
++++ b/ooRexx/base/class/Array.testGroup
+@@ -1806,6 +1806,63 @@
+ 
+ 
+ -- https://sourceforge.net/p/oorexx/bugs/1466/
++-- The comparisons may change the array that is being sorted: it ends with the
++-- items that it had when the sort began, sorted.  5 items use an insertion
++-- sort; 50, a merge sort.
++::method test_sort_array_changed_by_comparison
++  do size over 5, 50
++    do change over "remove", "empty", "delete", "append", "put"
++      do how over "sort", "stableSort", "sortWith", "stableSortWith"
++        do when over 1, 2, size
++          what = size change how when
++          array = .array~new
++          do i = 1 to size
++            array~append(.ArraySortItem~new((i * 7) // size))
++          end
++          expected = array~copy~sort
++          extra = change == "append"
++          changer = .ArraySortChanger~new(array, change, when)
++          if how~endsWith("With") then array~send(how, changer)
++          else do
++            do item over array
++              item~changer = changer
++            end
++            array~send(how)
++          end
++          self~assertTrue(changer~done, what)
++          self~assertSame(size + extra, array~items, what)
++          self~assertSame(size + extra, array~last, what)
++          do i = 1 to size
++            self~assertSame(expected[i]~value, array[i]~value, what i)
++          end
++        end
++      end
++    end
++  end
++
++-- an error in a comparison leaves the array as it was
++::method test_sort_error_in_comparison
++  do size over 5, 50
++    array = .array~new
++    do i = size to 1 by -1
++      array~append(.ArraySortItem~new(i))
++    end
++    before = array~copy
++    self~assertTrue(self~sortFails(array, .ArraySortChanger~new(array, "error", size)), size)
++    self~assertEquals(size, array~items)
++    do i = 1 to size
++      self~assertSame(before[i], array[i], size i)
++    end
++  end
++
++::method sortFails private
++  use strict arg array, comparator
++  signal on syntax
++  array~sortWith(comparator)
++  return .false
++syntax:
++  return .true
++
+ ::method test_sortWith_bug1466
+ 
+   call random , , 42
+@@ -2336,3 +2393,43 @@
+ 
+ 
+ ::options novalue syntax
++
++-- an item to sort, which can have a changer
++::class ArraySortItem
++::attribute value
++::attribute changer
++::method init
++  expose value changer
++  use strict arg value
++  changer = .nil
++::method compareTo
++  expose value changer
++  use strict arg other
++  if changer \== .nil then changer~step
++  return (value - other~value)~sign
++
++-- a comparator that changes the array being sorted in the comparison number WHEN
++::class ArraySortChanger
++::attribute done get
++::method init
++  expose array change when count done
++  use strict arg array, change, when
++  count = 0
++  done = .false
++::method compare
++  use strict arg left, right
++  self~step
++  return (left~value - right~value)~sign
++::method step
++  expose array change when count done
++  count += 1
++  if count \= when then return
++  done = .true
++  select case change
++    when "remove" then array~remove(array~last)
++    when "empty" then array~empty
++    when "delete" then array~delete(1)
++    when "append" then array~append(.ArraySortItem~new(0))
++    when "put" then array[2] = "not an item"
++    when "error" then raise syntax 93.900 array ("no comparison")
++  end
+--- a/ooRexx/base/class/File.testGroup
++++ b/ooRexx/base/class/File.testGroup
+@@ -597,6 +597,27 @@
+   self~assertTrue(f~canRead)
+   self~assertTrue(f~canWrite)
+ 
++-- on Unix, setWritable gives write permission to the owner only, also through
++-- a symbolic link
++::method test_file_setwritable_owner_only
++  if .RexxInfo~platform~caselessStartsWith("Windows") then return
++  f = .TemporaryTestFile~new(self, "file_owner_only")~~create("line")
++  name = f~absolutePath
++  link = name".link"
++  address system 'ln -sf "'name'" "'link'"'
++  address system 'chmod 600 "'name'"'
++  .File~new(link)~setWritable
++  call SysFileDelete link
++  self~assertSame("-rw-------", self~permissions(name))
++  address system 'chmod 444 "'name'"'
++  f~setWritable
++  self~assertSame("-rw-r--r--", self~permissions(name))
++
++::method permissions private
++  use strict arg name
++  call SysFileTree name, "found.", "F"
++  return found.1~word(4)
++
+ -- test with an existing directory
+ ::method test_file_readwrite_directory_exist
+   f = .TemporaryTestDirectory~new(self, "directory_exist")
+--- a/ooRexx/base/rexxutil/SysFileXXX.testGroup
++++ b/ooRexx/base/rexxutil/SysFileXXX.testGroup
+@@ -476,6 +476,21 @@
+ 
+ -- SysFileMove
+ 
++-- on Unix, a copy has the permissions of the original, but never its
++-- set-user-id bit
++::method test_filecopy_permissions
++  if self~isWindows then return
++  source = .TemporaryTestFile~new(self, "test_sysfile_mode")~~create("test")~absolutePath
++  target = source".copy"
++  do mode over "4755 -rwxr-xr-x", "600 -rw-------", "444 -r--r--r--", "640 -rw-r-----"
++    parse var mode octal expected
++    address system 'chmod' octal '"'source'"'
++    self~assertSame(0, SysFileCopy(source, target), mode)
++    call SysFileTree target, "found.", "F"
++    call SysFileDelete target
++    self~assertSame(expected, found.1~word(4), mode)
++  end
++
+ ::method test_filemove_no_arg
+   self~expectSyntax(88.901) -- Missing argument; argument 1 is required
+   call SysFileMove
+--- a/ooRexx/extensions/rxftp/rxftp.testGroup
++++ b/ooRexx/extensions/rxftp/rxftp.testGroup
+@@ -97,6 +97,21 @@
+   ftp~ftpSetType("Binary")
+   return ftp
+ 
++-- the trace log has neither the password nor the account
++::method test_trace_log_hides_secrets
++  server = .rxftpTestServer~new("150 go on", "")
++  ftp = .rxftp~new
++  ftp~ftpTraceLog("delMe.rxftp", "R")
++  self~assertEquals(0, ftp~ftpSetUser(server~address, "user", "secret", "account9"))
++  ftp~ftpLogoff
++  log = .File~readChars("delMe.rxftp")
++  self~assertTrue(log~contains("USER user"))
++  self~assertTrue(log~contains("PASS XXXX"))
++  self~assertTrue(log~contains("ACCT XXXX"))
++  self~assertFalse(log~contains("secret"))
++  self~assertFalse(log~contains("account9"))
++  self~assertTrue(server~commands~hasItem("ACCT account9"))
++
+ -- The address in the answer to PASV is not used: a hostile server could send
+ -- us to any host. Here it names 127.0.0.2, and nobody listens there.
+ ::method test_pasv_address_not_used
+--- a/ooRexx/extensions/rxsock/mimeClass.testGroup
++++ b/ooRexx/extensions/rxsock/mimeClass.testGroup
+@@ -56,6 +56,12 @@
+ ::method test_mimepart_type_argument
+    self~assertSame('text/html', .MimePart~new('text/html')~type)
+ 
++-- the content is kept as it is: smtp.cls doubles the periods when it sends it
++::method test_mimepart_period
++   part = .MimePart~new
++   part~addContent('.')
++   self~assertSame('.' || '0D0A'x, part~content)
++
+ ::method test_mimemultipart_default_type
+    self~assertSame('multipart/mixed', .MimeMultiPart~new~type)
+ 
+--- a/ooRexx/extensions/rxsock/smtpClass.testGroup
++++ b/ooRexx/extensions/rxsock/smtpClass.testGroup
+@@ -0,0 +1,194 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++
++parse source . . s
++group = .TestGroup~new(s)
++group~add(.SmtpClass.testGroup)
++if group~isAutomatedTest then return group
++suite = group~suite
++testResult = suite~execute
++testResult~print
++return testResult
++
++::requires 'ooTest.frm'
++::requires 'smtp.cls'
++
++::class "SmtpClass.testGroup" public subclass ooTestCase
++
++::constant crlf '0D0A'x
++
++::method message private
++  use strict arg content = "hello"
++  msg = .SmtpMsg~new
++  msg~from = "<from@example.com>"
++  msg~addRecipient("<to@example.com>")
++  msg~subject = "a subject"
++  msg~content = content
++  return msg
++
++-- send a message, and return the server
++::method send private
++  use strict arg msg
++  server = .smtpTestServer~new
++  smtp = .Smtp~new
++  self~assertEquals(0, smtp~connect(server~address))
++  self~assertEquals(0, smtp~send(msg))
++  smtp~logoff
++  return server
++
++::method test_send
++  server = self~send(self~message("one" || self~crlf || "two"))
++  self~assertEquals(1, server~mails~items)
++  self~assertSame("From: <from@example.com>|To: <to@example.com>|Subject: a subject|one|two", server~mails[1])
++
++-- no line of the content can end the message and begin another one
++::method test_period_line
++  second = "MAIL FROM:<x@example.com>", "RCPT TO:<y@example.com>", "DATA", "second"
++  do eol over self~crlf, '0A'x, '0D'x
++    content = "one" || eol || "." || eol || second~makeString("L", eol)
++    expected = "|one|.|"second~makeString("L", "|")
++    server = self~send(self~message(content))
++    self~assertEquals(1, server~mails~items, eol~c2x)
++    self~assertTrue(server~mails[1]~endsWith(expected), eol~c2x)
++
++    part = .MimePart~new
++    part~addContent(content)
++    server = self~send(self~message(part))
++    self~assertEquals(1, server~mails~items, "MimePart" eol~c2x)
++    self~assertTrue(server~mails[1]~contains(expected), "MimePart" eol~c2x)
++  end
++
++-- the server takes out the period that we add: the text arrives as it was
++::method test_leading_periods
++  do text over ".", "..", ".one", "..two", "", "a.b"
++    server = self~send(self~message(text || self~crlf || "x" || self~crlf || text))
++    self~assertEquals(1, server~mails~items, text)
++    self~assertTrue(server~mails[1]~endsWith("|"text"|x|"text), text)
++  end
++
++::method test_mimepart_period
++  part = .MimePart~new
++  part~addContent(".")
++  part~addContent("end")
++  server = self~send(self~message(part))
++  self~assertEquals(1, server~mails~items)
++  self~assertTrue(server~mails[1]~contains("|.|end|"))
++
++-- a line break in an address or in the subject is an error, and nothing is sent
++::method test_line_breaks
++  do eol over self~crlf, '0A'x, '0D'x
++    msg = self~message
++    msg~from = "<a@example.com>" || eol || "RCPT TO:<x@example.com>"
++    self~refused(msg)
++    msg = self~message
++    msg~addRecipient("<a@example.com>" || eol || "DATA")
++    self~refused(msg)
++    msg = self~message
++    msg~subject = "a" || eol || "Bcc: <x@example.com>"
++    self~refused(msg)
++  end
++
++::method refused private
++  use strict arg msg
++  server = .smtpTestServer~new
++  smtp = .Smtp~new
++  self~assertEquals(0, smtp~connect(server~address))
++  code = self~trySend(smtp, msg)
++  smtp~logoff
++  self~assertSame("88.940", code)
++  self~assertSame("EHLO", server~commands~makeString("L", " "))
++
++::method trySend private
++  use strict arg smtp, msg
++  signal on syntax
++  smtp~send(msg)
++  return "none"
++syntax:
++  return condition("o")~code
++
++-- A server for one connection, as RFC 5321 says: a line with a period ends the
++-- message, and the first period of any other line is taken out.
++::class smtpTestServer
++
++::attribute mails get     -- the lines of each mail, separated by "|"
++::attribute commands get  -- the verbs received, but QUIT
++
++::method init
++  expose door mails commands
++  mails = .array~new
++  commands = .array~new
++  door = .Socket~new
++  door~bind(.InetAddress~new("127.0.0.1", 0))
++  door~listen(1)
++  self~serve
++
++::method address unguarded
++  expose door
++  return "127.0.0.1:"door~getSockName~port
++
++-- guarded: MAILS and COMMANDS wait until the connection ends
++::method serve
++  expose door mails commands
++  guard off
++  reply
++  guard on
++  client = .StreamSocket~new(door~accept)
++  client~lineOut("220 ready")
++  do forever
++    line = client~lineIn
++    if client~state \== "READY" then leave
++    verb = line~word(1)~upper
++    if verb == "QUIT" then leave
++    commands~append(verb)
++    if verb \== "DATA" then do
++      client~lineOut("250 ok")
++      iterate
++    end
++    client~lineOut("354 go on")
++    lines = .array~new
++    do forever
++      line = client~lineIn
++      if client~state \== "READY" | line == "." then leave
++      if line~startsWith(".") then line = line~substr(2)
++      lines~append(line)
++    end
++    mails~append(lines~makeString("L", "|"))
++    client~lineOut("250 ok")
++  end
++  client~close
++  door~close
+--- a/ooRexx/extensions/rxsock/socketClass.testGroup
++++ b/ooRexx/extensions/rxsock/socketClass.testGroup
+@@ -82,6 +82,38 @@
+ 
+ -- getOption, setOption
+ 
++-- A command that the program runs does not inherit its sockets: while the
++-- command is still running, a socket that the program closes is closed.  This
++-- uses the functions, because the CLOSE method also shuts the socket down.
++::method test_sockets_not_inherited
++  address.!family = "AF_INET"
++  address.!addr = "127.0.0.1"
++  address.!port = 0
++  door = SockSocket("AF_INET", "SOCK_STREAM", "0")
++  self~assertEquals(0, SockBind(door, "address.!"))
++  self~assertEquals(0, SockListen(door, 1))
++  self~assertEquals(0, SockGetSockName(door, "address.!"))
++  client = SockSocket("AF_INET", "SOCK_STREAM", "0")
++  self~assertEquals(0, SockConnect(client, "address.!"))
++  accepted = SockAccept(door)
++  self~assertTrue(accepted >= 0)
++  if .RexxInfo~platform~caselessStartsWith("Windows") then
++    address system "start /b ping -n 9 127.0.0.1 >nul 2>&1"
++  else
++    address system "sleep 8 </dev/null >/dev/null 2>&1 &"
++  call SockClose accepted
++  call SockClose door
++  late = SockSocket("AF_INET", "SOCK_STREAM", "0")
++  connected = SockConnect(late, "address.!")
++  call SockClose late
++  -- wait up to 3 seconds for the end of the connection
++  read.0 = 1
++  read.1 = client
++  ended = SockSelect("read.", "", "", 3)
++  call SockClose client
++  self~assertEquals(-1, connected, "the listening socket was inherited")
++  self~assertEquals(1, ended, "the accepted socket was inherited")
++
+ ::method test_getoption_no_args
+   self~expectSyntax((93.901, 1)) -- Not enough arguments for method; 1 expected
+   .Socket~new~getOption

@@ -1,0 +1,320 @@
+--- a/extensions/rxftp/rxftp.cls
++++ b/extensions/rxftp/rxftp.cls
+@@ -958,8 +958,11 @@
+ ::method sendcmd private
+ use arg cmd
+ 
+-if substr(cmd, 1, 4) = 'PASS' then self~debugsay('sendcmd invoked, cmd = PASS XXXX')
+-else self~debugsay('sendcmd invoked, cmd =' cmd)
++/* what is shown or logged: never the password or the account */
++shown = cmd
++verb = cmd~word(1)~upper
++if verb = 'PASS' | verb = 'ACCT' then shown = verb 'XXXX'
++self~debugsay('sendcmd invoked, cmd =' shown)
+ 
+ /* socket open check */
+ if self~csock = 0 then do
+@@ -967,16 +970,10 @@
+    end
+ 
+ /* place cmd in trace file */
+-if self~tracelog <> .nil then do
+-   if cmd~substr(1, 4) = 'PASS' then self~traceline('PASS XXXX')
+-   else self~traceline(cmd)
+-   end
++if self~tracelog <> .nil then self~traceline(shown)
+ 
+ /* display cmd if tracing */
+-if self~traceflg = 1 then do
+-   if cmd~substr(1, 4) = 'PASS' then say 'PASS XXXX'
+-   else say cmd
+-   end
++if self~traceflg = 1 then say shown
+ 
+ /* send the command */
+ self~cmdresponse[self~cmdresponse~items + 1] = cmd
+--- a/extensions/rxsock/mime.cls
++++ b/extensions/rxsock/mime.cls
+@@ -100,7 +100,6 @@
+ ::method addContent
+ expose content
+ use strict arg c
+-if c == '.' then c = '..'  -- we need this for smtp messages
+ content = content || c || self~crlf
+ return
+ 
+--- a/extensions/rxsock/rxsockfn.cpp
++++ b/extensions/rxsock/rxsockfn.cpp
+@@ -71,6 +71,7 @@
+ #include <sys/socket.h>
+ #include <sys/ioctl.h>
+ #include <sys/time.h>
++#include <fcntl.h>
+ #include <unistd.h>
+ #if defined(__EMSCRIPTEN__)
+ // Emscripten's sockets: blocking semantics restored and the host's name
+@@ -141,6 +142,24 @@
+ /*-\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/\/-*/
+ 
+ /*------------------------------------------------------------------------------
++ * A socket is not inherited by the commands that the program runs. Call this
++ * after setErrno(): it may change the error number.
++ *----------------------------------------------------------------------------*/
++static void dontInherit(int sock)
++{
++    if (sock < 0)
++    {
++        return;
++    }
++#ifdef WIN32
++    SetHandleInformation((HANDLE)(SOCKET)sock, HANDLE_FLAG_INHERIT, 0);
++#else
++    fcntl(sock, F_SETFD, FD_CLOEXEC);
++#endif
++}
++
++
++/*------------------------------------------------------------------------------
+  * accept()
+  *
+  * @remarks  The sockAddrToStem() function calls both htons() and inet_ntoa().
+@@ -169,6 +188,7 @@
+ 
+     // set the errno variables
+     setErrno(context, rc >= 0);
++    dontInherit(rc);
+ 
+     /*---------------------------------------------------------------
+      * set addr, if asked for
+@@ -1497,6 +1517,7 @@
+     int rc = (int)socket(domain, type, protocol);
+     // set the errno information
+     setErrno(context, rc >= 0);
++    dontInherit(rc);
+ 
+     /*---------------------------------------------------------------
+      * set return code
+--- a/extensions/rxsock/smtp.cls
++++ b/extensions/rxsock/smtp.cls
+@@ -219,6 +219,36 @@
+ 
+ 
+ /*----------------------------------------------------------------------------*/
++/* Method: chkline                                                            */
++/* Description: refuse a value with a line break, which would end the header  */
++/*              or the smtp command and begin another one                     */
++/*----------------------------------------------------------------------------*/
++
++::method chkline private
++use strict arg name, value
++where = value~string~verify('0D0A'x, 'Match')
++if where > 0 then
++   raise syntax 88.940 array (name, 'a carriage return or a line feed', -
++                              "'"value~string~substr(where, 1)~c2x"'X")
++return
++
++
++/*----------------------------------------------------------------------------*/
++/* Method: stuff                                                              */
++/* Description: prepare the content for the DATA command: every line ends     */
++/*              with CRLF, and a period that begins a line is doubled (the    */
++/*              server removes it), so that no line of the content can end    */
++/*              the message (RFC 5321, 4.5.2)                                 */
++/*----------------------------------------------------------------------------*/
++
++::method stuff private
++use strict arg text
++lf = '0A'x
++text = text~string~changestr('0D0A'x, lf)~changestr('0D'x, lf)
++return (lf || text)~changestr(lf'.', lf'..')~substr(2)~changestr(lf, '0D0A'x)
++
++
++/*----------------------------------------------------------------------------*/
+ /* Method: debugsay                                                           */
+ /* Description: say the message if debug = .true                              */
+ /*----------------------------------------------------------------------------*/
+@@ -370,6 +400,12 @@
+ use strict arg msg
+ use arg msg
+ if \msg~isA(.smtpmsg) then raise syntax 93.948 array (1, 'SMTPMsg')
++/* nothing is sent if an address or the subject has a line break */
++self~chkline('from', msg~From)
++do rec over msg~recipients
++   self~chkline('recipient', rec)
++   end
++self~chkline('subject', msg~Subject)
+ response = .array~new()
+ /* send the 'To:' header */
+ retc = self~strmtransact('MAIL FROM:'msg~From, '2')
+@@ -400,7 +436,7 @@
+    end
+ retc = self~strmsock~lineout('Subject:' msg~Subject)
+ -- retc = self~strmsock~lineout('')
+-retc = self~strmsock~lineout(msg~content)
++retc = self~strmsock~lineout(self~stuff(msg~content))
+ retc = self~strmsock~lineout('.') -- this is the message terminator for the smtp protocol
+ /* get and check the response */
+ cmdresponse[cmdresponse~items + 1] = strmsock~linein()
+--- a/interpreter/classes/ArrayClass.cpp
++++ b/interpreter/classes/ArrayClass.cpp
+@@ -2871,30 +2871,8 @@
+  */
+ ArrayClass *ArrayClass::stableSortRexx()
+ {
+-    size_t count = items();
+-    if (count == 0)         // if the count is zero, sorting is easy!
+-    {
+-        return this;
+-    }
+-
+-    // make sure this is a non-sparse array.  Checking up front means we don't
+-    // need to check on each compare operation.
+-    for (size_t i = 1; i <= count; i++)
+-    {
+-        if (get(i) == OREF_NULL)
+-        {
+-            reportException(Error_Execution_sparse_array, i);
+-        }
+-    }
+-
+-    // the merge sort requires a temporary scratch area for the sort.
+-    Protected<ArrayClass> working = new_array(count);
+-
+     BaseSortComparator comparator;
+-
+-    // go do the quick sort
+-    mergeSort(comparator, working, 1, count);
+-    return this;
++    return stableSort(comparator);
+ }
+ 
+ 
+@@ -2908,29 +2886,63 @@
+ {
+     requiredArgument(comparator, ARG_ONE);
+ 
++    // there is nothing to compare
++    if (items() <= 1)
++    {
++        return this;
++    }
++
++    WithSortComparator c(comparator);
++    return stableSort(c);
++}
++
++
++/**
++ * Sort elements of the array in place, using a stable merge
++ * sort.
++ *
++ * The comparisons run Rexx code, which can do anything to this array: remove
++ * items, empty it, or make it grow. So a private copy is sorted, and the items
++ * that the array had when the sort began are stored, sorted, once there are no
++ * more comparisons to do. If a comparison raises an error, the array is not
++ * touched.
++ *
++ * @param comparator The comparator object used for the compares.
++ *
++ * @return Returns the same array, with the elements sorted.
++ */
++ArrayClass *ArrayClass::stableSort(BaseSortComparator &comparator)
++{
+     size_t count = items();
+-    if (count <= 1)         // if the count is zero, sorting is easy!
++    if (count == 0)         // if the count is zero, sorting is easy!
+     {
+         return this;
+     }
+ 
++    Protected<ArrayClass> sorted = new_array(count);
++
+     // make sure this is a non-sparse array.  Checking up front means we don't
+     // need to check on each compare operation.
+     for (size_t i = 1; i <= count; i++)
+     {
+-        if (get(i) == OREF_NULL)
++        RexxInternalObject *item = get(i);
++        if (item == OREF_NULL)
+         {
+             reportException(Error_Execution_sparse_array, i);
+         }
++        sorted->put(item, i);
+     }
+ 
+     // the merge sort requires a temporary scratch area for the sort.
+     Protected<ArrayClass> working = new_array(count);
+ 
+-    WithSortComparator c(comparator);
++    // go do the merge sort
++    sorted->mergeSort(comparator, working, 1, count);
+ 
+-    // go do the quick sort
+-    mergeSort(c, working, 1, count);
++    for (size_t i = 1; i <= count; i++)
++    {
++        put(sorted->get(i), i);
++    }
+     return this;
+ }
+ 
+--- a/interpreter/classes/ArrayClass.hpp
++++ b/interpreter/classes/ArrayClass.hpp
+@@ -330,6 +330,7 @@
+ 
+  protected:
+ 
++    ArrayClass  *stableSort(BaseSortComparator &comparator);
+     void         mergeSort(BaseSortComparator &comparator, ArrayClass *working, size_t left, size_t right);
+     void         merge(BaseSortComparator &comparator, ArrayClass *working, size_t left, size_t mid, size_t right);
+     static void  arraycopy(ArrayClass *source, size_t start, ArrayClass *target, size_t index, size_t count);
+--- a/interpreter/platform/unix/SysFileSystem.cpp
++++ b/interpreter/platform/unix/SysFileSystem.cpp
+@@ -1322,7 +1322,7 @@
+ 
+ 
+ /**
+- * Set the write attribute on a file or directory.
++ * Set the write attribute on a file or directory (for its owner).
+  *
+  * @param name   The target name.
+  *
+@@ -1336,8 +1336,10 @@
+         return false;
+     }
+     mode_t mode = buffer.st_mode;
+-    // this really turns on the write permissions
+-    mode = mode | (S_IWUSR | S_IWGRP | S_IWOTH);
++    // only the owner gets write permission: opening the file to its group or to
++    // everybody is never what clearing the read-only attribute asks for (and
++    // the name may be a symbolic link that somebody else has made)
++    mode = mode | S_IWUSR;
+ 
+     return chmod(name, mode) == 0;
+ }
+@@ -1649,7 +1651,9 @@
+     {
+         return EEXIST;
+     }
+-    AutoClose toHandle = open64(toFile, O_WRONLY | O_CREAT | O_TRUNC, 0666); // default access mode for the moment (like fopen)
++    // a new file never has more permissions than the original, not even while
++    // it is being copied
++    AutoClose toHandle = open64(toFile, O_WRONLY | O_CREAT | O_TRUNC, fromStat.st_mode & 0777);
+     if (toHandle == -1)
+     {
+         return errno;
+@@ -1694,10 +1698,12 @@
+     }
+ 
+     // if we created this file or preserveMode was specified,
+-    // set the mode to the same as the from file.
++    // set the mode to the same as the from file, without the set-user-id and
++    // set-group-id bits: the copy belongs to whoever makes it, and would be a
++    // program that runs as that user.
+     if (toFileCreated || preserveMode)
+     {
+-        chmod(toFile, fromStat.st_mode);
++        chmod(toFile, fromStat.st_mode & ~(S_ISUID | S_ISGID));
+     }
+     return 0;
+ }
