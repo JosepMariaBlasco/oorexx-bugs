@@ -1,0 +1,43 @@
+Index: CMakeLists.txt
+===================================================================
+--- a/CMakeLists.txt	(revision 14438)
++++ b/CMakeLists.txt	(working copy)
+@@ -439,9 +439,6 @@
+             /DORX_SHARED_LIBRARY_EXT="${CMAKE_SHARED_LIBRARY_SUFFIX}"
+             /DORX_SYSTEM_PROCESSOR="${NSIS_CPU}"
+             /DORX_REXXPATH="${CMAKE_REXXPATH}"
+-            # we build for Vista or higher; no more XP support
+-            # (this define restricts us to the Win 6.0 APIs; anything higher will fail)
+-            /D_WIN32_WINNT=0x0600
+             # suppress CRT_SECURE warnings
+             # (we might instead use the secure versions, by using these two DEFINEs:
+ #           /D_CRT_SECURE_CPP_OVERLOAD_STANDARD_NAMES=1
+Index: interpreter/platform/windows/TimeSupport.cpp
+===================================================================
+--- a/interpreter/platform/windows/TimeSupport.cpp	(revision 14438)
++++ b/interpreter/platform/windows/TimeSupport.cpp	(working copy)
+@@ -65,6 +65,15 @@
+     uint64_t localTimeStamp = 0;
+     // this retrieves the time as UTC, in a form we can do arithmetic with
+     GetSystemTimeAsFileTime(&systemFileTime);
++    GetSystemTimePreciseAsFileTime(&systemFileTime);
++
++    // convert the time into a 64-bit integer. This will be to nanosecond precision
++    ULARGE_INTEGER time;
++    time.LowPart = systemFileTime.dwLowDateTime;
++    time.HighPart = systemFileTime.dwHighDateTime;
++
++    // this gets the microseconds part of the timestamp.
++    uint64_t microseconds = (time.QuadPart / 10) % 1000000;
+     // this converts the time to the local time zone
+     FileTimeToLocalFileTime(&systemFileTime, &localFileTime);
+ 
+@@ -108,7 +117,7 @@
+     Date->hours = localTime.wHour;
+     Date->minutes = localTime.wMinute;
+     Date->seconds = localTime.wSecond;
+-    Date->microseconds = localTime.wMilliseconds * 1000;
++    Date->microseconds = (int32_t)microseconds;
+     Date->day = localTime.wDay;
+     Date->month = localTime.wMonth;
+     Date->year = localTime.wYear;
