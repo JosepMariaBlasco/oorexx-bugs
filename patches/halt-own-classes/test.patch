@@ -1,0 +1,182 @@
+--- a/ooRexx/base/class/Message.testGroup
++++ b/ooRexx/base/class/Message.testGroup
+@@ -697,6 +697,83 @@
+   -- not description set if the error condition is raised
+   self~assertEquals('HALT Test', condition~description)
+ 
++-- a HALT that came while an UNINIT method ran on top of the program was lost:
++-- it ended the UNINIT method, and the program never saw it (bug #NNNN)
++::method test_halt_during_uninit
++  do 5
++    inside  = .EventSemaphore~new
++    release = .EventSemaphore~new
++    m = .Message~new(.HaltTester~new, 'uninits', 'i', inside, release)
++    m~start
++    self~assertTrue(inside~wait(30), "no UNINIT method ran")
++    self~assertTrue(m~halt('HALT Test'))
++    release~post
++    self~assertSame('HALT HALT Test', m~result)
++  end
++
++-- a HALT that came while Rexx code of ooRexx itself ran (a method of File, or
++-- what writes the trace) was error 4.1, although the program that called it had
++-- a trap for HALT (bug #2345)
++::method test_halt_in_own_classes_signal
++  self~haltInOwnClasses('withSignal', 'HALT HALT Test')
++
++::method test_halt_in_own_classes_catch
++  self~haltInOwnClasses('withCatch', 'HALT HALT Test')
++
++-- with CALL ON HALT, the program goes on where it was
++::method test_halt_in_own_classes_call
++  self~haltInOwnClasses('withCall', 'HALT HALT Test, went on')
++
++-- a method that uses the class and has no trap for HALT: still error 4.1
++::method test_halt_in_own_classes_no_trap
++  self~haltInOwnClasses('withoutTrap', '4.1')
++
++-- Unix-only, as it needs a signal: Message~halt comes too seldom while the trace
++-- is written.  SIGTERM, not SIGINT, as in test_halt_while_displaying_error
++::method test_halt_while_tracing
++  if .File~separator \== "/" | .ooRexxUnit.isHosted then return
++  source = .array~of( -
++    "signal on halt", -
++    ".Killer~new~start('kill')", -
++    "call time 'R'", -
++    "trace r", -
++    "do until time('E') > 10", -
++    "  x = 1 + 1", -
++    "end", -
++    "trace o", -
++    "say 'not halted'", -
++    "exit", -
++    "halt:", -
++    "trace o", -
++    "say 'halted'", -
++    "::class Killer", -
++    "::method kill", -
++    "  signal on halt", -
++    "  call SysSleep 0.2", -
++    "  address system 'kill -TERM' SysQueryProcess('PID')", -
++    "  call SysSleep 1", -
++    "halt:")
++  program = .TemporaryTestFile~new(self, "halt_tracing.tmp.rex")~create(source)
++  do 5
++    output = .array~new
++    -- the trace goes to stderr
++    theRC = issueCmd("rexx" program~quotedName "2>/dev/null", output)
++    self~assertSame("halted", output~toString(, " | "))
++    self~assertSame(0, theRC)
++  end
++
++::method haltInOwnClasses private
++  use strict arg name, expected
++  do 10
++    running = .EventSemaphore~new
++    m = .Message~new(.HaltTester~new, name, 'i', running)
++    m~start
++    self~assertTrue(running~wait(30), "the method did not start")
++    call SysSleep 0.01
++    self~assertTrue(m~halt('HALT Test'))
++    self~assertSame(expected, m~result)
++  end
++
+ -- MESSAGEINSTRUCTION
+ ::method test_override_from_nonself
+   arr="a","b"
+@@ -1170,6 +1247,95 @@
+   return .context~stackFrames
+ 
+ 
++-- methods to be halted: they return what they got.  They end by themselves, as
++-- "not halted", if the HALT is lost
++::class HaltTester
++::method uninits
++  use strict arg inside, release
++  signal on halt
++  call time 'R'
++  do until time('E') > 10
++    x = .SlowUninit~new(inside, release)
++    drop x
++    garbage = .Array~new
++    do 1000
++      garbage~append(.Array~new(20))
++    end
++  end
++  return 'not halted'
++
++halt:
++  return condition('C') condition('D')
++
++::method withSignal
++  use strict arg running
++  signal on halt
++  running~post
++  call time 'R'
++  do until time('E') > 10
++    x = .File~new('x')~name
++  end
++  return 'not halted'
++
++halt:
++  return condition('C') condition('D')
++
++::method withCatch
++  use strict arg running
++  running~post
++  call time 'R'
++  do until time('E') > 10
++    x = .File~new('x')~name
++  catch c = halt
++    return c~condition c~description
++  end
++  return 'not halted'
++
++::method withCall
++  use strict arg running
++  call on halt
++  got = ''
++  running~post
++  call time 'R'
++  do until got \== '' | time('E') > 10
++    x = .File~new('x')~name
++  end
++  if got == '' then return 'not halted'
++  return got', went on'
++
++halt:
++  got = condition('C') condition('D')
++  return
++
++::method withoutTrap
++  use strict arg running
++  do
++    self~noTrap(running)
++  catch c = syntax
++    return c~code
++  end
++  return 'not halted'
++
++::method noTrap private
++  use strict arg running
++  running~post
++  call time 'R'
++  do until time('E') > 10
++    x = .File~new('x')~name
++  end
++
++-- an object whose UNINIT method waits, so that a HALT can come meanwhile
++::class SlowUninit
++::method init
++  expose inside release
++  use strict arg inside, release
++::method uninit
++  expose inside release
++  inside~post
++  release~wait(10)
++  nop
++
++
+ ::class NotificationCounter inherit MessageNotification
+ ::method init
+   expose count lastMessage

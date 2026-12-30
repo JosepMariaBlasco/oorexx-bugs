@@ -1,0 +1,62 @@
+--- a/ooRexx/base/class/Message.testGroup
++++ b/ooRexx/base/class/Message.testGroup
+@@ -697,6 +697,20 @@
+   -- not description set if the error condition is raised
+   self~assertEquals('HALT Test', condition~description)
+ 
++-- a HALT that came while an UNINIT method ran on top of the program was lost:
++-- it ended the UNINIT method, and the program never saw it (bug #NNNN)
++::method test_halt_during_uninit
++  do 5
++    inside  = .EventSemaphore~new
++    release = .EventSemaphore~new
++    m = .Message~new(.HaltTester~new, 'uninits', 'i', inside, release)
++    m~start
++    self~assertTrue(inside~wait(30), "no UNINIT method ran")
++    self~assertTrue(m~halt('HALT Test'))
++    release~post
++    self~assertSame('HALT HALT Test', m~result)
++  end
++
+ -- MESSAGEINSTRUCTION
+ ::method test_override_from_nonself
+   arr="a","b"
+@@ -1170,6 +1184,38 @@
+   return .context~stackFrames
+ 
+ 
++-- methods to be halted: they return what they got.  They end by themselves, as
++-- "not halted", if the HALT is lost
++::class HaltTester
++::method uninits
++  use strict arg inside, release
++  signal on halt
++  call time 'R'
++  do until time('E') > 10
++    x = .SlowUninit~new(inside, release)
++    drop x
++    garbage = .Array~new
++    do 1000
++      garbage~append(.Array~new(20))
++    end
++  end
++  return 'not halted'
++
++halt:
++  return condition('C') condition('D')
++
++-- an object whose UNINIT method waits, so that a HALT can come meanwhile
++::class SlowUninit
++::method init
++  expose inside release
++  use strict arg inside, release
++::method uninit
++  expose inside release
++  inside~post
++  release~wait(10)
++  nop
++
++
+ ::class NotificationCounter inherit MessageNotification
+ ::method init
+   expose count lastMessage
