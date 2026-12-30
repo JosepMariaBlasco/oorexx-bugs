@@ -1,0 +1,44 @@
+name: portable-linux
+# Unpacks the portable zips of a published build from SourceForge, each on its own system, and runs them
+# as their readme.txt says.
+on:
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: Folder in SourceForge's files, under oorexx/
+        default: 5.3.0_Release_Candidate
+      build:
+        description: Version and revision in the names
+        default: 5.3.0-14451
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: centos10, image: 'quay.io/centos/centos:stream10'}
+          - {name: fedora45, image: 'fedora:45'}
+          - {name: opensuse16, image: 'opensuse/leap:16.0'}
+    steps:
+      - name: Download
+        env:
+          FOLDER: ${{ inputs.folder }}
+          BUILD: ${{ inputs.build }}
+          NAME: ${{ matrix.name }}
+        run: |
+          mkdir t
+          curl -sfL --retry 3 -o p.zip "https://downloads.sourceforge.net/project/oorexx/oorexx/$FOLDER/portable/oorexx-$BUILD.$NAME.x86_64-portable-release.zip"
+          unzip -q p.zip -d t
+          mv t/*/ t/oorexx
+          printf 'say "revision" .rexxinfo~revision\nsay "sqrt" RxCalcSqrt(2)\n::requires "rxmath" library\n' > t/try.rex
+      - name: Run on ${{ matrix.name }}
+        run: |
+          docker run --rm -v "$PWD/t:/t" -w /t/oorexx ${{ matrix.image }} sh -c '
+            set -e
+            grep PRETTY /etc/os-release
+            sh ./setupoorexx.sh | tail -1
+            ./rxenv.sh rexx -v
+            ./rxenv.sh rexx /t/try.rex'
