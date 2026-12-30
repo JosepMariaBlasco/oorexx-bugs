@@ -1,0 +1,55 @@
+Index: ooRexx/base/class/Package.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package.testGroup	(revision 14493)
++++ b/ooRexx/base/class/Package.testGroup	(working copy)
+@@ -816,6 +816,50 @@
+   self~assertNotSame(.nil, p, "findProgram() cannot locate '"program"'")
+   self~assertSame(program, .File~new(p)~name, "findProgram() located" .File~new(p)~name)
+ 
++-- bug #2346: on Windows, a program loaded by a name with "/" as its last
++-- separator did not find the programs in its own directory
++::method test_findProgram_same_directory_native_separator
++  self~checkSameDirectory(.File~separator, .File~separator)
++
++::method test_findProgram_same_directory_slash
++  self~checkSameDirectory("/", "/")
++
++::method test_findProgram_same_directory_last_slash
++  self~checkSameDirectory(.File~separator, "/")
++
++::method test_findProgram_same_directory_last_native_separator
++  self~checkSameDirectory("/", .File~separator)
++
++-- Load a program by a name written with 'separator', and 'last' as its last
++-- separator.  It has to find the program beside it, which is neither in the
++-- current directory nor in the path.  The directory's name has a dot, and one
++-- of the programs has no extension: the dot does not start an extension.
++::method checkSameDirectory private
++  use strict arg separator, last
++
++  directory = .TemporaryTestDirectory~new(self, "test_2346.dir")~create
++  beside = .TemporaryTestFile~new(directory, "beside2346.rex")
++  beside~create("return 'beside was found'")
++  directoryName = directory~fullName~changeStr(.File~separator, separator)
++
++  do name over "called2346.rex", "called2346"
++    called = .TemporaryTestFile~new(directory, name)
++    called~create(("call beside2346", "return result"))
++    program = directoryName || last || name
++
++    routine = .Routine~newFile(program)
++    self~assertSame(program, routine~package~name)
++    self~assertSame(beside~fullName, routine~package~findProgram("beside2346"), program)
++    self~assertSame("beside was found", routine~call, program)
++
++    package = .Package~new(program, called~arrayIn)
++    self~assertSame(beside~fullName, package~findProgram("beside2346"), program)
++    called~delete
++  end
++
++  beside~delete
++  directory~delete
++
+ ::method test_package_local_one_arg
+   self~expectSyntax(93.902) -- Too many arguments in invocation of method
+   .context~package~local(1)
