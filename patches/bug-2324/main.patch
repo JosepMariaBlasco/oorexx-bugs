@@ -1,6 +1,6 @@
 Index: interpreter/classes/ObjectClass.hpp
 ===================================================================
---- a/interpreter/classes/ObjectClass.hpp	(revision 14357)
+--- a/interpreter/classes/ObjectClass.hpp	(revision 14472)
 +++ b/interpreter/classes/ObjectClass.hpp	(working copy)
 @@ -141,7 +141,7 @@
       inline void setHasUninit() { flags |= HasUninit; }
@@ -13,9 +13,9 @@ Index: interpreter/classes/ObjectClass.hpp
       {
 Index: interpreter/concurrency/Activity.cpp
 ===================================================================
---- a/interpreter/concurrency/Activity.cpp	(revision 14357)
+--- a/interpreter/concurrency/Activity.cpp	(revision 14472)
 +++ b/interpreter/concurrency/Activity.cpp	(working copy)
-@@ -1211,6 +1211,12 @@
+@@ -1213,6 +1213,12 @@
  void Activity::raiseException(RexxErrorCodes errcode, RexxString *description, ArrayClass *additional, RexxObject *result, DirectoryClass *location)
  {
      ProtectedObject keepLocation(location);
@@ -28,7 +28,7 @@ Index: interpreter/concurrency/Activity.cpp
      // during error processing, we need to request the string value of message
      // substitution objects.  It is possible that the string process will also
      // cause a syntax error, resulting in a recursion loop.  We snip that off here,
-@@ -1230,7 +1236,29 @@
+@@ -1232,7 +1238,29 @@
      // exception object is built from, but once removed from the stack they
      // are no longer marked, and a garbage collection while the object is
      // being built would reclaim them.
@@ -61,9 +61,9 @@ Index: interpreter/concurrency/Activity.cpp
      // that ran it ended (see currentLocation())
 Index: interpreter/concurrency/Activity.hpp
 ===================================================================
---- a/interpreter/concurrency/Activity.hpp	(revision 14357)
+--- a/interpreter/concurrency/Activity.hpp	(revision 14472)
 +++ b/interpreter/concurrency/Activity.hpp	(working copy)
-@@ -301,6 +301,7 @@
+@@ -319,6 +319,7 @@
      inline bool isNestable() { return waitingOnSemaphore; }
      inline bool isWaiting() { return waitingForDispatch || waitingOnSemaphore; }
      inline void setSuspended(bool s) { suspended = s; }
@@ -71,7 +71,7 @@ Index: interpreter/concurrency/Activity.hpp
      inline bool isInterpreterRoot() { return interpreterRoot; }
      inline void setInterpreterRoot() { interpreterRoot = true; }
      inline void setNestedActivity(Activity *a) { nestedActivity = a; }
-@@ -463,6 +464,7 @@
+@@ -485,6 +486,7 @@
      bool     stackcheck;                // stack space is to be checked (disabled during some error handling)
      bool     exit;                      // activity loop is to exit
      bool     requestingString;          // in error handling currently
@@ -81,7 +81,7 @@ Index: interpreter/concurrency/Activity.hpp
      bool     traceTargetFailed;         // the .traceoutput target failed while displaying it
 Index: interpreter/memory/MemorySegment.cpp
 ===================================================================
---- a/interpreter/memory/MemorySegment.cpp	(revision 14357)
+--- a/interpreter/memory/MemorySegment.cpp	(revision 14472)
 +++ b/interpreter/memory/MemorySegment.cpp	(working copy)
 @@ -269,6 +269,7 @@
      // to potentiall recover from errors in case there is an out of memory error. This
@@ -191,7 +191,7 @@ Index: interpreter/memory/MemorySegment.cpp
                  // this is a real out-of-memory situation.
 Index: interpreter/memory/MemorySegment.hpp
 ===================================================================
---- a/interpreter/memory/MemorySegment.hpp	(revision 14357)
+--- a/interpreter/memory/MemorySegment.hpp	(revision 14472)
 +++ b/interpreter/memory/MemorySegment.hpp	(working copy)
 @@ -440,6 +440,7 @@
      DeadObject *donateObject(size_t allocationLength) override;
@@ -220,7 +220,7 @@ Index: interpreter/memory/MemorySegment.hpp
  
 Index: interpreter/memory/RexxMemory.hpp
 ===================================================================
---- a/interpreter/memory/RexxMemory.hpp	(revision 14357)
+--- a/interpreter/memory/RexxMemory.hpp	(revision 14472)
 +++ b/interpreter/memory/RexxMemory.hpp	(working copy)
 @@ -192,6 +192,7 @@
      void        dumpImageStats();
