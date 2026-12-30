@@ -1,0 +1,43 @@
+name: package-openbsd
+
+# Can ooRexx have a portable zip and an installation package on OpenBSD? Plain trunk or branch, no patches.
+# See ci/package-openbsd.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      path:
+        description: folder in main/ of the SVN repository
+        default: trunk
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+
+permissions:
+  contents: read
+
+jobs:
+  openbsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get the books (the portable target needs them)
+        run: |
+          mkdir pdf
+          for b in readme rexxapi rexxpg rexxref rxmath rxsock rxftp oodialog oodguide rexxextensions rexxparser winextensions; do
+            curl -sfL --retry 3 -o pdf/$b.pdf "https://downloads.sourceforge.net/project/oorexx/oorexx-docs/5.3.0_Release_Candidate/$b.pdf" || echo "no $b"
+          done
+          ls -l pdf
+      - name: Build, package and try in an OpenBSD VM
+        uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg_add -I cmake subversion unzip--
+          run: sh ci/package-openbsd.sh ${{ inputs.path }} ${{ inputs.rev }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: package-openbsd
+          path: package-openbsd

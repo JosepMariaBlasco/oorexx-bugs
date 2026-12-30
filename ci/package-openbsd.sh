@@ -1,0 +1,54 @@
+#!/bin/sh
+# Inside the OpenBSD VM: build ooRexx, make the portable zip (target "portable") and a package
+# (pkg_create), and try both as an ordinary user, with no LD_LIBRARY_PATH.
+# Usage: package-openbsd.sh <folder in main/> <revision>
+SRC=$1; REV=$2; TOP=$PWD; OUT=$TOP/package-openbsd
+mkdir -p $OUT
+uname -a; cmake --version | head -1
+svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/$SRC src || exit 1
+LVL=$(svn info --show-item last-changed-revision -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/$SRC)
+DIST=openbsd$(uname -r | cut -d. -f1)
+mkdir build && cd build
+cmake -DCMAKE_BUILD_TYPE=Release -DOS_DIST=$DIST -DORX_BLD_LVL=$LVL -DDOC_SOURCE_DIR=$TOP/pdf ../src > $OUT/cmake.log 2>&1 || { tail -40 $OUT/cmake.log; exit 1; }
+make -j$(sysctl -n hw.ncpuonline) > $OUT/make.log 2>&1 || { tail -40 $OUT/make.log; exit 1; }
+echo "== libraries in the build"; ls -l lib | head -30
+cat > /tmp/try.rex <<'R'
+parse version v; say v; say "revision" .rexxinfo~revision "library" .rexxinfo~libraryPath
+say "sqrt" RxCalcSqrt(2)
+::requires "rxmath" library
+R
+chmod 644 /tmp/try.rex
+id ci > /dev/null 2>&1 || useradd -m -s /bin/sh ci
+
+echo "== PORTABLE"
+make portable > $OUT/portable.log 2>&1; echo "make portable: rc $?"; tail -15 $OUT/portable.log
+Z=$(ls *-portable-*.zip 2>/dev/null)
+if [ -n "$Z" ]; then
+  ls -l $Z; cp $Z $OUT/
+  rm -rf /home/ci/p; mkdir /home/ci/p; unzip -q $Z -d /home/ci/p; chown -R ci /home/ci/p
+  su ci -c 'cd /home/ci/p/*/ && ls && ls -l lib && ./setupoorexx.sh; ./rxenv.sh rexx -v; ./rxenv.sh rexx /tmp/try.rex; echo "portable try: rc $?"; echo "without rxenv:"; bin/rexx /tmp/try.rex'
+  pkill rxapi
+fi
+
+echo "== PACKAGE"
+STAGE=$TOP/stage; make DESTDIR=$STAGE install > $OUT/install.log 2>&1; echo "install: rc $?"
+cd $STAGE/usr/local || exit 1
+{ echo "@name oorexx-$(rexx=1; ls $TOP/build | sed -n 's/^oorexx-\([0-9.]*\)-.*zip$/\1/p' | head -1 | grep . || echo 5.4.0)"
+  echo "@arch $(uname -m)"
+  echo "@cwd /usr/local"
+  find . \( -type f -o -type l \) | sed 's,^\./,,' | sort
+  find . -type d | sed 's,^\./,,;s,$,/,' | grep -i 'oorexx' | sort
+} > $OUT/PLIST
+echo "Open Object Rexx, an object-oriented scripting language" > $OUT/DESC
+head -5 $OUT/PLIST; wc -l < $OUT/PLIST
+P=$OUT/oorexx-$DIST.$(uname -m).tgz
+pkg_create -A $(uname -m) -d $OUT/DESC -D COMMENT="Open Object Rexx" -D FULLPKGPATH=lang/oorexx -D MAINTAINER="oorexx-devel@lists.sourceforge.net" -f $OUT/PLIST -B $STAGE -p /usr/local $P; echo "pkg_create: rc $?"
+if [ -f $P ]; then
+  ls -l $P
+  pkg_add -D unsigned $P; echo "pkg_add: rc $?"
+  pkg_info | grep -i rexx
+  su ci -c 'cd; which rexx; rexx -v; rexx /tmp/try.rex; echo "package try: rc $?"'
+  pkill rxapi
+  pkg_delete oorexx; echo "pkg_delete: rc $?"; ls /usr/local/bin | grep -i rexx; ls -d /usr/local/share/ooRexx
+fi
+exit 0
