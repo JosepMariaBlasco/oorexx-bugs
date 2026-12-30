@@ -33,9 +33,15 @@ fi
 echo "== PACKAGE"
 STAGE=$TOP/stage; make DESTDIR=$STAGE install > $OUT/install.log 2>&1; echo "install: rc $?"
 cd $STAGE/usr/local || exit 1
+echo "== dangling links in the installation"; find . -type l | while read l; do [ -e "$l" ] || echo "$l -> $(readlink $l)"; done
+# CMake does not install lib*.so on OpenBSD, only lib*.so.N: add the links by hand, to see whether the rest works
+for f in lib/lib*.so.4; do b=${f%.4}; [ -e $b ] || ln -s $(basename $f) $b; done
+echo "== the same tree in another folder, as in a portable zip"
+rm -rf /home/ci/r; cp -RpP . /home/ci/r; chown -R ci /home/ci/r
+su ci -c 'cd /home/ci/r; bin/rexx -v; bin/rexx /tmp/try.rex; echo "moved tree: rc $?"'
+pkill rxapi; sleep 1
 V=$(sed -n "s/^CPACK_PACKAGE_VERSION:.*=//p" $TOP/build/CMakeCache.txt); [ -n "$V" ] || V=$(ls $TOP/build | sed -n "s/^oorexx-\([0-9.]*\)-.*zip$/\1/p" | head -1); V=${V:-5.4.0}
-{ echo "@arch $(uname -m)"
-  echo "@cwd /usr/local"
+{   echo "@cwd /usr/local"
   find . \( -type f -o -type l \) | sed 's,^\./,,' | sort
   find . -type d | sed 's,^\./,,;s,$,/,' | grep -i 'oorexx' | sort
 } > $OUT/PLIST
