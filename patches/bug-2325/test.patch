@@ -1,0 +1,140 @@
+Index: ooRexx/extensions/yaml/yaml.testGroup
+===================================================================
+--- a/ooRexx/extensions/yaml/yaml.testGroup	(revision 14484)
++++ b/ooRexx/extensions/yaml/yaml.testGroup	(working copy)
+@@ -3515,6 +3515,135 @@
+   whole = .Yaml~toYaml(doc, 2, parser~anchorMap, parser~mergeSourceMap)
+   self~assertTrue(whole~pos("<<: *b") > 0, whole)
+ 
++/*========================================================================*/
++/* Group 57 — Collections that contain themselves (bug #2325)             */
++/*========================================================================*/
++
++/* Writing one of these never ended.  The text is compared: a name for the
++   anchor, and an alias where the collection contains itself */
++::method "test57_WriteACollectionInItself"
++  nl = "0A"x
++  a = .array~of("x"); a~append(a)
++  self~assertSame("&a1" || nl || "- x" || nl || "- *a1" || nl, .Yaml~toYaml(a), "array")
++  t = .table~new; t["self"] = t
++  self~assertSame("&a1" || nl || "self: *a1" || nl, .Yaml~toYaml(t), "table")
++  k = .table~new; k[k] = "v"
++  self~assertSame("&a1" || nl || "? *a1" || nl || ": v" || nl, .Yaml~toYaml(k), "table that is its own key")
++  b = .array~of("b"); c = .table~new~~put(b, "b"); b~append(c)
++  self~assertSame("&a1" || nl || "- b" || nl || "- b: *a1" || nl, .Yaml~toYaml(b), "each one in the other")
++  self~assertSame("p: &a1" || nl || "  - x" || nl || "  - *a1" || nl, .Yaml~toYaml(.table~new~~put(a, "p")), "not the root")
++  self~assertSame("- &a1" || nl || "  - x" || nl || "  - *a1" || nl || "- &a2" || nl || "  self: *a2" || nl || "- *a1" || nl, -
++                  .Yaml~toYaml(.array~of(a, t, a)), "two of them, one twice")
++  -- a node with a tag is not the same node as its value: an alias has no tag
++  g = .array~of("g"); g~append(.YamlTagged~new("!t", g))
++  self~assertSame("- g" || nl || "- &a1 !t" || nl || "  - g" || nl || "  - *a1" || nl, .Yaml~toYaml(g), "through a tag")
++  -- nothing changes for a collection that is used twice, but not in itself
++  s = .array~of("x")
++  self~assertSame("- [x]" || nl || "- [x]" || nl, .Yaml~toYaml(.array~of(s, s)), "used twice")
++
++::method "test57_NamesOfTheAnchors"
++  nl = "0A"x
++  a = .array~of("x"); a~append(a)
++  self~assertSame("&n" || nl || "- x" || nl || "- *n" || nl, .Yaml~toYaml(a, 2, .identityTable~new~~put("n", a)), "its name in anchorMap")
++  s = .array~of("s")
++  self~assertSame("- &a1" || nl || "  - s" || nl || "- &a2" || nl || "  - x" || nl || "  - *a2" || nl, -
++                  .Yaml~toYaml(.array~of(s, a), 2, .identityTable~new~~put("a1", s)), "a name that is taken")
++  one = "&a1" || nl || "- x" || nl || "- *a1" || nl
++  self~assertSame("---" || nl || one || nl || "---" || nl || one, .Yaml~toYamlAll(.array~of(a, a)), "each document has its own")
++
++::method "test57_ReadAliasInItsNode"
++  nl = "0A"x
++  do yaml over .array~of("&a" || nl || "- x" || nl || "- *a", "&a [x, *a]", "&a [x," || nl || " *a]")
++    a = .Yaml~new~parseString(yaml)
++    self~assertEquals(2, a~items, yaml)
++    self~assertTrue(a[2] == a, yaml)
++  end
++  do yaml over .array~of("&a" || nl || "k: *a", "&a {k: *a}", "&a" || nl || "? k" || nl || ": *a")
++    t = .Yaml~new~parseString(yaml)
++    self~assertTrue(t["k"] == t, yaml)
++  end
++  do yaml over .array~of("p: &a [x, *a]", "p: &a" || nl || "  - x" || nl || "  - *a", "p: &a" || nl || "- x" || nl || "- *a", -
++                         "p:" || nl || "  &a" || nl || "  - x" || nl || "  - *a", "{p: &a [x, *a]}")
++    p = .Yaml~new~parseString(yaml)["p"]
++    self~assertTrue(p[2] == p, yaml)
++  end
++  do yaml over .array~of("- &a [x, *a]", "- &a" || nl || "  - x" || nl || "  - *a", "[&a [x, *a]]")
++    i = .Yaml~new~parseString(yaml)[1]
++    self~assertTrue(i[2] == i, yaml)
++  end
++  t = .Yaml~new~parseString("&a" || nl || "? *a" || nl || ": v")
++  self~assertSame("v", t[t], "its own key")
++
++/* The alias is the tagged node, not its value */
++::method "test57_ReadAliasInATaggedNode"
++  nl = "0A"x
++  do yaml over .array~of("&a !t [x, *a]", "&a !t" || nl || "- x" || nl || "- *a", "!t &a" || nl || "- x" || nl || "- *a", -
++                         "!t" || nl || "&a" || nl || "- x" || nl || "- *a")
++    a = .Yaml~new(.true, .true)~parseString(yaml)
++    self~assertTrue(a~isA(.YamlTagged), yaml)
++    self~assertTrue(a~value[2] == a, yaml)
++  end
++  do yaml over .array~of("p: &a !t [x, *a]", "p: !t &a [x, *a]", "p: !t &a" || nl || "  - x" || nl || "  - *a", -
++                         "p: !t" || nl || "  &a" || nl || "  - x" || nl || "  - *a", "{p: !t &a [x, *a]}")
++    p = .Yaml~new(.true, .true)~parseString(yaml)["p"]
++    self~assertTrue(p~isA(.YamlTagged), yaml)
++    self~assertTrue(p~value[2] == p, yaml)
++  end
++  do yaml over .array~of("- &a !t [x, *a]", "- !t &a [x, *a]", "- !t &a" || nl || "  - x" || nl || "  - *a")
++    i = .Yaml~new(.true, .true)~parseString(yaml)[1]
++    self~assertTrue(i~isA(.YamlTagged), yaml)
++    self~assertTrue(i~value[2] == i, yaml)
++  end
++
++::method "test57_MergeInItself"
++  parse value self~errorOf("a: &a" || "0A"x || "  k: 1" || "0A"x || "  <<: *a") with line "|" msg
++  self~assertEquals(3, line)
++  self~assertTrue(msg~startsWith("A mapping cannot be merged into itself"), msg)
++
++::method "test57_ThereAndBack"
++  a = .array~of("x"); a~append(a)
++  t = .table~new; t["self"] = t; t["k"] = a
++  g = .array~of("g"); g~append(.YamlTagged~new("!t", g))
++  b = .array~of(t, a, g, .YamlTagged~new("!u", t)); b~append(b)
++  do obj over .array~of(a, t, g, b)
++    parser = .Yaml~new(.true, .true)
++    text = .Yaml~toYaml(obj)
++    back = parser~parseString(text)
++    self~assertTrue(yaml.deepEqual(obj, back), text)
++    -- the names that were read are kept
++    self~assertTrue(yaml.deepEqual(obj, .Yaml~new(.true, .true)~parseString(.Yaml~toYaml(back, 2, parser~anchorMap))), text)
++    do schema over "xsd", "dtd"
++      xml = .Yaml~yamlToXml(obj, schema)
++      self~assertTrue(yaml.deepEqual(obj, .Yaml~new~parseXml(xml)), xml)
++    end
++  end
++
++::method "test57_Xml"
++  a = .array~of("x"); a~append(a)
++  xml = .Yaml~yamlToXml(a)
++  self~assertTrue(xml~pos('<sequence anchor="a1">') > 0, xml)
++  self~assertTrue(xml~pos('<alias anchor="a1"/>') > 0, xml)
++  back = .Yaml~new~parseXml(xml)
++  self~assertTrue(back[2] == back, xml)
++
++::method "test57_DeepEqual"
++  a = .array~of("x"); a~append(a)
++  b = .array~of("x"); b~append(b)
++  self~assertTrue(yaml.deepEqual(a, b), "the same")
++  b = .array~of("y"); b~append(b)
++  self~assertFalse(yaml.deepEqual(a, b), "another item")
++  b = .array~of("x"); b~append(.array~of("x", b))
++  self~assertTrue(yaml.deepEqual(a, b), "the same items, in two arrays")
++  b = .array~of("x"); b~append(.array~of("y", b))
++  self~assertFalse(yaml.deepEqual(a, b), "different in the second one")
++  t = .table~new; t["self"] = t; u = .table~new; u["self"] = u
++  self~assertTrue(yaml.deepEqual(t, u), "tables")
++  u["k"] = 1
++  self~assertFalse(yaml.deepEqual(t, u), "tables, one more key")
++  k = .table~new; k[k] = "v"; m = .table~new; m[m] = "v"
++  self~assertTrue(yaml.deepEqual(k, m), "their own keys")
++  self~assertFalse(yaml.deepEqual(a, .YamlTagged~new("!t", a)), "one with a tag")
++
+ /*------------------------------------------------------------------------*/
+ /* sameNode — p has the value expected, and q is the same node            */
+ /*------------------------------------------------------------------------*/
