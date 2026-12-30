@@ -25,7 +25,7 @@ jobs:
       - name: Get the books (the portable target needs them)
         run: |
           mkdir pdf
-          for b in readme rexxapi rexxpg rexxref rxmath rxsock rxftp oodialog oodguide rexxextensions rexxparser winextensions; do
+          for b in readme rexxapi rexxpg rexxref rxmath rxsock rxftp oodialog oodguide rexxextensions rexxparser winextensions unixextensions orxncurses oosqlite; do
             curl -sfL --retry 3 -o pdf/$b.pdf "https://downloads.sourceforge.net/project/oorexx/oorexx-docs/5.3.0_Release_Candidate/$b.pdf" || echo "no $b"
           done
           ls -l pdf

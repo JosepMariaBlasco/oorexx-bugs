@@ -33,15 +33,15 @@ fi
 echo "== PACKAGE"
 STAGE=$TOP/stage; make DESTDIR=$STAGE install > $OUT/install.log 2>&1; echo "install: rc $?"
 cd $STAGE/usr/local || exit 1
-{ echo "@name oorexx-$(rexx=1; ls $TOP/build | sed -n 's/^oorexx-\([0-9.]*\)-.*zip$/\1/p' | head -1 | grep . || echo 5.4.0)"
-  echo "@arch $(uname -m)"
+V=$(sed -n "s/^CPACK_PACKAGE_VERSION:.*=//p" $TOP/build/CMakeCache.txt); [ -n "$V" ] || V=$(ls $TOP/build | sed -n "s/^oorexx-\([0-9.]*\)-.*zip$/\1/p" | head -1); V=${V:-5.4.0}
+{ echo "@arch $(uname -m)"
   echo "@cwd /usr/local"
   find . \( -type f -o -type l \) | sed 's,^\./,,' | sort
   find . -type d | sed 's,^\./,,;s,$,/,' | grep -i 'oorexx' | sort
 } > $OUT/PLIST
 echo "Open Object Rexx, an object-oriented scripting language" > $OUT/DESC
 head -5 $OUT/PLIST; wc -l < $OUT/PLIST
-P=$OUT/oorexx-$DIST.$(uname -m).tgz
+P=$OUT/oorexx-$V.tgz
 pkg_create -A $(uname -m) -d $OUT/DESC -D COMMENT="Open Object Rexx" -D FULLPKGPATH=lang/oorexx -D MAINTAINER="oorexx-devel@lists.sourceforge.net" -f $OUT/PLIST -B $STAGE -p /usr/local $P; echo "pkg_create: rc $?"
 if [ -f $P ]; then
   ls -l $P
@@ -49,6 +49,7 @@ if [ -f $P ]; then
   pkg_info | grep -i rexx
   su ci -c 'cd; which rexx; rexx -v; rexx /tmp/try.rex; echo "package try: rc $?"'
   pkill rxapi
+  ls -l /usr/local/lib | grep -i "rexx\|rx\|oosock\|orx"
   pkg_delete oorexx; echo "pkg_delete: rc $?"; ls /usr/local/bin | grep -i rexx; ls -d /usr/local/share/ooRexx
 fi
 exit 0
