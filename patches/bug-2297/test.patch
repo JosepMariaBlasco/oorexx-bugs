@@ -1,8 +1,8 @@
 Index: ooRexx/base/directives/REQUIRES.testGroup
 ===================================================================
---- a/ooRexx/base/directives/REQUIRES.testGroup	(revision 14472)
+--- a/ooRexx/base/directives/REQUIRES.testGroup	(revision 14481)
 +++ b/ooRexx/base/directives/REQUIRES.testGroup	(working copy)
-@@ -378,6 +378,92 @@
+@@ -378,6 +378,103 @@
    ret = self~runDynamicSource(("return .shareda~testValue .sharedb~testValue .sharedc~testValue", "::requires 'shared_a.cls'"))
    self~assertEquals("789 456 123", ret)
  
@@ -58,6 +58,17 @@ Index: ooRexx/base/directives/REQUIRES.testGroup
 +    self~assertEquals(43.901, self~callError(routine), "attempt" i)
 +  end
 +
++::method test_failed_requires_other_name
++  -- the prolog loads its own file under another name, and then fails: none
++  -- of the two names gives the incomplete package
++  file = .TemporaryTestFile~new(self, "again_name.cls")
++  other = file~parent || .File~separator || "." || .File~separator || file~name
++  file~create((".context~package~loadPackage('"other"')", "x = 1 + 'a'", "::class againname public"))
++
++  self~assertEquals(41.1, self~requiresError("again_name.cls"))
++  self~assertEquals(41.1, self~requiresError(other))
++  self~assertEquals(41.1, self~requiresError("again_name.cls"))
++
 +::method test_failed_requires_activities
 +  -- several activities ask for the package while the first one is loading
 +  -- it: when that fails, all of them get the error
@@ -95,7 +106,7 @@ Index: ooRexx/base/directives/REQUIRES.testGroup
  ::method test_search_order_cls
    keep = self~createRequires("search_order_cls", ("cls", "testGroup", "rex", "other", ""))
  
-@@ -469,3 +555,16 @@
+@@ -469,3 +566,16 @@
  
  
  ::options all syntax
