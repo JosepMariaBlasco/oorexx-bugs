@@ -1,0 +1,243 @@
+Index: interpreter/classes/PackageClass.cpp
+===================================================================
+--- a/interpreter/classes/PackageClass.cpp	(revision 14457)
++++ b/interpreter/classes/PackageClass.cpp	(working copy)
+@@ -135,6 +135,7 @@
+     // NOTE:  For GC purposes, don't do involved processing here that creates lots of objects.
+     programName = p;
+     source = s;
++    ownCode = false;
+     // we always start out at the default language level
+     requiredLanguageLevel = DefaultLanguageLevel;
+ 
+@@ -286,6 +287,7 @@
+     if (reason == PREPARINGIMAGE)
+     {
+         detachSource();
++        ownCode = true;
+     }
+ 
+     memory_mark_general(source);
+Index: interpreter/classes/PackageClass.hpp
+===================================================================
+--- a/interpreter/classes/PackageClass.hpp	(revision 14457)
++++ b/interpreter/classes/PackageClass.hpp	(working copy)
+@@ -136,6 +136,8 @@
+     void          processInstall(RexxActivation *);
+     void          install();
+     bool          isTraceable();
++    // ooRexx's own code, saved with the image (CoreClasses.orx and so on)
++    inline bool   isOwnCode() { return ownCode; }
+     RexxString   *getLine(size_t position);
+     void          attachSource(BufferClass *s);
+     void          checkRexxPackage();
+@@ -338,6 +340,8 @@
+ 
+ protected:
+ 
++    bool          ownCode;                   // see isOwnCode()
++
+     LanguageLevel requiredLanguageLevel; // the language version required to run this program
+     ProgramSource *source;               // the reader for the program source...different flavors of this
+     RexxString *programName;             // name of the source program        */
+Index: interpreter/concurrency/Activity.cpp
+===================================================================
+--- a/interpreter/concurrency/Activity.cpp	(revision 14457)
++++ b/interpreter/concurrency/Activity.cpp	(working copy)
+@@ -137,6 +137,7 @@
+     memory_mark(waitingObject);
+     memory_mark(dispatchMessage);
+     memory_mark(haltRequestDescription);
++    memory_mark(haltInUninitsDescription);
+     memory_mark(heldMutexes);
+     memory_mark(spawnerStackFrameInfo);
+ 
+@@ -172,6 +173,7 @@
+     memory_mark_general(waitingObject);
+     memory_mark_general(dispatchMessage);
+     memory_mark_general(haltRequestDescription);
++    memory_mark_general(haltInUninitsDescription);
+     memory_mark_general(heldMutexes);
+     memory_mark_general(spawnerStackFrameInfo);
+ 
+@@ -1819,6 +1821,49 @@
+ 
+ 
+ /**
++ * A HALT that came while ooRexx's own code ran (a method of DateTime, File,
++ * Set...: Rexx code in the image) is meant for the program that called it.
++ * That code has no trap for it, and the program cannot give it one: without
++ * this, the program would get error 4.1 instead of the HALT.
++ *
++ * @param description
++ *               The description of the HALT.
++ *
++ * @return false, if the program does not trap HALT where it called (the caller
++ *         reports 4.1, as for any code). true, if it is CALL ON HALT: our code
++ *         goes on, and the HALT is taken when it has returned. For SIGNAL ON
++ *         HALT or a CATCH clause this does not return: our code ends.
++ */
++bool Activity::haltCaller(RexxString *description)
++{
++    ActivationBase *caller = getTopStackFrame();
++    while (caller != OREF_NULL && !caller->isStackBase() &&
++           (!isOfClass(Activation, caller) || ((RexxActivation *)caller)->isOwnCode()))
++    {
++        caller = caller->getPreviousStackFrame();
++    }
++    if (caller == OREF_NULL || caller->isStackBase() || !caller->willTrap(GlobalNames::HALT))
++    {
++        return false;
++    }
++    RexxActivation *program = (RexxActivation *)caller;
++    if (program->haltIsCallOn())
++    {
++        haltRequestDescription = description;
++        haltRequestDepth = program->getStackFrameDepth();
++        haltRequest.store(true, std::memory_order_release);
++        return true;
++    }
++    Protected<DirectoryClass> condition = createConditionObject(GlobalNames::HALT, OREF_NULL, description, OREF_NULL, OREF_NULL);
++    conditionobj = condition;
++    condition->put(TheTrueObject, GlobalNames::PROPAGATED);
++    unwindToFrame(program);
++    program->trap(GlobalNames::HALT, condition);
++    return false;
++}
++
++
++/**
+  * Create the condition object of a THROW, or of the Throw() API, and
+  * throw it (RFE #31).  This does not return.
+  *
+Index: interpreter/concurrency/Activity.hpp
+===================================================================
+--- a/interpreter/concurrency/Activity.hpp	(revision 14457)
++++ b/interpreter/concurrency/Activity.hpp	(working copy)
+@@ -154,6 +154,7 @@
+     void        reraiseException(DirectoryClass *);
+     void        raisePropagate(DirectoryClass *);
+     void        throwCondition(DirectoryClass *);
++    bool        haltCaller(RexxString *);
+     void        throwNewCondition(RexxString *, RexxObject *, RexxString *, RexxObject *);
+     void        apiThrow(const char *, RexxObject *, RexxObject *, RexxObject *);
+     static bool isThrown(RexxString *, DirectoryClass *);
+@@ -206,12 +207,29 @@
+     inline bool takeHaltRequest(RexxString *&d)
+     {
+         if (!haltRequested() || !haltRequest.exchange(false, std::memory_order_acquire)) return false;
++        // taken by an UNINIT method: the code it interrupted gets it too (see endUninits())
++        if (inUninits) { haltInUninits = true; haltInUninitsDescription = haltRequestDescription; }
+         d = haltRequestDescription; haltRequestDescription = OREF_NULL; return true;
+     }
++    // UNINIT methods run on top of whatever this activity does, and their errors
++    // are swallowed. A HALT that comes meanwhile ends the UNINIT method, but it is
++    // meant for the program: it is requested again for the code that was interrupted.
++    inline void beginUninits() { inUninits = true; haltInUninits = false; haltInUninitsDescription = OREF_NULL; }
++    inline void endUninits()
++    {
++        inUninits = false;
++        if (haltInUninits)
++        {
++            RexxString *d = haltInUninitsDescription;
++            haltInUninits = false; haltInUninitsDescription = OREF_NULL;
++            halt(d);
++        }
++    }
+     inline void clearHaltRequest()
+     {
+         if (haltRequest.load(std::memory_order_acquire) && haltRequestDepth > stackFrameDepth)
+         {
++            if (inUninits) { haltInUninits = true; haltInUninitsDescription = haltRequestDescription; }
+             haltRequest.store(false, std::memory_order_release);
+             haltRequestDescription = OREF_NULL;
+         }
+@@ -439,6 +457,9 @@
+     InternalStack *activations;
+     std::atomic<bool> haltRequest{false};       // see takeHaltRequest()
+     RexxString *haltRequestDescription = OREF_NULL;
++    bool inUninits = false;                     // see beginUninits()
++    bool haltInUninits = false;
++    RexxString *haltInUninitsDescription = OREF_NULL;
+     size_t haltRequestDepth = 0;                // the depth of the frame it was aimed at
+     size_t   activationStackSize;
+     size_t   stackFrameDepth;
+Index: interpreter/execution/RexxActivation.cpp
+===================================================================
+--- a/interpreter/execution/RexxActivation.cpp	(revision 14457)
++++ b/interpreter/execution/RexxActivation.cpp	(working copy)
+@@ -5439,7 +5439,8 @@
+         // flip this off and raise the condition
+         // if not handled as a condition, turn into a syntax error
+         settings.setHaltCondition(false);
+-        if (!activity->raiseCondition(GlobalNames::HALT, OREF_NULL, settings.haltDescription, OREF_NULL, OREF_NULL))
++        if (!activity->raiseCondition(GlobalNames::HALT, OREF_NULL, settings.haltDescription, OREF_NULL, OREF_NULL) &&
++            !(isOwnCode() && activity->haltCaller(settings.haltDescription)))
+         {
+             reportException(Error_Program_interrupted_condition, GlobalNames::HALT);
+         }
+@@ -6789,3 +6790,20 @@
+     return tmpStringTable;
+ }
+ 
++
++
++/**
++ * Whether a HALT would be taken by CALL ON HALT here, after which the
++ * program goes on where it was (see Activity::haltCaller()).
++ *
++ * @return true for CALL ON HALT, false for SIGNAL ON HALT or a CATCH clause.
++ */
++bool RexxActivation::haltIsCallOn()
++{
++    RexxActivation *catchOwner;
++    DoBlock *catchingBlock;
++    RexxInstructionCatch *clause;
++    TrapHandler *handler = findTrapHandler(GlobalNames::HALT, OREF_NULL);
++    return handler != OREF_NULL && !handler->isSignal() &&
++        !findCatch(GlobalNames::HALT, OREF_NULL, catchOwner, catchingBlock, clause);
++}
+Index: interpreter/execution/RexxActivation.hpp
+===================================================================
+--- a/interpreter/execution/RexxActivation.hpp	(revision 14457)
++++ b/interpreter/execution/RexxActivation.hpp	(working copy)
+@@ -174,6 +174,8 @@
+    // running (this is the paused code, not the code of the pause)
+    inline bool isPausedForDebug() { return debugPause && !(isInterpret() && parent != OREF_NULL && parent->debugPause); }
+    inline bool isInternalCall() { return activationContext == INTERNALCALL; }
++   inline bool isOwnCode() { return code != OREF_NULL && code->isOwnCode(); }
++   bool haltIsCallOn();
+    inline bool isMethod() { return activationContext == METHODCALL; }
+    inline bool isRoutine() { return activationContext == EXTERNALCALL; }
+    inline bool isProgram() { return activationContext == PROGRAMCALL; }
+Index: interpreter/execution/RexxCode.hpp
+===================================================================
+--- a/interpreter/execution/RexxCode.hpp	(revision 14457)
++++ b/interpreter/execution/RexxCode.hpp	(working copy)
+@@ -88,6 +88,7 @@
+    inline StringTable *getLocalRoutines() { return package->getLocalRoutines(); }
+    inline StringTable *getPublicRoutines() { return package->getPublicRoutines(); }
+    inline bool isTraceable() { return package->isTraceable(); }
++   inline bool isOwnCode() { return package != OREF_NULL && package->isOwnCode(); }
+    inline RexxString *extract(SourceLocation &l) { return package->extract(l); }
+    inline SecurityManager *getSecurityManager() { return package->getSecurityManager(); }
+    inline void        install(RexxActivation *activation) { package->install(activation); }
+Index: interpreter/memory/RexxMemory.cpp
+===================================================================
+--- a/interpreter/memory/RexxMemory.cpp	(revision 14457)
++++ b/interpreter/memory/RexxMemory.cpp	(working copy)
+@@ -389,11 +389,14 @@
+ 
+     // now run the uninit methods, with appropriate error trapping
+     size_t count = ready->items();
++    // (a HALT that comes meanwhile is for the interrupted program too)
++    activity->beginUninits();
+     for (size_t i = 1; i <= count; i++)
+     {
+         UninitDispatcher dispatcher(ready->get(i));
+         activity->run(dispatcher);
+     }
++    activity->endUninits();
+ 
+     // turn off the interlock
+     processingUninits = false; ;
