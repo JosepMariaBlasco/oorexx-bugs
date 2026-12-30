@@ -1,0 +1,24 @@
+Index: ooRexx/base/bif/TIME.testGroup
+===================================================================
+--- a/ooRexx/base/bif/TIME.testGroup	(revision 14472)
++++ b/ooRexx/base/bif/TIME.testGroup	(working copy)
+@@ -200,6 +200,19 @@
+   numeric digits 18
+   self~assertSame(full, (dateBase * 24 * 3600 + seconds) * 1000000 + s~right(6))
+ 
++-- the time has microseconds: they are not always a multiple of 1000
++-- (RFE #902; on Windows, the time only had milliseconds)
++::method test_microseconds
++  -- not all systems have a clock with this precision
++  if .ooRexxUnit.OSName \== "WINDOWS" then return
++  do 100
++    full = time("full")
++    long = time("long")
++    if full~right(3) \= "000", long~right(3) \= "000" then return
++    call SysSleep 0.001
++  end
++  self~fail("the time should have microseconds, found" full "and" long)
++
+ -- offset, microseconds
+ ::method test_simple_offset
+   offset = time("offset")
