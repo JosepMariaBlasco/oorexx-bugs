@@ -1,6 +1,6 @@
 Index: ooRexx/base/directives/REQUIRES.testGroup
 ===================================================================
---- a/ooRexx/base/directives/REQUIRES.testGroup	(revision 14268)
+--- a/ooRexx/base/directives/REQUIRES.testGroup	(revision 14472)
 +++ b/ooRexx/base/directives/REQUIRES.testGroup	(working copy)
 @@ -378,6 +378,92 @@
    ret = self~runDynamicSource(("return .shareda~testValue .sharedb~testValue .sharedc~testValue", "::requires 'shared_a.cls'"))
