@@ -2,11 +2,11 @@
 # Inside the OpenBSD VM: build ooRexx, make the portable zip (target "portable") and a package
 # (pkg_create), and try both as an ordinary user, with no LD_LIBRARY_PATH.
 # Usage: package-openbsd.sh <folder in main/> <revision> [patch set]
-SRC=$1; REV=$2; SET=$3; TOP=$PWD; OUT=$TOP/package-openbsd
+SRC=$1; REV=$2; SET=$3; [ "$SET" = none ] && SET=; TOP=$PWD; OUT=$TOP/package-openbsd
 mkdir -p $OUT
 uname -a; cmake --version | head -1
 svn export -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/$SRC src || exit 1
-[ -z "$SET" ] || (cd src && patch -p1 < $TOP/patches/$SET/main.patch) || exit 1
+[ -z "$SET" ] || (cd src && patch -N -p1 < $TOP/patches/$SET/main.patch) || exit 1
 LVL=$(svn info --show-item last-changed-revision -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/$SRC)
 DIST=openbsd$(uname -r | cut -d. -f1)
 mkdir build && cd build
@@ -45,8 +45,6 @@ echo "== PACKAGE"
 STAGE=$TOP/stage; make DESTDIR=$STAGE install > $OUT/install.log 2>&1; echo "install: rc $?"
 cd $STAGE/usr/local || exit 1
 echo "== dangling links in the installation"; find . -type l | while read l; do [ -e "$l" ] || echo "$l -> $(readlink $l)"; done
-# CMake does not install lib*.so on OpenBSD, only lib*.so.N: add the links by hand, to see whether the rest works
-[ -n "$SET" ] || for f in lib/lib*.so.4; do b=${f%.4}; [ -e $b ] || ln -s $(basename $f) $b; done
 echo "== the same tree in another folder, as in a portable zip"
 rm -rf /home/ci/r; cp -RpP . /home/ci/r; chown -R ci /home/ci/r
 su ci -c 'cd /home/ci/r; bin/rexx -v; bin/rexx /tmp/try.rex; echo "moved tree: rc $?"'

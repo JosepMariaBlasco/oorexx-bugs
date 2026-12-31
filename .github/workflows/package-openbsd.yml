@@ -13,8 +13,8 @@ on:
         description: ooRexx SVN revision
         default: HEAD
       patchset:
-        description: folder in patches/ (empty = none)
-        default: openbsd-portable
+        description: folder in patches/, or none
+        default: none
 
 permissions:
   contents: read
