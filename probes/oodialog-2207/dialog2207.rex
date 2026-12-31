@@ -72,7 +72,7 @@ exit 0
   self~clicked~post
 
 ::method onBox unguarded
-  ret = MessageDialog("The numbers behind go on while this is open.", self~hwnd, "Bug #2207")
+  ret = MessageDialog("The numbers behind stop while this is open, and go on afterwards.", self~hwnd, "Bug #2207")
 
 ::method measure unguarded
   start = time("F")
