@@ -1,0 +1,49 @@
+Index: ooRexx/base/runtime.objects/outOfMemory.testGroup
+===================================================================
+--- a/ooRexx/base/runtime.objects/outOfMemory.testGroup	(revision 14532)
++++ b/ooRexx/base/runtime.objects/outOfMemory.testGroup	(working copy)
+@@ -95,6 +95,11 @@
+ ::method test_stream_no_room_for_buffer
+   self~check(.resources~streamInit, .array~of("trapped 5.0"), 250000)
+ 
++-- After a collection, a small object can use a free block of a larger size, and
++-- what it does not need of the block is not lost.
++::method test_free_blocks_of_larger_sizes
++  self~check(.resources~largerBlocks, .array~of("larger blocks used", "the rest of them too"))
++
+ ::resource streamInit
+ len = 200                -- the length of the strings, and the number of holes
+ holes = 200
+@@ -265,3 +270,32 @@
+   say 'trapped' code
+   return
+ ::END
++
++::resource largerBlocks
++long = .array~new(3000000)
++short = .array~new(3000000)
++filled = fill(long, 100)
++-- release one of every two: the free blocks are not adjacent
++released = 0
++do i = 1 to filled by 2
++  long[i] = .nil
++  released += 1
++end
++count = fill(short, 40)
++drop short
++if count > released * 0.9 then say 'larger blocks used'
++else say count 'short strings in' released 'free blocks'
++-- most of the blocks have room for something else after the string
++if count > released * 1.2 then say 'the rest of them too'
++else say 'only' count 'short strings in' released 'free blocks'
++exit
++
++fill: procedure
++  use arg array, length
++  signal on syntax
++  do i = 1 to array~size
++    array[i] = right(i, length)
++  end
++syntax:
++  return i - 1
++::END
