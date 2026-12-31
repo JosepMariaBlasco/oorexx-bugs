@@ -1,0 +1,50 @@
+Index: ooRexx/API/oo/ProcessInvocation.testGroup
+===================================================================
+--- a/ooRexx/API/oo/ProcessInvocation.testGroup	(revision 14500)
++++ b/ooRexx/API/oo/ProcessInvocation.testGroup	(working copy)
+@@ -928,7 +928,45 @@
+   self~assertEquals(0, rc, message)
+   self~assertEquals("case" case "ok", out.1)
+ 
++-- bug #2303: the loader and the unloader of a library run without the kernel
++-- lock, and other instances used the library before they had ended (or when it
++-- was not in storage any more). The cases run in library_loading, a test
++-- binary, as its own process with a watchdog, like detach_root_terminate.
++::method TestLibraryRequiredWhileLoading
++  self~libraryLoading(0)
+ 
++::method TestLibraryRoutineCalledWhileLoading
++  self~libraryLoading(1)
++
++::method TestLibraryUsedByItsLoader
++  self~libraryLoading(2)
++
++::method TestLibrariesThatRequireEachOther
++  self~libraryLoading(3)
++
++::method TestLibrariesThatRequireEachOtherInNestedInstances
++  self~libraryLoading(4)
++
++::method TestLibraryRequiredWhileLoaderFails
++  self~libraryLoading(5)
++
++::method TestInstanceCreatedWhileUnloading
++  self~libraryLoading(6)
++
++::method libraryLoading private
++  use arg case
++  out. = ""
++  err. = ""
++  address system "library_loading" case with output stem out. error stem err.
++  message = "case" case "of library_loading, rc" rc
++  if rc == 99 then
++     message = message "(a hang)"
++  if err.0 > 0 then
++     message = message":" err.1
++  self~assertEquals(0, rc, message)
++  self~assertEquals("case" case "ok", out.1)
++
++
+ ::method resolveTestProgram
+   use arg name
+   parse source . . me

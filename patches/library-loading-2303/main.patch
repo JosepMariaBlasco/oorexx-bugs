@@ -1,0 +1,1075 @@
+Index: interpreter/concurrency/Activity.cpp
+===================================================================
+--- a/interpreter/concurrency/Activity.cpp	(revision 14500)
++++ b/interpreter/concurrency/Activity.cpp	(working copy)
+@@ -69,6 +69,7 @@
+ #include "ConditionTrappingDispatcher.hpp"
+ #include "Interpreter.hpp"
+ #include "PackageClass.hpp"
++#include "LibraryPackage.hpp"
+ #include "SystemInterpreter.hpp"
+ #include "ActivationFrame.hpp"
+ #include "StackFrameClass.hpp"
+@@ -2679,6 +2680,62 @@
+ 
+ 
+ /**
++ * Get the activity that has the object this one is waiting for.
++ *
++ * @return The other activity, or OREF_NULL if we are not waiting for an object, or
++ *         no activity has it.
++ */
++Activity *Activity::getWaitedActivity()
++{
++    if (waitingObject == OREF_NULL)
++    {
++        return OREF_NULL;
++    }
++    // there are only a few object types we can wait on.  Each
++    // holds the activity that currently holds the lock
++    if (isOfClass(Message, waitingObject))
++    {
++        return ((MessageClass *)waitingObject)->getActivity();
++    }
++    if (isOfClass(LibraryPackage, waitingObject))
++    {
++        return ((LibraryPackage *)waitingObject)->getLoadingActivity();
++    }
++    return ((VariableDictionary *)waitingObject)->getReservingActivity();
++}
++
++
++/**
++ * Test whether the thread of this activity is waiting, directly or through
++ * other activities, for something that the thread of another one has.
++ *
++ * @param target The other activity.
++ *
++ * @return true if this thread cannot go on until the other one does.
++ */
++bool Activity::isWaitingFor(Activity *target)
++{
++    Activity *activity = this;
++    // a chain longer than this can only be a circular wait of other activities
++    for (size_t i = 0; i < MaxWaitChain; i++)
++    {
++        // the one that waits is the last one nested on its thread
++        Activity *top = ActivityManager::findActivity(activity->threadIdMethod());
++        activity = (top != OREF_NULL ? top : activity)->getWaitedActivity();
++        if (activity == OREF_NULL)
++        {
++            return false;
++        }
++        if (target->isSameActivityStack(activity))
++        {
++            return true;
++        }
++    }
++    return false;
++}
++
++
++/**
+  * Check for a circular wait dead lock error
+  *
+  * @param targetActivity
+@@ -2686,20 +2743,10 @@
+  */
+ void Activity::checkDeadLock(Activity *targetActivity)
+ {
+-    Activity *owningActivity;
+     // are we currently waiting on something?
+     if (waitingObject != OREF_NULL)
+     {
+-        // there are only a few object types we can wait on.  Each
+-        // holds the activity that currently holds the lock
+-        if (isOfClass(Message, waitingObject))
+-        {
+-            owningActivity = ((MessageClass *)waitingObject)->getActivity();
+-        }
+-        else
+-        {
+-            owningActivity = ((VariableDictionary *)waitingObject)->getReservingActivity();
+-        }
++        Activity *owningActivity = getWaitedActivity();
+         // do we have a curcular wait?
+         if (owningActivity == targetActivity)
+         {
+Index: interpreter/concurrency/Activity.hpp
+===================================================================
+--- a/interpreter/concurrency/Activity.hpp	(revision 14500)
++++ b/interpreter/concurrency/Activity.hpp	(working copy)
+@@ -194,6 +194,8 @@
+     void        guardSet();
+     void        reservePost();
+     void        checkDeadLock(Activity *);
++    Activity   *getWaitedActivity();
++    bool        isWaitingFor(Activity *);
+     void        postDispatch();
+     void        kill(DirectoryClass *);
+     void        joinKernelQueue();
+@@ -436,6 +438,8 @@
+ 
+     // the maximum time we'll wait while waiting for dispatch permission, in milliseconds.
+     static const uint32_t MaxDispatchWait = 50;
++    // how many activities, each waiting for the next one, isWaitingFor() follows
++    static const size_t MaxWaitChain = 1000;
+ 
+     ExitHandler &getExitHandler(int exitNum) {  return instance->getExitHandler(exitNum); }
+     inline bool isExitEnabled(int exitNum) { return getExitHandler(exitNum).isEnabled(); }
+Index: interpreter/package/LibraryPackage.cpp
+===================================================================
+--- a/interpreter/package/LibraryPackage.cpp	(revision 14500)
++++ b/interpreter/package/LibraryPackage.cpp	(working copy)
+@@ -51,6 +51,8 @@
+ #include "RoutineClass.hpp"
+ #include "ProtectedObject.hpp"
+ #include "ActivityManager.hpp"
++#include "Activity.hpp"
++#include "ArrayClass.hpp"
+ 
+ /**
+  * Create a new LibraryPackage object instance.
+@@ -103,6 +105,7 @@
+     memory_mark(routines);
+     memory_mark(publicRoutines);
+     memory_mark(methods);
++    memory_mark(waitingActivities);
+ }
+ 
+ 
+@@ -115,6 +118,7 @@
+     memory_mark_general(routines);
+     memory_mark_general(publicRoutines);
+     memory_mark_general(methods);
++    memory_mark_general(waitingActivities);
+ 
+     // if saving the image, clear all library information.
+     if (reason == SAVINGIMAGE)
+@@ -161,6 +165,56 @@
+ 
+ 
+ /**
++ * The library has been loaded, or could not be loaded: wake up the activities
++ * that are waiting for it.
++ */
++void LibraryPackage::endLoading()
++{
++    loadingActivity = OREF_NULL;
++    if (waitingActivities != OREF_NULL)
++    {
++        size_t count = waitingActivities->items();
++        for (size_t i = 1; i <= count; i++)
++        {
++            ((Activity *)waitingActivities->get(i))->reservePost();
++        }
++        waitingActivities = OREF_NULL;
++    }
++}
++
++
++/**
++ * If another thread is loading this library, wait until it has finished.  The
++ * loader is native code, and runs without the kernel lock.
++ *
++ * @param activity The activity that wants to use the library.
++ *
++ * @return true if we have waited.  The load may have failed, so the caller must
++ *         look for the library again.  false if the library can be used now:
++ *         it is not being loaded, or it is being loaded by this very thread (the
++ *         loader is using its own library), or the thread that loads it is
++ *         waiting for us (two loaders that need each other's library), and
++ *         waiting would never end.
++ */
++bool LibraryPackage::waitForLoading(Activity *activity)
++{
++    if (loadingActivity == OREF_NULL || activity->isSameActivityStack(loadingActivity) ||
++        loadingActivity->isWaitingFor(activity))
++    {
++        return false;
++    }
++
++    if (waitingActivities == OREF_NULL)
++    {
++        setField(waitingActivities, new_array());
++    }
++    waitingActivities->append(activity);
++    activity->waitReserve(this);
++    return true;
++}
++
++
++/**
+  * Unload a package library.
+  */
+ void LibraryPackage::unload()
+Index: interpreter/package/LibraryPackage.hpp
+===================================================================
+--- a/interpreter/package/LibraryPackage.hpp	(revision 14500)
++++ b/interpreter/package/LibraryPackage.hpp	(working copy)
+@@ -91,6 +91,13 @@
+     inline StringTable *getRoutines() { return publicRoutines; }
+     inline RexxPackageEntry *getPackageEntry() { return package; }
+     inline bool isPackage(RexxString *n) { return n->strCaselessCompare(libraryName); }
++    // Until its loader has ended, a library can only be used by the thread that
++    // loads it (bug #2303).
++    inline bool isLoading() { return loadingActivity != OREF_NULL; }
++    inline Activity *getLoadingActivity() { return loadingActivity; }
++    inline void startLoading(Activity *a) { loadingActivity = a; }
++    void endLoading();
++    bool waitForLoading(Activity *activity);
+ 
+ protected:
+ 
+@@ -99,6 +106,9 @@
+     StringTable    *routines;   // loaded routines
+     StringTable    *publicRoutines;   // loaded routines table
+     StringTable    *methods;    // loaded methods
++    ArrayClass     *waitingActivities;  // activities waiting until the loader has ended
++    // Not marked: an activity is safe from garbage collection while it runs.
++    Activity       *loadingActivity;    // the activity that is loading the library
+     SysLibrary  lib;            // the library management handle
+     bool        loaded;         // we've at least been able to load the library
+     bool        internal;       // this is an internal package...no library load required.
+Index: interpreter/package/PackageManager.cpp
+===================================================================
+--- a/interpreter/package/PackageManager.cpp	(revision 14500)
++++ b/interpreter/package/PackageManager.cpp	(working copy)
+@@ -73,6 +73,8 @@
+ StringTable *PackageManager::registeredRoutines = OREF_NULL;
+ StringTable *PackageManager::loadedRequires = OREF_NULL;
+ 
++size_t PackageManager::loadingLibraries = 0;
++
+ #if defined(ORX_WASM)
+ extern RexxPackageEntry rxsock_package_entry;
+ extern RexxPackageEntry rxregexp_package_entry;
+@@ -257,6 +259,30 @@
+ 
+ 
+ /**
++ * Mark a library as being loaded.  Its loader runs without the kernel lock, so
++ * other activities can run before it ends: they must wait until this block ends,
++ * also if it ends with an error.
++ *
++ * @param p      The library.
++ */
++PackageManager::LoadingBlock::LoadingBlock(LibraryPackage *p) : package(p)
++{
++    loadingLibraries++;
++    package->startLoading(ActivityManager::currentActivity);
++}
++
++
++/**
++ * The library is not being loaded any more.  We have the kernel lock.
++ */
++PackageManager::LoadingBlock::~LoadingBlock()
++{
++    loadingLibraries--;
++    package->endLoading();
++}
++
++
++/**
+  * Resolve a named package, dynamically loading the package
+  * if not already in the table.
+  *
+@@ -293,6 +319,15 @@
+     // have we already loaded this package?
+     // may need to bootstrap it up first.
+     LibraryPackage *package = (LibraryPackage *)packages->get(name);
++    if (package != OREF_NULL && package->isLoading())
++    {
++        // the other activity may fail to load it, and then it is our turn
++        ProtectedObject p(name);
++        while (package != OREF_NULL && package->waitForLoading(ActivityManager::currentActivity))
++        {
++            package = (LibraryPackage *)packages->get(name);
++        }
++    }
+ #if defined(ORX_WASM)
+     // an embedded package that is loaded on first request?
+     if (package == NULL)
+@@ -312,6 +347,7 @@
+         package = new LibraryPackage(name);
+         // add this to our package list.
+         packages->put(package, name);
++        LoadingBlock loading(package);
+         // now force the package to load.
+         if (!package->load())
+         {
+@@ -545,7 +581,7 @@
+ {
+     // see if we have this one already as a package function (the retired
+     // routines of the REXX package are not reported: see isRetiredRoutine())
+-    RoutineClass *func = (RoutineClass *)packageRoutines->get(function);
++    RoutineClass *func = getPackageRoutine(function);
+ 
+     // if we have this, then we can return it directly.
+     if (func != OREF_NULL && !isRetiredRoutine(function))
+@@ -669,6 +705,7 @@
+     LibraryPackage *package = new LibraryPackage(name, p);
+     // have we already loaded this package?
+     packages->put(package, name);
++    LoadingBlock loading(package);
+     // now process the package loading after we add this to the table.
+     // This avoids a multi-threaded race condition resulting from the fact
+     // we release the global resource lock when we call out to the package loader.
+@@ -700,6 +737,52 @@
+ 
+ 
+ /**
++ * Get a function from the package-defined functions table.  If its library
++ * is being loaded by another thread, wait until it is ready.
++ *
++ * @param name   The uppercase name of the function.
++ *
++ * @return The routine, or OREF_NULL if no package defines it.
++ */
++RoutineClass *PackageManager::getPackageRoutine(RexxString *name)
++{
++    RoutineClass *routine = (RoutineClass *)packageRoutines->get(name);
++    if (routine != OREF_NULL && loadingLibraries != 0)
++    {
++        ProtectedObject p(name);
++        while (routine != OREF_NULL && waitForRoutine(name, routine))
++        {
++            routine = (RoutineClass *)packageRoutines->get(name);
++        }
++    }
++    return routine;
++}
++
++
++/**
++ * If a routine belongs to a library that is being loaded by another thread,
++ * wait until it has been loaded.
++ *
++ * @param name    The uppercase name of the routine.
++ * @param routine The routine.
++ *
++ * @return true if we have waited, and the routine must be looked for again.
++ */
++bool PackageManager::waitForRoutine(RexxString *name, RoutineClass *routine)
++{
++    for (HashContents::TableIterator iterator = packages->iterator(); iterator.isAvailable(); iterator.next())
++    {
++        LibraryPackage *package = (LibraryPackage *)iterator.value();
++        if (package->isLoading() && package->getRoutines() != OREF_NULL && package->getRoutines()->get(name) == routine)
++        {
++            return package->waitForLoading(ActivityManager::currentActivity);
++        }
++    }
++    return false;
++}
++
++
++/**
+  * Add a function to the package-defined functions table.
+  *
+  * @param name   The name of the function.
+@@ -863,7 +946,7 @@
+ 
+     // package functions come first (the retired routines of the REXX package
+     // included: only programs compiled by older releases get here for them)
+-    RoutineClass *function = (RoutineClass *)packageRoutines->get(name);
++    RoutineClass *function = getPackageRoutine(name);
+     if (function != OREF_NULL)
+     {
+         function->call(activity, name, arguments, argcount, result);
+Index: interpreter/package/PackageManager.hpp
+===================================================================
+--- a/interpreter/package/PackageManager.hpp	(revision 14500)
++++ b/interpreter/package/PackageManager.hpp	(working copy)
+@@ -83,6 +83,7 @@
+     static PNATIVEMETHOD resolveMethodEntry(RexxString *package, RexxString *name);
+     static PNATIVEROUTINE resolveRoutineEntry(RexxString *package, RexxString *name);
+     static PREGISTEREDROUTINE resolveRegisteredRoutineEntry(RexxString *package, RexxString *name);
++    static RoutineClass *getPackageRoutine(RexxString *name);
+     static void        addPackageRoutine(RexxString *name, RoutineClass *func);
+     static void        loadInternalPackage(RexxString *name, RexxPackageEntry *p);
+     static bool        registerPackage(RexxString *name, RexxPackageEntry *p);
+@@ -101,6 +102,7 @@
+ protected:
+ 
+     static PackageClass *checkRequiresCache(RexxString *name, Protected<PackageClass> &package);
++    static bool waitForRoutine(RexxString *name, RoutineClass *routine);
+     static void addToRequiresCache(RexxString *name, PackageClass *package, bool weak = true);
+ 
+     enum
+@@ -123,6 +125,18 @@
+     static StringTable    *registeredRoutines;  // table of functions resolved by older registration mechanisms
+     static StringTable    *loadedRequires;      // table of previously loaded requires files
+ 
++    static size_t          loadingLibraries;    // number of libraries being loaded now
++
++    // marks a library as being loaded until the end of the block (bug #2303)
++    class LoadingBlock
++    {
++    public:
++        LoadingBlock(LibraryPackage *p);
++        ~LoadingBlock();
++    protected:
++        LibraryPackage *package;
++    };
++
+     static RexxPackageEntry *rexxPackage;       // internal generated REXX package
+     static RexxPackageEntry *rexxutilPackage;   // internal generated REXXUTIL package
+ #if defined(ORX_WASM)
+Index: interpreter/runtime/Interpreter.cpp
+===================================================================
+--- a/interpreter/runtime/Interpreter.cpp	(revision 14500)
++++ b/interpreter/runtime/Interpreter.cpp	(working copy)
+@@ -97,6 +97,21 @@
+     return theLock;
+ }
+ 
++
++/**
++ * The semaphore on which threads wait to create an instance while another one
++ * unloads the libraries.  A function-local static, as above.
++ */
++SysSemaphore &Interpreter::unloadedSemaphore()
++{
++    static SysSemaphore theSem;
++    return theSem;
++}
++
++bool Interpreter::unloadingLibraries = false;
++thread_id_t Interpreter::unloadingThread;
++size_t Interpreter::startingInstances = 0;
++
+ QueueClass *Interpreter::interpreterInstances = OREF_NULL;
+ 
+ // the local server object
+@@ -273,6 +288,87 @@
+ 
+ 
+ /**
++ * Test whether the current thread is the one that is unloading the libraries.
++ */
++bool Interpreter::isUnloadingThread()
++{
++    SysActivity current;
++    current.useCurrentThread();
++    return current.equals(unloadingThread);
++}
++
++
++/**
++ * Wait until no other thread is unloading the libraries, and count this thread
++ * as creating an instance.  The unloaders are native code and run without the
++ * kernel lock, and then the libraries are removed from storage: a program that
++ * ran meanwhile would use a library that is not ready, or not there any more.
++ *
++ * An unloader can create an instance itself, on its own thread.
++ */
++Interpreter::CreationBlock::CreationBlock()
++{
++    for (;;)
++    {
++        {
++            ResourceSection lock;
++            if (!unloadingLibraries || isUnloadingThread())
++            {
++                startingInstances++;
++                return;
++            }
++        }
++        unloadedSemaphore().wait();
++    }
++}
++
++
++/**
++ * The instance is in the list now, or could not be created.
++ */
++Interpreter::CreationBlock::~CreationBlock()
++{
++    ResourceSection lock;
++    startingInstances--;
++}
++
++
++/**
++ * Mark the libraries as being unloaded by this thread, if they can be unloaded.
++ * The caller holds the resource lock.
++ *
++ * @return false if there is an instance, or a thread is creating one, or
++ *         the libraries are already being unloaded.
++ */
++bool Interpreter::UnloadBlock::start()
++{
++    if (interpreterInstances->items() != 0 || startingInstances != 0 || unloadingLibraries)
++    {
++        return false;
++    }
++    unloadingThread = SysActivity::queryThreadID();
++    unloadedSemaphore().reset();
++    unloadingLibraries = true;
++    unloading = true;
++    return true;
++}
++
++
++/**
++ * Let the other threads create instances again.
++ */
++Interpreter::UnloadBlock::~UnloadBlock()
++{
++    if (unloading)
++    {
++        ResourceSection lock;
++        unloadingLibraries = false;
++        unloadedSemaphore().post();
++    }
++}
++
++
++/**
+  * Terminate the global interpreter environment, shutting down
+  * all of the interpreter instances that we can and releasing
+  * the object heap memory.
+@@ -282,6 +378,8 @@
+  */
+ bool Interpreter::terminateInterpreter()
+ {
++    // no other thread can create an instance from the check below until we return
++    UnloadBlock unloader;
+     {
+         ResourceSection lock;   // lock in this section
+         // if never even started up, then we've got a quick return
+@@ -293,7 +391,7 @@
+         // we can only shutdown interpreter instances from the
+         // threads that created them.  If we have active instances,
+         // this is a "no can do" situation
+-        if (interpreterInstances->items() != 0)
++        if (!unloader.start())
+         {
+             return false;
+         }
+@@ -413,6 +511,9 @@
+         }
+     }
+ 
++    // the libraries may be being unloaded by another thread: wait for it, and
++    // do not let them be unloaded until our instance is in the list
++    CreationBlock creation;
+ 
+     // get a new root activity for this instance.  This might result in pushing a prior level down the
+     // stack
+Index: interpreter/runtime/Interpreter.hpp
+===================================================================
+--- a/interpreter/runtime/Interpreter.hpp	(revision 14500)
++++ b/interpreter/runtime/Interpreter.hpp	(working copy)
+@@ -83,10 +83,13 @@
+         startupLock().create();
+         // this is a critical-time lock, which involves special processing on Windows
+         resourceLock().create(true);
++        // posted when no thread is unloading the libraries
++        unloadedSemaphore().create();
+     }
+ 
+     static inline void closeLocks()
+     {
++        unloadedSemaphore().close();
+         resourceLock().close();
+         startupLock().close();
+     }
+@@ -138,6 +141,28 @@
+ 
+ protected:
+ 
++    // Counts a thread as creating an instance until the end of the block.  If
++    // another thread is unloading the libraries, waits first until it has finished.
++    // See bug #2303.
++    class CreationBlock
++    {
++    public:
++        CreationBlock();
++        ~CreationBlock();
++    };
++
++    // Marks the libraries as being unloaded by this thread until the end of the
++    // block, unless an instance exists or is being created.
++    class UnloadBlock
++    {
++    public:
++        UnloadBlock() : unloading(false) { }
++        ~UnloadBlock();
++        bool start();
++    protected:
++        bool unloading;
++    };
++
+     // IMPORTANT NOTE: To avoid deadlocks, never request the kernel lock while holding the resourceLock,
+     // otherwise deadlocks are possible. It is permissible to request the resource lock while holding the
+     // kernel lock, but this ordering must be strictly observed.
+@@ -149,6 +174,12 @@
+     // NOTE: this is a function returning a reference to a function-local static, not
+     // a namespace-scope object.  See the definition in Interpreter.cpp for why (bug #2078).
+     static SysMutex &resourceLock();  // use to lock resources accessed outside of kernel global lock
++    static SysSemaphore &unloadedSemaphore();  // instance creation waits on this while the libraries are unloaded
++    // the resource lock protects these
++    static bool        isUnloadingThread();
++    static bool        unloadingLibraries;     // a thread is unloading the libraries...
++    static thread_id_t unloadingThread;        // ...and this is the thread
++    static size_t      startingInstances;      // the number of threads that are creating an instance
+     // NOTE: the lock for the activity dispatch queue is owned by WaitingActivityQueue,
+     // which is the only thing that can reach the queue it protects.
+     static int    initializations;   // indicates whether we're terminated or not
+Index: testbinaries/CMakeLists.txt
+===================================================================
+--- a/testbinaries/CMakeLists.txt	(revision 14500)
++++ b/testbinaries/CMakeLists.txt	(working copy)
+@@ -148,3 +148,15 @@
+ # Extra link library definitions
+ target_link_libraries(detach_root_terminate rexx rexxapi ${CMAKE_THREAD_LIBS_INIT})
+ 
++# The loader and the unloader of a library (bug #2303). Run by
++# ProcessInvocation.testGroup as its own process, with a watchdog, like
++# detach_root_terminate.
++add_executable(library_loading
++   ${PROJECT_SOURCE_DIR}/library_loading.cpp)
++# Include file definition
++target_include_directories(library_loading PUBLIC
++            ${build_api_dir}
++            ${build_api_platform_dir})
++# Extra link library definitions
++target_link_libraries(library_loading rexx rexxapi ${CMAKE_THREAD_LIBS_INIT})
++
+Index: testbinaries/library_loading.cpp
+===================================================================
+--- a/testbinaries/library_loading.cpp	(nonexistent)
++++ b/testbinaries/library_loading.cpp	(working copy)
+@@ -0,0 +1,422 @@
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++/*****************************************************************************/
++/*                                                                           */
++/* The loader and the unloader of a library (bug #2303).                     */
++/*                                                                           */
++/* They are native code and run without the kernel lock, so other threads    */
++/* and other instances can run meanwhile. They must not use the library      */
++/* until the loader has ended, and no instance can be created until the      */
++/* unloaders have ended. The cases:                                          */
++/*                                                                           */
++/*  0  a second instance requires the library while its loader runs          */
++/*  1  a second instance calls a routine of the library, without requiring   */
++/*     it, while its loader runs                                             */
++/*  2  the loader itself uses the library: it must not wait for itself       */
++/*  3  the loaders of two libraries, on two threads, require each other's    */
++/*     library: they must not wait for each other for ever                   */
++/*  4  as 3, but each loader does it from another instance that it creates   */
++/*  5  a second instance requires the library while its loader runs, and the */
++/*     loader fails: the second instance must not wait for ever              */
++/*  6  a second instance is created while the unloader runs, and the         */
++/*     unloader creates an instance itself, which must not wait              */
++/*                                                                           */
++/* The libraries are registered with RegisterLibrary(), so that there is no  */
++/* library file to find. A watchdog gives up after a fixed wall time and     */
++/* reports a hang.                                                           */
++/*                                                                           */
++/* Usage: library_loading <case> [cycles] [watchdog-seconds]                 */
++/*                                                                           */
++/* Prints "case <n> ok" and exits with 0 when every cycle worked. Exit       */
++/* codes: 1 something failed, 2 bad usage, 99 the watchdog fired, which      */
++/* means a hang.                                                             */
++/*                                                                           */
++/*****************************************************************************/
++
++#include "oorexxapi.h"
++
++#include <atomic>
++#include <chrono>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <thread>
++
++static std::atomic<bool> finished(false);
++
++static int testCase = 0;
++
++// what the loaders and the unloader do, reset for every cycle
++static std::atomic<int>  loadersStarted(0);
++static std::atomic<bool> ready(false);           // the loader of LLONE has ended
++static std::atomic<bool> unloaderStarted(false);
++static std::atomic<bool> unloaderEnded(false);
++static std::atomic<bool> failed(false);
++
++
++static void pause(int milliseconds)
++{
++    std::this_thread::sleep_for(std::chrono::milliseconds(milliseconds));
++}
++
++
++/**
++ * Report a failure.
++ */
++static void fail(const char *message)
++{
++    fprintf(stderr, "%s\n", message);
++    failed = true;
++}
++
++
++/**
++ * Run some Rexx code that returns a whole number.
++ *
++ * @return The number, or -1 if there was an error.
++ */
++static int run(RexxThreadContext *context, const char *code)
++{
++    int value = -1;
++    RexxRoutineObject routine = context->NewRoutine("library_loading", code, strlen(code));
++    if (routine != NULLOBJECT)
++    {
++        RexxObjectPtr result = context->CallRoutine(routine, NULLOBJECT);
++        if (!context->CheckCondition() && result != NULLOBJECT)
++        {
++            context->Int32(result, &value);
++        }
++    }
++    if (context->CheckCondition())
++    {
++        context->DisplayCondition();
++        context->ClearCondition();
++        return -1;
++    }
++    return value;
++}
++
++
++/**
++ * Run some Rexx code in an instance of its own.
++ *
++ * @return The number it returns, or -1 if there was an error.
++ */
++static int runInInstance(const char *code)
++{
++    RexxInstance *instance = NULL;
++    RexxThreadContext *context = NULL;
++    // NOTE: RexxCreateInterpreter returns 1 for success and 0 for failure
++    if (RexxCreateInterpreter(&instance, &context, NULL) != 1)
++    {
++        fail("could not create an interpreter instance");
++        return -1;
++    }
++    int value = run(context, code);
++    instance->Terminate();
++    return value;
++}
++
++
++/**
++ * Cases 3 and 4: require the library that the other thread is loading.
++ */
++static void requireOther(RexxThreadContext *context, const char *code)
++{
++    loadersStarted++;
++    while (loadersStarted < 2)
++    {
++        pause(1);
++    }
++    if ((testCase == 3 ? run(context, code) : runInInstance(code)) != 1)
++    {
++        fail("a loader could not require the other library");
++    }
++}
++
++
++static void RexxEntry loaderOne(RexxThreadContext *context)
++{
++    switch (testCase)
++    {
++        case 0:
++        case 1:
++            loadersStarted++;
++            pause(300);
++            break;
++
++        case 2:
++            // not ready yet, but it can be used
++            if (run(context, "return LLOneReady()\n::requires 'LLONE' LIBRARY\n") != 0)
++            {
++                fail("the loader could not use its own library");
++            }
++            break;
++
++        case 3:
++        case 4:
++            requireOther(context, "return 1\n::requires 'LLTWO' LIBRARY\n");
++            break;
++
++        case 5:
++            loadersStarted++;
++            pause(300);
++            context->RaiseException1(Rexx_Error_System_service_user_defined, context->String("loader failed"));
++            break;
++    }
++    ready = true;
++}
++
++
++static void RexxEntry loaderTwo(RexxThreadContext *context)
++{
++    requireOther(context, "return 1\n::requires 'LLONE' LIBRARY\n");
++}
++
++
++static void RexxEntry unloaderOne(RexxThreadContext *context)
++{
++    ready = false;
++    if (testCase == 6)
++    {
++        unloaderStarted = true;
++        pause(300);
++        if (runInInstance("return 1") != 1)
++        {
++            fail("the unloader could not use an instance");
++        }
++    }
++    unloaderEnded = true;
++}
++
++
++RexxRoutine0(int, LLOneReady)
++{
++    return ready ? 1 : 0;
++}
++
++static RexxRoutineEntry routinesOne[] =
++{
++    REXX_TYPED_ROUTINE(LLOneReady, LLOneReady),
++    REXX_LAST_ROUTINE()
++};
++
++static RexxPackageEntry packageOne =
++{
++    STANDARD_PACKAGE_HEADER
++    REXX_INTERPRETER_4_0_0,
++    "LLONE",
++    "1.0.0",
++    loaderOne,
++    unloaderOne,
++    routinesOne,
++    NULL
++};
++
++static RexxPackageEntry packageTwo =
++{
++    STANDARD_PACKAGE_HEADER
++    REXX_INTERPRETER_4_0_0,
++    "LLTWO",
++    "1.0.0",
++    loaderTwo,
++    NULL,
++    NULL,
++    NULL
++};
++
++
++/**
++ * Create an instance, load a library in it, and terminate it.
++ *
++ * @param name     The name of the library.
++ * @param package  The library.
++ * @param other    A thread that must end before the instance is terminated.
++ */
++static void load(const char *name, RexxPackageEntry *package, std::thread *other)
++{
++    RexxInstance *instance = NULL;
++    RexxThreadContext *context = NULL;
++    if (RexxCreateInterpreter(&instance, &context, NULL) != 1)
++    {
++        fail("could not create an interpreter instance");
++        return;
++    }
++    context->RegisterLibrary(name, package);
++    // only the loader of case 5 raises an error
++    if ((context->CheckCondition() != 0) != (testCase == 5))
++    {
++        fail(testCase == 5 ? "no error from the loader" : "error from the loader");
++    }
++    context->ClearCondition();
++    if (other != NULL)
++    {
++        other->join();
++    }
++    instance->Terminate();
++}
++
++
++/**
++ * One cycle of the given case.
++ *
++ * @return true if everything worked.
++ */
++static bool cycle()
++{
++    loadersStarted = 0;
++    ready = false;
++    unloaderStarted = false;
++    unloaderEnded = false;
++
++    // An instance that is there all the time would keep the libraries loaded,
++    // so every thread has its own.
++    std::thread other([]
++    {
++        switch (testCase)
++        {
++            case 0:
++            case 1:
++            case 5:
++                while (loadersStarted == 0)
++                {
++                    pause(1);
++                }
++                if (testCase == 5)
++                {
++                    runInInstance("return 1\n::requires 'LLONE' LIBRARY\n");
++                }
++                else if (runInInstance(testCase == 0 ? "return LLOneReady()\n::requires 'LLONE' LIBRARY\n" : "return LLOneReady()") != 1)
++                {
++                    fail("the library was used before its loader had ended");
++                }
++                break;
++
++            case 3:
++            case 4:
++                load("LLTWO", &packageTwo, NULL);
++                break;
++
++            case 6:
++            {
++                while (!unloaderStarted)
++                {
++                    pause(1);
++                }
++                RexxInstance *instance = NULL;
++                RexxThreadContext *context = NULL;
++                if (RexxCreateInterpreter(&instance, &context, NULL) != 1)
++                {
++                    fail("could not create an interpreter instance");
++                    break;
++                }
++                if (!unloaderEnded)
++                {
++                    fail("an instance was created before the unloader had ended");
++                }
++                instance->Terminate();
++                break;
++            }
++        }
++    });
++
++    // in case 6 the other thread waits for our Terminate()
++    load("LLONE", &packageOne, testCase == 6 ? NULL : &other);
++    if (testCase == 6)
++    {
++        other.join();
++    }
++    if (!unloaderEnded)
++    {
++        fail("the unloader has not run");
++    }
++    return !failed;
++}
++
++
++/**
++ * Give up after a fixed wall time and report a hang.
++ */
++static void watchdog(int seconds)
++{
++    for (int tenths = 0; tenths < seconds * 10; tenths++)
++    {
++        std::this_thread::sleep_for(std::chrono::milliseconds(100));
++        if (finished)
++        {
++            return;
++        }
++    }
++    fprintf(stderr, "WATCHDOG: no progress after %d seconds, treating this as a hang\n", seconds);
++    fflush(stderr);
++    std::_Exit(99);
++}
++
++
++int main(int argc, char **argv)
++{
++    if (argc < 2)
++    {
++        fprintf(stderr, "usage: %s <case 0-6> [cycles] [watchdog-seconds]\n", argv[0]);
++        return 2;
++    }
++
++    testCase = atoi(argv[1]);
++    int cycles = argc > 2 ? atoi(argv[2]) : 3;
++    int watchdogSeconds = argc > 3 ? atoi(argv[3]) : 30;
++
++    if (testCase < 0 || testCase > 6 || cycles < 1 || watchdogSeconds < 1)
++    {
++        fprintf(stderr, "case must be 0 to 6; cycles and watchdog-seconds must be positive\n");
++        return 2;
++    }
++
++    std::thread(watchdog, watchdogSeconds).detach();
++
++    for (int i = 0; i < cycles; i++)
++    {
++        if (!cycle())
++        {
++            finished = true;
++            return 1;
++        }
++    }
++
++    finished = true;
++    printf("case %d ok\n", testCase);
++    return 0;
++}
+
+Property changes on: testbinaries/library_loading.cpp
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
