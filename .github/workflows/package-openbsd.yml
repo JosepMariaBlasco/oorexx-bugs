@@ -1,6 +1,6 @@
 name: package-openbsd
 
-# Can ooRexx have a portable zip and an installation package on OpenBSD? Plain trunk or branch, no patches.
+# Can ooRexx have a portable zip and an installation package on OpenBSD? Plain trunk or branch, with or without a patch set.
 # See ci/package-openbsd.sh.
 
 on:
@@ -12,6 +12,9 @@ on:
       rev:
         description: ooRexx SVN revision
         default: HEAD
+      patchset:
+        description: folder in patches/ (empty = none)
+        default: openbsd-portable
 
 permissions:
   contents: read
@@ -35,7 +38,7 @@ jobs:
           usesh: true
           mem: 6144
           prepare: pkg_add -I cmake subversion unzip--
-          run: sh ci/package-openbsd.sh ${{ inputs.path }} ${{ inputs.rev }}
+          run: sh ci/package-openbsd.sh ${{ inputs.path }} ${{ inputs.rev }} ${{ inputs.patchset }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
