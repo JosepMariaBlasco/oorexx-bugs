@@ -123,12 +123,6 @@ jobs:
           set PATH=%CD%\framework;%PATH%
           rexx %GROUP% < NUL > %GITHUB_WORKSPACE%\group.log 2>&1
           type %GITHUB_WORKSPACE%\group.log
-      # the socket samples listen on port 50010: when Windows has reserved it
-      # on this runner, their four tests fail with EACCES
-      - name: Ports reserved by Windows
-        shell: cmd
-        continue-on-error: true
-        run: netsh interface ipv4 show excludedportrange protocol=tcp
       - name: Full suite
         shell: cmd
         continue-on-error: true
