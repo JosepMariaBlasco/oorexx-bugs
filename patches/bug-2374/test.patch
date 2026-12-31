@@ -56,7 +56,7 @@ Index: ooRexx/base/class/File.testGroup
 +-- a symbolic link keeps its own name, and is not resolved
 +::method test_stored_name_links
 +  if self~isWindows then return
-+  if .RexxInfo~platform == "BROWSER" then return  -- no commands, no links
++  if .ooRexxUnit.isHosted, .ooRexxUnit.OSName \== "NODE" then return  -- no commands
 +  s = .File~separator
 +  top = .TemporaryTestDirectory~new(self, "stored_name_links")~create
 +  target = .TemporaryTestDirectory~new(top, "Target")~create

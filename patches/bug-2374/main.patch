@@ -56,7 +56,7 @@ Index: interpreter/platform/unix/SysFileSystem.cpp
 +    while (part[0] == '/' && part[1] != '\0')
 +    {
 +        char *end = part + 1 + strcspn(part + 1, "/");
-+        char delimiter = *end;
++        char next = *end;
 +        *end = '\0';                     // ask for the path up to this part
 +
 +        size_t done = stored.length();
@@ -74,7 +74,7 @@ Index: interpreter/platform/unix/SysFileSystem.cpp
 +                        asked.st_dev == given.st_dev && asked.st_ino == given.st_ino;
 +            }
 +        }
-+        *end = delimiter;
++        *end = next;
 +        if (!found)
 +        {
 +            stored.truncate(done);
