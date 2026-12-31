@@ -1,0 +1,38 @@
+name: repeat-openbsd
+
+# Run one test group many times on OpenBSD, as root and as an ordinary user,
+# and look at the process if it hangs. See ci/repeat-openbsd.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+      group:
+        description: test group (path in test/trunk, no extension)
+        default: ooRexx/extensions/rxftp/rxftp
+      times:
+        description: runs for each user
+        default: '60'
+
+permissions:
+  contents: read
+
+jobs:
+  openbsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          mem: 6144
+          prepare: pkg_add -I cmake subversion gdb
+          run: sh ci/repeat-openbsd.sh ${{ inputs.rev }} ${{ inputs.group }} ${{ inputs.times }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repeat-openbsd
+          path: repeat
