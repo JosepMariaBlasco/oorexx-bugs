@@ -1,0 +1,85 @@
+Index: interpreter/streamLibrary/StreamNative.cpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.cpp	(revision 14493)
++++ b/interpreter/streamLibrary/StreamNative.cpp	(working copy)
+@@ -1425,9 +1425,11 @@
+  * Read in a variable length line, searching for the eol marker
+  * for the line.
+  *
+- * @return The read line.
++ * @param result   The array that the line is added to.
++ *
++ * @return false if there was nothing left to read.
+  */
+-void StreamInfo::appendVariableLine(RexxArrayObject result)
++bool StreamInfo::appendVariableLine(RexxArrayObject result)
+ {
+     // allocate a buffer for this line.  We get a pretty good size one, which will
+     // most likely be sufficient for most file lines.
+@@ -1448,12 +1450,14 @@
+             {
+                 lineReadIncrement();
+                 context->ArrayAppendString(result, buffer, currentLength - 1);
+-                return;
++                return true;
+             }
+ 
+-            // this will raise a NOTREADY condition and throw an exception,
+-            // so it will not return.
+-            checkEof();
++            // the caller calls checkEof().  Called here, inside the loop, its exception
++            // breaks a register of the callers of arrayin(), as compiled by
++            // MSVC 19.52: the unwind information says that the register has
++            // been saved, and on this path it has not.
++            return false;
+         }
+ 
+         // update the size of the line now
+@@ -1470,7 +1474,7 @@
+         {
+             lineReadIncrement();
+             context->ArrayAppendString(result, buffer, currentLength - 1);
+-            return;
++            return true;
+         }
+ 
+         // No new line but we hit end of file reading this?  This will be the
+@@ -1479,7 +1483,7 @@
+         {
+             lineReadIncrement();
+             context->ArrayAppendString(result, buffer, currentLength);
+-            return;
++            return true;
+         }
+ 
+         buffer = extendBuffer(bufferSize);
+@@ -1843,11 +1847,13 @@
+     }
+     else
+     {
+-        while (true)
++        // we need to read variable length lines
++        while (appendVariableLine(array))
+         {
+-            // we need to read a variable length line
+-            appendVariableLine(array);
+         }
++        // this will raise a NOTREADY condition and throw an exception,
++        // so it will not return.
++        checkEof();
+     }
+     return 0;
+ }
+Index: interpreter/streamLibrary/StreamNative.hpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.hpp	(revision 14493)
++++ b/interpreter/streamLibrary/StreamNative.hpp	(working copy)
+@@ -118,7 +118,7 @@
+     void setCharWritePosition(int64_t position);
+     void setLineWritePosition(int64_t position);
+     RexxStringObject readVariableLine();
+-    void appendVariableLine(RexxArrayObject r);
++    bool appendVariableLine(RexxArrayObject r);
+     void lineReadIncrement();
+     void resetLinePositions();
+     RexxStringObject charin(bool setPosition, int64_t position, size_t read_length);
