@@ -28,6 +28,17 @@ if [ -n "$Z" ]; then
   ls -l $Z; cp $Z $OUT/
   rm -rf /home/ci/p; mkdir /home/ci/p; unzip -q $Z -d /home/ci/p; chown -R ci /home/ci/p
   su ci -c 'cd /home/ci/p/*/ && ls && ls -l lib && ./setupoorexx.sh; ./rxenv.sh rexx -v; ./rxenv.sh rexx /tmp/try.rex; echo "portable try: rc $?"; echo "without rxenv:"; bin/rexx /tmp/try.rex'
+  echo "== arguments, another folder, a folder with a blank"
+  cat > /tmp/args.rex <<'R'
+use arg a
+n = .syscargs~items; o = n "arguments:"
+do x over .syscargs; o = o "["x"]"; end
+say o
+exit 7
+R
+  chmod 644 /tmp/args.rex
+  mkdir "/home/ci/a b"; cp -RpP /home/ci/p/*/ "/home/ci/a b/x"; chown -R ci "/home/ci/a b"
+  su ci -c 'cd /; for d in /home/ci/p/*/ "/home/ci/a b/x/"; do echo "-- $d"; sh "${d}setupoorexx.sh" 2>&1 | tail -4; "${d}rxenv.sh" rexx /tmp/args.rex "a b" "" x=1 4 5 6 7 8 9 10; echo "rc $? (7 expected)"; done'
   pkill rxapi
 fi
 
