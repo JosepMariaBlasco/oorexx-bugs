@@ -1,0 +1,31 @@
+name: probe-openbsd
+
+# Compile and run a C program of probes/ on OpenBSD, several times.
+
+on:
+  workflow_dispatch:
+    inputs:
+      program:
+        default: connect-loopback
+      times:
+        description: argument of the program
+        default: '100000'
+
+permissions:
+  contents: read
+
+jobs:
+  openbsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          mem: 4096
+          run: |
+            sysctl kern.version hw.ncpuonline
+            cc -O2 -pthread probes/${{ inputs.program }}.c -o /tmp/p || exit 1
+            for i in 1 2 3 4 5; do for m in 0 1; do echo "run $i mode $m"; timeout 180 /tmp/p ${{ inputs.times }} $m; echo "rc $?"; done; done
+            exit 0
