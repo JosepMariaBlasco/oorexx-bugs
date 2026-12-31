@@ -1,0 +1,38 @@
+Index: ooRexx/base/rexxutil/SysFileXXX.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysFileXXX.testGroup	(revision 14532)
++++ b/ooRexx/base/rexxutil/SysFileXXX.testGroup	(working copy)
+@@ -472,8 +472,33 @@
+   self~assertNotEquals(0, copyRC)
+   self~assertSame("source", .File~readLines(source)[1])
+ 
++-- (Unix-only) if somebody else gives the name of the target to another file
++-- during the copy, that file keeps its permissions and its time. The source is
++-- a named pipe, so that the copy waits while the target changes.
++::method test_filecopy_target_changes
++  if self~isWindows then return
++  other = .TemporaryTestFile~new(self, "test_sysfilecopy_other")~~create("private")
++  name = other~absolutePath
++  pipe = name".pipe"
++  copy = name".copy"
++  address system 'rm -f "'pipe'" "'copy'"; mkfifo "'pipe'"; chmod 644 "'pipe'";' -
++    'chmod 600 "'name'"; touch -t 200001020304 "'name'"'
++  -- in the background: when the copy is there, its name becomes a link
++  address system '(exec 3>"'pipe'"; i=0;' -
++    'while [ ! -f "'copy'" ] && [ $i -lt 30 ]; do sleep 1; i=$((i+1)); done;' -
++    'rm -f "'copy'"; ln -s "'name'" "'copy'"; echo data >&3) >/dev/null 2>&1 </dev/null &'
++  copyRC = SysFileCopy(pipe, copy)
++  isLink = SysIsFileLink(copy)
++  call SysFileTree name, "found.", "FL"
++  address system 'rm -f "'pipe'" "'copy'"'
++  self~assertSame(0, copyRC)
++  self~assertTrue(isLink)
++  self~assertSame("-rw-------", found.1~word(4))
++  self~assertSame("2000-01-02 03:04:00", found.1~subword(1, 2))
++  self~assertSame("private", .File~readLines(name)[1])
+ 
+ 
++
+ -- SysFileMove
+ 
+ -- on Unix, a copy has the permissions of the original, but never its
