@@ -56,3 +56,13 @@ jobs:
               Write-Output "round $round, ${{ matrix.variant }}: $out rc=$rc"
             }
           }
+      - name: With the mouse and the keyboard
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:PATH"
+          Set-Location repo\probes\oodialog-2207
+          foreach ($round in 1..2) {
+            foreach ($program in 'dialog2207-click.rex', 'dialog2207.rex') {
+              foreach ($n in 0, 4, 16) { ./interact.ps1 $program $n | ForEach-Object { "use ${{ matrix.variant }}: $_" } }
+            }
+          }

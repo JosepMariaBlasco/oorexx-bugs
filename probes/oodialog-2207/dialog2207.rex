@@ -2,8 +2,8 @@
 /*                                                                            */
 /*   rexx dialog2207.rex [activities [seconds]]                               */
 /*                                                                            */
-/* activities (default 4) only compute. The dialog's button is clicked again  */
-/* and again by the program, and the time until its Rexx method runs is shown */
+/* activities (default 4) only compute. The program sends the click of a      */
+/* button again and again, and the time until its Rexx method runs is shown   */
 /* in the window. With seconds, the dialog closes itself after that time and  */
 /* the results are written to the console; without them, it stays until it is */
 /* closed: move it, type in the entry line, press the buttons.                */
@@ -86,7 +86,9 @@ exit 0
   do i = 1 while \ self~stopping
     self~clicked~reset
     t = time("F")
-    button~click
+    -- the message that Windows sends when the button is clicked: button~click would
+    -- also take the focus and the mouse, and nobody else could use the window
+    self~sendWinIntMsg("0x0111", 104, button~hwnd)
     if \ self~clicked~wait(20) then lost += 1
     else do
       wait = (time("F") - t) / 1000
@@ -97,7 +99,7 @@ exit 0
       longest~setText("Longest:" format(max, , 1) "ms   not answered in 20 s:" lost)
     end
     if self~seconds \= "" then if time("F") - start >= self~seconds * 1000000 then leave
-    call SysSleep 0.02
+    call SysSleep 0.05
   end
   if waits~items > 0 then do
     sorted = waits~sortWith(.NumericComparator~new)
