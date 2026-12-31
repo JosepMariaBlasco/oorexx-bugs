@@ -48,7 +48,12 @@ jobs:
           ninja > ..\ninja.log 2>&1
           set rc=%errorlevel%
           findstr /i /c:"error C" /c:"fatal" ..\ninja.log
-          exit /b %rc%
+          if not %rc%==0 exit /b %rc%
+          rem rexx.exe and rexx.dll both have a rexx.pdb: keep that of the DLL
+          del bin\rexx.dll
+          ninja bin/rexx.dll > ..\relink.log 2>&1 || (type ..\relink.log & exit /b 1)
+          mkdir ..\sym
+          for /r . %%f in (rexx.pdb) do if exist "%%f" (echo %%f & copy "%%f" ..\sym\ > nul)
       - name: Plain
         shell: pwsh
         continue-on-error: true
@@ -70,5 +75,6 @@ jobs:
           $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
           $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           Write-Output "cdb: $(Test-Path $cdb)"
+          $env:_NT_SYMBOL_PATH = "$env:GITHUB_WORKSPACE\sym"
           Set-Location "src-patched\test"
-          & $cdb -g -lines -c ".echo STOPPED; .lastevent; r; kn 40; dv /t /v; ub . L20; u . L6; q" "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 220
+          & $cdb -g -lines -c ".echo STOPPED; .lastevent; kn 30; dv /t /v; ?? this->messageName; da poi(@@c++(this))+0; ?? *(this->messageName); .echo BELOW; dps @rsp-1200 @rsp+20; .echo FUNC; uf rexx!NativeActivation::run; q" "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 1900
