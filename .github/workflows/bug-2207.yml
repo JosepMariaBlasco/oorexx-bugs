@@ -16,6 +16,10 @@ on:
         description: name of the group
         default: Stream.testGroup
 
+      variant:
+        description: clean or patched
+        default: patched
+
 permissions:
   actions: read
   contents: read
@@ -35,7 +39,7 @@ jobs:
         run: |
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n sources -D .
-          tar xzf src-patched.tgz
+          tar xzf src-${{ inputs.variant }}.tgz
       - uses: ilammy/msvc-dev-cmd@v1
       - name: Build with symbols
         shell: cmd
@@ -43,7 +47,7 @@ jobs:
           set CL=/Z7
           mkdir build
           cd build
-          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..\src-patched\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..\src-${{ inputs.variant }}\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
           ninja > ..\ninja.log 2>&1 || ninja > ..\ninja2.log 2>&1 || (type ..\ninja2.log & exit /b 1)
       - name: Symbols of rexx.dll
         shell: pwsh
@@ -59,8 +63,8 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
-          Set-Location "src-patched\test"
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-${{ inputs.variant }}\test\framework;$env:PATH"
+          Set-Location "src-${{ inputs.variant }}\test"
           Set-Content nul.txt ""
           foreach ($i in 1..2) {
             $p = Start-Process -FilePath rexx -ArgumentList "$env:DIR/$env:GROUP" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -RedirectStandardInput nul.txt
@@ -81,47 +85,20 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-${{ inputs.variant }}\test\framework;$env:PATH"
           $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           Write-Output "cdb: $(Test-Path $cdb)"
           $env:_NT_SYMBOL_PATH = "$env:GITHUB_WORKSPACE\sym"
-          Set-Location "src-patched\test"
+          Set-Location "src-${{ inputs.variant }}\test"
           # which of the functions that NativeActivation::run calls loses r12
           @(
-            'bp rexx!NativeActivation::processArguments+0x1860 ".if (@r12==0) {.echo HIT after processArguments} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x1868 ".if (@r12==0) {.echo HIT after releaseAccess} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x187b ".if (@r12==0) {.echo HIT after the method} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x188d ".if (@r12==0) {.echo HIT after lockKernel} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x18bd ".if (@r12==0) {.echo HIT after valueToObject} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x18da ".if (@r12==0) {.echo HIT at the end of try} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x18f8 ".if (@r12==0) {.echo HIT after the second lockKernel} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x192a ".if (@r12==0) {.echo HIT after VariableDictionary::release} .else {gc}"',
-            'bp rexx!NativeActivation::processArguments+0x1931 ".if (@r12==0) {.echo HIT at guardOff end} .else {gc}"',
+            'bp rexx!stream_arrayin_impl "r $t1=@r12; bp /1 @$ra \".if (@r12 != @$t1) {.echo LOST; r $t1; r r12} .else {gc}\"; gc"',
             'bl',
             'g',
             '.echo STOPPED',
             '.lastevent',
-            'r',
-            'kn 12',
-            '.echo CODE impl',
-            'uf rexx!StreamInfo::arrayin',
-            '.fnent rexx!StreamInfo::arrayin',
-            '.fnent rexx!StreamInfo::arrayin+0x90',
-            '.fnent rexx!StreamInfo::arrayin+0xd8',
-            '.fnent rexx!StreamInfo::arrayin+0x10c',
+            'kn 8',
             '.fnent rexx!StreamInfo::arrayin+0x1f7',
-            '.fnent rexx!StreamInfo::arrayin+0x1ff',
-            '.echo CODE release',
-            'uf rexx!VariableDictionary::release',
-            '.echo CODE eof',
-            'uf rexx!StreamInfo::eof',
-            'uf rexx!StreamInfo::checkEof',
-            'dps @rsp-600 @rsp+80',
-            'g',
-            '.echo SECOND',
-            '.lastevent',
-            'r',
-            'kn 6',
             'q'
           ) | Set-Content cdb.txt
           & $cdb -lines -cf cdb.txt "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 2500
