@@ -1,0 +1,28 @@
+Index: ooRexx/base/class/Package.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package.testGroup	(revision 14535)
++++ b/ooRexx/base/class/Package.testGroup	(working copy)
+@@ -834,6 +834,9 @@
+ -- separator.  It has to find the program beside it, which is neither in the
+ -- current directory nor in the path.  The directory's name has a dot, and one
+ -- of the programs has no extension: the dot does not start an extension.
++-- findProgram() is given the extension, because without it the case of the
++-- extension in the result depends on the file system: on macOS, which does not
++-- tell .REX from .rex, it can be the default .REX.  The CALL has no extension.
+ ::method checkSameDirectory private
+   use strict arg separator, last
+ 
+@@ -849,11 +852,11 @@
+ 
+     routine = .Routine~newFile(program)
+     self~assertSame(program, routine~package~name)
+-    self~assertSame(beside~fullName, routine~package~findProgram("beside2346"), program)
++    self~assertSame(beside~fullName, routine~package~findProgram("beside2346.rex"), program)
+     self~assertSame("beside was found", routine~call, program)
+ 
+     package = .Package~new(program, called~arrayIn)
+-    self~assertSame(beside~fullName, package~findProgram("beside2346"), program)
++    self~assertSame(beside~fullName, package~findProgram("beside2346.rex"), program)
+     called~delete
+   end
+ 
