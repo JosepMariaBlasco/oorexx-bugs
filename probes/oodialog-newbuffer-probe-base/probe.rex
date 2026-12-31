@@ -22,7 +22,7 @@ syntax:
   say 'after ok'
   exit
 
-create: procedure expose item sub
+create: procedure expose item sub case        -- a syntax error is trapped at this level
   select case arg(1)
     when 'point' then x = .Point~new(1, 2)
     when 'size' then x = .Size~new(1, 2)
