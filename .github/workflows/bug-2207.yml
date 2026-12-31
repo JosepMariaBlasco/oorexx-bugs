@@ -41,19 +41,20 @@ jobs:
         shell: cmd
         run: |
           set CL=/Z7
-          set LINK=/DEBUG /OPT:REF /OPT:ICF
           mkdir build
           cd build
           cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..\src-patched\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
-          ninja > ..\ninja.log 2>&1
-          set rc=%errorlevel%
-          findstr /i /c:"error C" /c:"fatal" ..\ninja.log
-          if not %rc%==0 exit /b %rc%
-          rem rexx.exe and rexx.dll both have a rexx.pdb: keep that of the DLL
-          del bin\rexx.dll
-          ninja bin/rexx.dll > ..\relink.log 2>&1 || (type ..\relink.log & exit /b 1)
-          mkdir ..\sym
-          for /r . %%f in (rexx.pdb) do if exist "%%f" (echo %%f & copy "%%f" ..\sym\ > nul)
+          ninja > ..\ninja.log 2>&1 || ninja > ..\ninja2.log 2>&1 || (type ..\ninja2.log & exit /b 1)
+      - name: Symbols of rexx.dll
+        shell: pwsh
+        run: |
+          # rexx.exe has a rexx.pdb too: link only the DLL with symbols, last
+          Set-Location build
+          Remove-Item bin\rexx.dll
+          $env:LINK = "/DEBUG /OPT:REF /OPT:ICF"
+          ninja bin/rexx.dll
+          New-Item -ItemType Directory ..\sym | Out-Null
+          Get-ChildItem -Recurse -Filter rexx.pdb | ForEach-Object { Write-Output "$($_.FullName) $($_.Length)"; Copy-Item $_.FullName ..\sym }
       - name: Plain
         shell: pwsh
         continue-on-error: true
