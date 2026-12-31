@@ -1,0 +1,65 @@
+Index: ooRexx/base/class/File.testGroup
+===================================================================
+--- a/ooRexx/base/class/File.testGroup	(revision 14453)
++++ b/ooRexx/base/class/File.testGroup	(working copy)
+@@ -613,6 +613,60 @@
+   f~setWritable
+   self~assertSame("-rw-r--r--", self~permissions(name))
+ 
++-- on Unix, a file that nobody can read or write can be changed too (bug #2354)
++::method test_file_setwritable_no_permissions
++  if .RexxInfo~platform~caselessStartsWith("Windows") then return
++  f = .TemporaryTestFile~new(self, "file_no_permissions")~~create("line")
++  name = f~absolutePath
++  address system 'chmod 000 "'name'"'
++  f~setReadOnly
++  self~assertSame("----------", self~permissions(name))
++  f~setWritable
++  self~assertSame("--w-------", self~permissions(name))
++  f~setReadOnly
++  self~assertSame("----------", self~permissions(name))
++  address system 'chmod 600 "'name'"'
++
++-- on Unix, a file never gets the permissions of another one, when a symbolic
++-- link changes from the one to the other at the same time (bug #2354)
++::method test_file_setwritable_link_changes
++  self~linkChanges("setWritable", "-rw-------")
++
++::method test_file_setreadonly_link_changes
++  self~linkChanges("setReadOnly", "-r--------")
++
++::method linkChanges private
++  use strict arg method, expected
++  if .RexxInfo~platform~caselessStartsWith("Windows") then return
++  -- names of their own: a file is deleted when its object is reclaimed
++  f = .TemporaryTestFile~new(self, "file_private_"method)~~create("line")
++  o = .TemporaryTestFile~new(self, "file_open_"method)~~create("line")
++  name = f~absolutePath
++  other = o~absolutePath
++  link = name".link"
++  done = name".done"
++  call SysFileDelete done
++  address system 'chmod 600 "'name'"; ln -sf "'name'" "'link'"'
++  -- in the background, the link changes 600 times, and is always there
++  address system '(i=0; while [ $i -lt 300 ]; do i=$((i+1)); chmod 777 "'other'";' -
++    'ln -s "'other'" "'link'.new"; mv -f "'link'.new" "'link'";' -
++    'ln -s "'name'" "'link'.new"; mv -f "'link'.new" "'link'"; done;' -
++    'echo done >"'done'") >/dev/null 2>&1 </dev/null &'
++  linked = .File~new(link)
++  call time "R"
++  do until SysFileExists(done) | time("E") > 60
++    do 50
++      linked~send(method)
++    end
++  end
++  finished = SysFileExists(done)
++  permissions = self~permissions(name)
++  call SysFileDelete link
++  call SysFileDelete done
++  address system 'chmod 600 "'name'" "'other'"'
++  self~assertTrue(finished)
++  self~assertSame(expected, permissions)
++
+ ::method permissions private
+   use strict arg name
+   call SysFileTree name, "found.", "F"
