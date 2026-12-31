@@ -1,0 +1,60 @@
+Index: ooRexx/base/runtime.objects/outOfMemory.testGroup
+===================================================================
+--- a/ooRexx/base/runtime.objects/outOfMemory.testGroup	(revision 14493)
++++ b/ooRexx/base/runtime.objects/outOfMemory.testGroup	(working copy)
+@@ -89,6 +89,55 @@
+ ::method test_stream_buffer
+   self~check(.resources~streamBuffer, .array~of("trapped 48.1", "released"), 250000)
+ 
++-- There is no room in the Rexx heap for the buffer of a new stream, but there is
++-- for the smaller objects needed before it, and in C++ storage: the interpreter
++-- crashed.  The strings leave holes of the size that is needed.
++::method test_stream_no_room_for_buffer
++  self~check(.resources~streamInit, .array~of("trapped 5.0"), 250000)
++
++::resource streamInit
++len = 200                -- the length of the strings, and the number of holes
++holes = 200
++streams = .array~new(3000)
++do i = 1 to 3000
++  streams[i] = .stream~new('s'i)
++end
++all = .array~new(3000)
++keep = .array~new(3000000)
++node = .nil
++call fill
++drop streams             -- their C++ storage is free again...
++call fill                -- ...but not their storage in the heap
++call nodes
++do i = 1 to holes * 2 by 2
++  keep[i] = .nil
++end
++signal on syntax name failed
++do i = 1 to 2900
++  all[i] = .stream~new('f'i)
++end
++say 'no error'
++exit
++failed:
++  say 'trapped' condition('o')~code
++  exit
++
++fill:
++  signal on syntax name full
++  if \datatype(n, 'w') then n = 0
++  do n = n + 1 to 3000000
++    keep[n] = copies('x', len - 8) || right(n, 8)
++  end
++full:
++  return
++
++nodes:
++  signal on syntax name full
++  do forever
++    node = .array~of(node)
++  end
++::END
++
+ ::resource streams
+ signal on syntax
+ all = .array~new(200000)

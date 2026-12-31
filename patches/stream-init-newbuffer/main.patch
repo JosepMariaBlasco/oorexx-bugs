@@ -1,0 +1,16 @@
+Index: interpreter/streamLibrary/StreamNative.cpp
+===================================================================
+--- a/interpreter/streamLibrary/StreamNative.cpp	(revision 14493)
++++ b/interpreter/streamLibrary/StreamNative.cpp	(working copy)
+@@ -3880,6 +3880,11 @@
+ {
+     // create a new stream info member
+     RexxBufferObject buffer = context->NewBuffer(sizeof(StreamInfo));
++    // no storage for the buffer: the error is raised on return
++    if (buffer == NULLOBJECT)
++    {
++        return NULLOBJECT;
++    }
+     StreamInfo *stream_info = new ((void *)context->BufferData(buffer)) StreamInfo(self, name);
+     context->SetObjectVariable("CSELF", buffer);
+ 
