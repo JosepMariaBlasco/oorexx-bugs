@@ -1,0 +1,36 @@
+name: portable-openbsd
+# Unpacks the portable zip of a published build for OpenBSD from SourceForge, and runs it as its readme.txt says, as an ordinary user.
+on:
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: Folder in SourceForge's files, under oorexx/
+        default: 5.4.0beta
+      build:
+        description: Version and revision in the name
+        default: 5.4.0-14523
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download
+        env:
+          FOLDER: ${{ inputs.folder }}
+          BUILD: ${{ inputs.build }}
+        run: |
+          curl -sfL --retry 3 -o p.zip "https://downloads.sourceforge.net/project/oorexx/oorexx/$FOLDER/portable/oorexx-$BUILD.openbsd8.amd64-portable-release.zip"
+          ls -l p.zip
+          printf 'say "revision" .rexxinfo~revision\nsay "sqrt" RxCalcSqrt(2)\n::requires "rxmath" library\n' > try.rex
+          printf 'say arg() "arguments"; do i = 1 to arg(); say i "["arg(i)"]"; end\nqueue "x"; parse pull q; say "queue" q\nexit 7\n' > args.rex
+      - uses: vmactions/openbsd-vm@v1
+        with:
+          usesh: true
+          prepare: pkg_add -I unzip--
+          run: |
+            uname -a
+            useradd -m -s /bin/sh ci
+            mkdir "/home/ci/a b"; unzip -q p.zip -d "/home/ci/a b"; cp try.rex args.rex /tmp; chmod 644 /tmp/*.rex; chown -R ci /home/ci
+            su ci -c 'cd "/home/ci/a b"/*/ && ./setupoorexx.sh | tail -3; ./rxenv.sh rexx -v; ./rxenv.sh rexx /tmp/try.rex; echo "rc $? (0 expected)"; ./rxenv.sh rexx /tmp/args.rex "a b" x=1; echo "rc $? (7 expected)"; bin/rexx /tmp/try.rex; echo "without rxenv: rc $?"'
