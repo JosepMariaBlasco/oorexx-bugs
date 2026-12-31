@@ -78,4 +78,4 @@ jobs:
           Write-Output "cdb: $(Test-Path $cdb)"
           $env:_NT_SYMBOL_PATH = "$env:GITHUB_WORKSPACE\sym"
           Set-Location "src-patched\test"
-          & $cdb -g -lines -c ".echo STOPPED; .lastevent; kn 30; dv /t /v; ?? this->messageName; da poi(@@c++(this))+0; ?? *(this->messageName); .echo BELOW; dps @rsp-1200 @rsp+20; .echo FUNC; uf rexx!NativeActivation::run; q" "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 1900
+          & $cdb -g -lines -c ".echo STOPPED; .lastevent; kn 30; dv /t /v; dq @rsp @rsp+100; .echo FUNC; uf @rip; .echo CATCH; x rexx!*NativeActivation::run*; x rexx!*NativeActivation*catch*; q" "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 2500
