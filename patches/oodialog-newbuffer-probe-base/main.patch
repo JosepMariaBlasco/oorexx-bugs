@@ -1,0 +1,33 @@
+Index: interpreter/api/ThreadContextStubs.cpp
+===================================================================
+--- a/interpreter/api/ThreadContextStubs.cpp	(revision 14505)
++++ b/interpreter/api/ThreadContextStubs.cpp	(working copy)
+@@ -1554,11 +1554,28 @@
+     return 0;
+ }
+ 
++// ONLY FOR A PROBE, never to be committed: with NEWBUFFERFAILS=1 in the
++// environment, NewBuffer fails as it does when there is no storage left
++static bool newBufferFails()
++{
++#ifdef _WIN32
++    char value[8];
++    return GetEnvironmentVariableA("NEWBUFFERFAILS", value, sizeof(value)) == 1 && value[0] == '1';
++#else
++    const char *value = getenv("NEWBUFFERFAILS");
++    return value != NULL && strcmp(value, "1") == 0;
++#endif
++}
++
+ RexxBufferObject RexxEntry NewBuffer(RexxThreadContext *c, size_t l)
+ {
+     ApiContext context(c);
+     try
+     {
++        if (newBufferFails())
++        {
++            reportException(Error_System_resources);
++        }
+         return (RexxBufferObject)context.ret((RexxObject *)new_buffer(l));
+     }
+     catch (NativeActivation *)

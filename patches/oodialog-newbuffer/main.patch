@@ -1,0 +1,297 @@
+Index: extensions/platform/windows/oodialog/ooShapes.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/ooShapes.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/ooShapes.cpp	(working copy)
+@@ -173,6 +173,12 @@
+ RexxMethod2(RexxObjectPtr, point_init, OPTIONAL_int32_t,  x, OPTIONAL_int32_t, y)
+ {
+     RexxBufferObject obj = context->NewBuffer(sizeof(POINT));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     ORXPOINT *p = (ORXPOINT *)context->BufferData(obj);
+@@ -338,6 +344,12 @@
+ RexxMethod2(RexxObjectPtr, size_init, OPTIONAL_int32_t, cx, OPTIONAL_int32_t, cy)
+ {
+     RexxBufferObject obj = context->NewBuffer(sizeof(ORXSIZE));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     ORXSIZE *s = (ORXSIZE *)context->BufferData(obj);
+@@ -458,6 +470,12 @@
+             OPTIONAL_int32_t, right, OPTIONAL_int32_t, bottom)
+ {
+     RexxBufferObject obj = context->NewBuffer(sizeof(ORXRECT));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     ORXRECT *r = (ORXRECT *)context->BufferData(obj);
+Index: extensions/platform/windows/oodialog/oodBaseDialog.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodBaseDialog.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodBaseDialog.cpp	(working copy)
+@@ -2740,7 +2740,7 @@
+     }
+ 
+     pCCustomDraw pccd = (pCCustomDraw)context->BufferData(obj);
+-    memset(pccd, 0, sizeof(pCCustomDraw));
++    memset(pccd, 0, sizeof(CCustomDraw));
+ 
+     pccd->magic    = CUSTOMDRAW_MAGIC;
+     pccd->enCSelf  = pcen;
+Index: extensions/platform/windows/oodialog/oodListView.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodListView.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodListView.cpp	(working copy)
+@@ -6199,6 +6199,12 @@
+     }
+ 
+     RexxBufferObject obj = context->NewBuffer(sizeof(LVITEM));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     LPLVITEM lvi = (LPLVITEM)context->BufferData(obj);
+@@ -6620,6 +6626,12 @@
+ 
+     RexxMethodContext *c = context;
+     RexxBufferObject obj = context->NewBuffer(sizeof(LVITEM));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     LPLVITEM lvi = (LPLVITEM)context->BufferData(obj);
+@@ -7247,6 +7259,12 @@
+             }
+ 
+             RexxBufferObject buf = context->NewBuffer(sizeof(CLvFullRow));
++            // no storage for the buffer: the error is raised on return
++            if ( buf == NULLOBJECT )
++            {
++                goto err_out;
++            }
++
+             context->SetObjectVariable("CSELF", buf);
+ 
+             pclvfr = (pCLvFullRow)context->BufferData(buf);
+Index: extensions/platform/windows/oodialog/oodMessaging.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodMessaging.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodMessaging.cpp	(working copy)
+@@ -3706,7 +3706,7 @@
+     }
+ 
+     pCEventNotification pcen = (pCEventNotification)c->BufferData(obj);
+-    memset(pcen, 0, sizeof(pCEventNotification));
++    memset(pcen, 0, sizeof(CEventNotification));
+ 
+     pcen->magic     = EVENTNOTIFICATION_MAGIC;
+     pcen->rexxSelf  = self;
+Index: extensions/platform/windows/oodialog/oodReBar.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodReBar.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodReBar.cpp	(working copy)
+@@ -369,6 +369,12 @@
+     }
+ 
+     RexxBufferObject obj = context->NewBuffer(sizeof(REBARBANDINFO));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     LPREBARBANDINFO prbbi = (LPREBARBANDINFO)context->BufferData(obj);
+Index: extensions/platform/windows/oodialog/oodResources.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodResources.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodResources.cpp	(working copy)
+@@ -1179,6 +1179,12 @@
+ RexxObjectPtr rxNewValidImage(RexxMethodContext *c, HANDLE hImage, uint8_t type, PSIZE s, uint32_t flags, bool src)
+ {
+     RexxBufferObject bufferObj = c->NewBuffer(sizeof(OODIMAGE));
++    // no storage for the buffer: the error is raised on return
++    if ( bufferObj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     POODIMAGE cself = (POODIMAGE)c->BufferData(bufferObj);
+ 
+     cself->hImage = hImage;
+@@ -1421,6 +1427,12 @@
+ RexxObjectPtr rxNewEmptyImage(RexxMethodContext *c, DWORD rc)
+ {
+     RexxBufferObject bufferObj = c->NewBuffer(sizeof(OODIMAGE));
++    // no storage for the buffer: the error is raised on return
++    if ( bufferObj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     POODIMAGE cself = (POODIMAGE)c->BufferData(bufferObj);
+ 
+     // Set everything to invalid.
+@@ -2025,6 +2037,12 @@
+     oodResetSysErrCode(context->threadContext);
+ 
+     RexxBufferObject cself = context->NewBuffer(sizeof(RESOURCEIMAGE));
++    // no storage for the buffer: the error is raised on return
++    if ( cself == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", cself);
+ 
+     PRESOURCEIMAGE ri = (PRESOURCEIMAGE)context->BufferData(cself);
+Index: extensions/platform/windows/oodialog/oodShellObjects.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodShellObjects.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodShellObjects.cpp	(working copy)
+@@ -1257,6 +1257,12 @@
+             OPTIONAL_RexxObjectPtr, startDir)
+ {
+     RexxBufferObject obj = context->NewBuffer(sizeof(CBrowseForFolder));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     pCBrowseForFolder pcbff = (pCBrowseForFolder)context->BufferData(obj);
+@@ -3318,6 +3324,11 @@
+     }
+ 
+     RexxBufferObject bufObj = c->NewBuffer(sizeof(CCommonItemDialog));
++    // no storage for the buffer: the error is raised on return
++    if ( bufObj == NULLOBJECT )
++    {
++        return result;
++    }
+ 
+     pCCommonItemDialog pccid = (pCCommonItemDialog)c->BufferData(bufObj);
+     memset(pccid, 0, sizeof(CCommonItemDialog));
+@@ -4248,10 +4259,15 @@
+         return TheOneObj;
+     }
+ 
++    RexxBufferObject bufObj = context->NewBuffer(sizeof(CCommonDialogEvents));
++    // no storage for the buffer: the error is raised on return
++    if ( bufObj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     CommonDialogEvents *pcde = new (std::nothrow) CommonDialogEvents(self, context->threadContext->instance);
+ 
+-    RexxBufferObject bufObj = context->NewBuffer(sizeof(CCommonDialogEvents));
+-
+     pCCommonDialogEvents pccde = (pCCommonDialogEvents)context->BufferData(bufObj);
+     memset(pccde, 0, sizeof(CCommonDialogEvents));
+ 
+@@ -4743,10 +4759,15 @@
+  */
+ RexxMethod1(RexxObjectPtr, sif_init, OSELF, self)
+ {
++    RexxBufferObject bufObj = context->NewBuffer(sizeof(CShellItemFilter));
++    // no storage for the buffer: the error is raised on return
++    if ( bufObj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     ShellItemFilter *psif = new (std::nothrow) ShellItemFilter(self, context->threadContext->instance);
+ 
+-    RexxBufferObject bufObj = context->NewBuffer(sizeof(CShellItemFilter));
+-
+     pCShellItemFilter pcsif = (pCShellItemFilter)context->BufferData(bufObj);
+     memset(pcsif, 0, sizeof(CShellItemFilter));
+ 
+Index: extensions/platform/windows/oodialog/oodToolBar.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodToolBar.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodToolBar.cpp	(working copy)
+@@ -510,6 +510,12 @@
+     }
+ 
+     RexxBufferObject obj = context->NewBuffer(sizeof(TBBUTTON));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     LPTBBUTTON ptbb = (LPTBBUTTON)context->BufferData(obj);
+Index: extensions/platform/windows/oodialog/oodUtilities.cpp
+===================================================================
+--- a/extensions/platform/windows/oodialog/oodUtilities.cpp	(revision 14505)
++++ b/extensions/platform/windows/oodialog/oodUtilities.cpp	(working copy)
+@@ -1075,6 +1075,12 @@
+         RexxMethodContext *c = context;
+ 
+         RexxBufferObject m = c->NewBuffer(sizeof(uint32_t *));
++        // no storage for the buffer: the error is raised on return
++        if ( m == NULLOBJECT )
++        {
++            return NULLOBJECT;
++        }
++
+         *((uint32_t *)c->BufferData(m)) = APPLICATION_MANAGER_MAGIC;
+ 
+         TheApplicationObj = context->SendMessage1(appClass, "NEW", m);
+@@ -1639,6 +1645,12 @@
+ RexxMethod1(RexxObjectPtr, spi_init_cls, OSELF, self)
+ {
+     RexxBufferObject obj = context->NewBuffer(sizeof(CSpi));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     pCSpi spi = (pCSpi)context->BufferData(obj);
+@@ -2412,6 +2424,12 @@
+ RexxMethod1(RexxObjectPtr, ds_init, ARGLIST, args)
+ {
+     RexxBufferObject obj = context->NewBuffer(sizeof(DAYSTATE));
++    // no storage for the buffer: the error is raised on return
++    if ( obj == NULLOBJECT )
++    {
++        return NULLOBJECT;
++    }
++
+     context->SetObjectVariable("CSELF", obj);
+ 
+     PDAYSTATE dayState = (PDAYSTATE)context->BufferData(obj);
