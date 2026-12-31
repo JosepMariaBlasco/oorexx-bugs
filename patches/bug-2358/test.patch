@@ -1,0 +1,92 @@
+Index: ooRexx/utilities/rxapiPipe.testGroup
+===================================================================
+--- a/ooRexx/utilities/rxapiPipe.testGroup	(nonexistent)
++++ b/ooRexx/utilities/rxapiPipe.testGroup	(working copy)
+@@ -0,0 +1,76 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++parse source . . fileSpec
++group = .TestGroup~new(fileSpec)
++group~add(.rxapiPipe.testGroup)
++group~restrictOS("WINDOWS")
++if group~isAutomatedTest then
++  return group
++else
++  return group~suite~execute~~print
++
++::requires 'ooTest.frm'
++
++::class rxapiPipe.testGroup subclass ooTestCase public
++
++::method test_pipe_access
++  -- bug #2358: the named pipe of rxapi had no access control (a NULL DACL),
++  -- so any user of the machine could connect to it.  Its access control must
++  -- have one entry, which allows the current user, whether elevated or not
++  -- (bug #1641), and nobody else.
++  -- PowerShell writes the entries, one a line, and then the current user
++  call rxqueue "exists", "SESSION"           -- rxapi is up and running
++  info = .RexxInfo
++  pipe = "ooRexx" info~majorVersion"."info~release"."info~modification || -
++    "-"info~architecture"-"userid()
++  script = -
++    "$ErrorActionPreference = 'Stop';" -
++    "$p = New-Object IO.Pipes.NamedPipeClientStream('.', '"pipe~changeStr("'", "''")"', 'InOut');" -
++    "$p.Connect(5000);" -
++    "$s = $p.GetAccessControl().GetSecurityDescriptorBinaryForm();" -
++    "$d = (New-Object Security.AccessControl.RawSecurityDescriptor($s, 0)).DiscretionaryAcl;" -
++    "if ($d -eq $null) { 'no access control' }" -
++    "else { foreach ($a in $d) { [string]$a.AceType + ' ' + $a.SecurityIdentifier.Value } };" -
++    "[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;" -
++    "$p.Dispose()"
++  output = .array~new
++  -- Windows PowerShell, always there; PowerShell 7 has no GetAccessControl method
++  address path 'powershell -NoProfile -NonInteractive -Command "'script'"' -
++    with input using (.array~new) output using (output) error using (output)
++  self~assertSame(2, output~items, "unexpected output:" output~toString(, " | "))
++  self~assertSame("AccessAllowed" output[2], output[1])
+
+Property changes on: ooRexx/utilities/rxapiPipe.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
