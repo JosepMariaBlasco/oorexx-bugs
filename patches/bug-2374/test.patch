@@ -1,0 +1,140 @@
+Index: ooRexx/base/class/File.testGroup
+===================================================================
+--- a/ooRexx/base/class/File.testGroup	(revision 14550)
++++ b/ooRexx/base/class/File.testGroup	(working copy)
+@@ -1196,6 +1196,98 @@
+ syntax:
+   return .true
+ 
++
++-- bug #2374: on a file system that ignores case (macOS), a qualified name has
++-- each of its parts as it is on the disk, and not as it was asked for.  Where
++-- case matters, another case is another name, and stays as asked.
++-- Windows does this only for the last part, bug #1683.
++::method test_stored_name
++  if self~isWindows then return
++  s = .File~separator
++  top = .TemporaryTestDirectory~new(self, "Stored Name.Dir")~create
++  inner = .TemporaryTestDirectory~new(top, "Inner")~create
++  file = .TemporaryTestFile~new(inner, "Some File.txt")~create("x")
++  other = top~parent || s || "stored NAME.dir" || s || "INNER"
++  ignoresCase = \top~isCaseSensitive
++
++  asked = other || s || "SOME file.TXT"
++  expected = ignoresCase~?(file~fullName, asked)
++  self~assertSame(expected, .File~new(asked)~absolutePath, "absolutePath")
++  self~assertSame(expected, qualify(asked), "QUALIFY()")
++  self~assertSame(expected, .Stream~new(asked)~qualify, "Stream qualify")
++
++  -- the searches
++  if ignoresCase then do
++    self~assertSame(file~fullName, .File~searchPath("SOME file.TXT", other)~absolutePath, "searchPath")
++    self~assertSame(file~fullName, .context~package~findProgram(asked), "findProgram")
++  end
++
++  -- a directory, with and without a slash at the end
++  expected = ignoresCase~?(inner~fullName, other)
++  self~assertSame(expected, .File~new(other)~absolutePath, "directory")
++  self~assertSame(expected || s, qualify(other || s), "directory, slash at the end")
++
++  -- what does not exist stays as asked, after the directories that do
++  self~assertSame(expected || s"New Dir"s"New.TXT", qualify(other || s"New Dir"s"New.TXT"), "does not exist")
++
++  -- the name on the disk is found as it is
++  self~assertSame(file~fullName, .File~new(file~fullName)~absolutePath, "the same name")
++
++  file~delete
++  inner~delete
++  top~delete
++
++-- on macOS the root has a name, the one of the volume: it is not a part
++::method test_stored_name_root
++  if self~isWindows then return
++  self~assertSame("/", qualify("/"))
++  self~assertSame("/", .File~new("/")~absolutePath)
++
++-- a symbolic link keeps its own name, and is not resolved
++::method test_stored_name_links
++  if self~isWindows then return
++  if .RexxInfo~platform == "BROWSER" then return  -- no commands, no links
++  s = .File~separator
++  top = .TemporaryTestDirectory~new(self, "stored_name_links")~create
++  target = .TemporaryTestDirectory~new(top, "Target")~create
++  file = .TemporaryTestFile~new(target, "One.txt")~create("x")
++  path = top~fullName
++  address system "ln -s Target '"path"/LinkToDir'"
++  address system "ln -s Target/One.txt '"path"/LinkToFile'"
++  address system "ln -s Nowhere '"path"/LinkToNothing'"
++  -- two names of one file: each keeps its own
++  address system "ln '"path"/Target/One.txt' '"path"/Target/Two.txt'"
++
++  ignoresCase = \top~isCaseSensitive
++  do name over "LinkToDir", "LinkToDir/One.txt", "LinkToFile", "LinkToNothing", "Target/One.txt", "Target/Two.txt"
++    self~assertSame(path || s || name, qualify(path || s || name), name)
++    asked = path || s || name~upper
++    self~assertSame(ignoresCase~?(path || s || name, asked), qualify(asked), name~upper)
++  end
++
++  address system "rm '"path"/LinkToDir' '"path"/LinkToFile' '"path"/LinkToNothing' '"path"/Target/Two.txt'"
++  file~delete
++  target~delete
++  top~delete
++
++-- letters that are not ASCII: e with an acute accent, in UTF-8
++::method test_stored_name_not_ascii
++  if .RexxInfo~platform \== "DARWIN" then return
++  top = .TemporaryTestDirectory~new(self, "stored_name_not_ascii")~create
++  if \top~isCaseSensitive then do
++    path = top~fullName"/"
++    call charout path"Caf" || "C3A9"x, "x"
++    call charout path"Caf" || "C3A9"x
++    -- the file system may keep the accent apart: this is how it is there
++    stored = path || top~list[1]
++    self~assertSame(stored, qualify(path"Caf" || "C3A9"x), "composed")
++    self~assertSame(stored, qualify(path"CAF" || "C389"x), "upper case")
++    self~assertSame(stored, qualify(path"cafe" || "CC81"x), "decomposed")
++    call sysFileDelete stored
++  end
++  top~delete
++
++
+ ::options all syntax
+ 
+ 
+Index: ooRexx/base/class/Package.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package.testGroup	(revision 14550)
++++ b/ooRexx/base/class/Package.testGroup	(working copy)
+@@ -863,6 +863,32 @@
+   beside~delete
+   directory~delete
+ 
++-- bug #2374: where the file system ignores case (macOS), a package asked for
++-- with its name written in two ways was loaded twice, with two copies of its
++-- classes.  On Windows it still is if the difference is in a directory, #1683.
++::method test_requires_two_spellings
++  directory = .TemporaryTestDirectory~new(self, "Test_2374.dir")~create
++  if \directory~isCaseSensitive then do
++    library = .TemporaryTestFile~new(directory, "Lib2374.cls")
++    library~create("::class shared2374 public")
++    s = .File~separator
++    names = .array~of(library~fullName, directory~fullName || s"LIB2374.cls")
++    if .File~separator == "/" then
++      names~append(directory~parent || s"TEST_2374.DIR"s"lib2374.CLS")
++    packages = .array~new
++    do name over names
++      requirer = .Package~new("two_spellings_2374", .array~of('::requires "'name'"'))
++      packages~append(requirer~importedPackages[1])
++    end
++    do i = 1 to names~items
++      self~assertSame(library~fullName, packages[i]~name, names[i])
++      self~assertTrue(packages[1] == packages[i], names[i] "is another package")
++      self~assertTrue(packages[1]~findClass("SHARED2374") == packages[i]~findClass("SHARED2374"), names[i] "has another class")
++    end
++    library~delete
++  end
++  directory~delete
++
+ ::method test_package_local_one_arg
+   self~expectSyntax(93.902) -- Too many arguments in invocation of method
+   .context~package~local(1)
