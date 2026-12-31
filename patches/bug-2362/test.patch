@@ -1,0 +1,50 @@
+Index: ooRexx/base/class/Directory.testGroup
+===================================================================
+--- a/ooRexx/base/class/Directory.testGroup	(revision 14550)
++++ b/ooRexx/base/class/Directory.testGroup	(working copy)
+@@ -981,6 +981,45 @@
+   self~assertTrue(d~hasItem(5))
+ 
+ 
++-- ALLITEMS left an empty slot for a method set with SETMETHOD that returns no
++-- value, and ITEMS counted that slot (bug #2362)
++::method test_allitems_setmethod_without_result
++  d = .directory~new
++  d["B"] = "b"
++  d~setMethod("NOTHING", "return")
++  items = d~allItems
++  self~assertSame(2, items~items)
++  self~assertSame(2, items~size)
++  self~assertTrue(items~hasIndex(1))
++  self~assertTrue(items~hasIndex(2))
++  self~assertSame("b", items[1])
++  self~assertSame(.nil, items[2])
++  -- both items are iterated over
++  count = 0
++  do item over items
++    count += 1
++  end
++  self~assertSame(2, count)
++
++-- the same with several methods: one item for each index, in the same order
++::method test_allitems_setmethod_same_as_supplier
++  d = .directory~new
++  d["B"] = "b"
++  d~setMethod("NOTHING", "return")
++  d~setMethod("FIVE", "return 5")
++  d~setMethod("NONE", "return")
++  items = d~allItems
++  self~assertSame(d~items, items~items)
++  s = d~supplier
++  do i = 1 to d~items
++    self~assertTrue(items~hasIndex(i), "index" i)
++    self~assertSame(s~item, items[i], "item" i)
++    self~assertSame(d~at(s~index), items[i], "at" s~index)
++    s~next
++  end
++  self~assertFalse(s~available)
++
++
+ -- a native method set with SETMETHOD that runs the methods of the directory
+ -- again overflowed the stack
+ ::method test_setmethod_endless_recursion
