@@ -1,5 +1,6 @@
 # Bug #2207: runs a test group with the patched build that a run of windows.yml
-# kept, under the debugger, to see where the interpreter ends.  No build.
+# kept, under the debugger, to see where the interpreter ends.  With symbols, it
+# is built again (same code: only /Z7 and /DEBUG are added).
 name: bug-2207
 
 on:
@@ -22,7 +23,7 @@ permissions:
 jobs:
   debug:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       RUN: ${{ inputs.run }}
       DIR: ${{ inputs.dir }}
@@ -35,11 +36,24 @@ jobs:
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx
           gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n sources -D .
           tar xzf src-patched.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build with symbols
+        shell: cmd
+        run: |
+          set CL=/Z7
+          set LINK=/DEBUG /OPT:REF /OPT:ICF
+          mkdir build
+          cd build
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release ..\src-patched\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1
+          set rc=%errorlevel%
+          findstr /i /c:"error C" /c:"fatal" ..\ninja.log
+          exit /b %rc%
       - name: Plain
         shell: pwsh
         continue-on-error: true
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
           Set-Location "src-patched\test"
           Set-Content nul.txt ""
           foreach ($i in 1..2) {
@@ -53,8 +67,8 @@ jobs:
         shell: pwsh
         continue-on-error: true
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
           $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           Write-Output "cdb: $(Test-Path $cdb)"
           Set-Location "src-patched\test"
-          & $cdb -g -lines -c ".echo STOPPED; .lastevent; r; kn 60; ~*kn 25; q" "$env:GITHUB_WORKSPACE\oorexx\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 220
+          & $cdb -g -lines -c ".echo STOPPED; .lastevent; r; kn 40; dv /t /v; ub . L20; u . L6; q" "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 220
