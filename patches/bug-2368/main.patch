@@ -1,0 +1,16 @@
+Index: interpreter/behaviour/MethodDictionary.cpp
+===================================================================
+--- a/interpreter/behaviour/MethodDictionary.cpp	(revision 14507)
++++ b/interpreter/behaviour/MethodDictionary.cpp	(working copy)
+@@ -151,6 +151,11 @@
+     newObj->contents = (HashContents *)contents->copy();
+     newObj->scopeList = (ArrayClass *)scopeList->copy();
+     newObj->scopeOrders = (IdentityTable *)scopeOrders->copy();
++    // the copy adds and removes its own SETMETHOD methods from here on
++    if (instanceMethods != OREF_NULL)
++    {
++        newObj->instanceMethods = (StringTable *)instanceMethods->copy();
++    }
+     return newObj;
+ }
+ 

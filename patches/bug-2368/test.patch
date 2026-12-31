@@ -1,0 +1,43 @@
+Index: ooRexx/base/class/Object.testGroup
+===================================================================
+--- a/ooRexx/base/class/Object.testGroup	(revision 14507)
++++ b/ooRexx/base/class/Object.testGroup	(working copy)
+@@ -952,6 +952,38 @@
+   t2~testunset('testoverride')
+   self~assertEquals(123, t2~testOverride)
+ 
++-- [bugs:#2368] an object and its copy shared the list of the methods set with setMethod
++::method test_setmethod_copy_unset_other_name
++  t1 = .setTester~new
++  t1~testSet('EXTRA', 'return 1')
++  t2 = t1~copy
++  t2~testSet('TESTOVERRIDE', 'return 456')
++  -- t1 has no testOverride of its own: this took away the one of its class
++  t1~testUnset('TESTOVERRIDE')
++  self~assertSame(123, t1~testOverride)
++  self~assertSame(456, t2~testOverride)
++
++::method test_setmethod_copy_unset_both
++  t1 = .setTester~new
++  t1~testSet('TESTOVERRIDE', 'return 456')
++  t2 = t1~copy
++  t1~testUnset('TESTOVERRIDE')
++  self~assertSame(456, t2~testOverride)
++  -- this did nothing
++  t2~testUnset('TESTOVERRIDE')
++  self~assertSame(123, t1~testOverride)
++  self~assertSame(123, t2~testOverride)
++
++::method test_setmethod_copy_replace
++  t1 = .setTester~new
++  t1~testSet('TESTOVERRIDE', 'return 456')
++  t2 = t1~copy
++  t2~testSet('TESTOVERRIDE', 'return 789')
++  self~assertSame(456, t1~testOverride)
++  t2~testUnset('TESTOVERRIDE')
++  self~assertSame(123, t2~testOverride)
++  self~assertSame(456, t1~testOverride)
++
+ ::method test_setmethod_deletion
+   t1 = .setTester~new
+   self~expectSyntax(97.1)
