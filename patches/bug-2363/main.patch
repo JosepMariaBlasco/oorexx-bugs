@@ -1,0 +1,48 @@
+Index: common/platform/unix/SysFile.cpp
+===================================================================
+--- a/common/platform/unix/SysFile.cpp	(revision 14550)
++++ b/common/platform/unix/SysFile.cpp	(working copy)
+@@ -498,7 +498,7 @@
+     {
+         while (len > 0)
+         {
+-            int blockRead = ::read(fileHandle, buf + bytesRead, (unsigned int)len);
++            int blockRead = ::read(fileHandle, buf, (unsigned int)len);
+             if (blockRead <= 0)
+             {
+                 // not get anything?
+@@ -515,7 +515,9 @@
+                     return false;
+                 }
+             }
+-            // update the length
++            // update the positions (buf is already past the ungetchar, if
++            // there was one)
++            buf += blockRead;
+             len -= blockRead;
+             bytesRead += blockRead;
+         }
+Index: common/platform/windows/SysFile.cpp
+===================================================================
+--- a/common/platform/windows/SysFile.cpp	(revision 14550)
++++ b/common/platform/windows/SysFile.cpp	(working copy)
+@@ -477,7 +477,7 @@
+     {
+         while (len > 0)
+         {
+-            int blockRead = readBlock(buf + bytesRead, (unsigned int)len);
++            int blockRead = readBlock(buf, (unsigned int)len);
+             if (blockRead <= 0)
+             {
+                 // not get anything?
+@@ -493,7 +493,9 @@
+                     return false;
+                 }
+             }
+-            // update the length
++            // update the positions (buf is already past the ungetchar, if
++            // there was one)
++            buf += blockRead;
+             len -= blockRead;
+             bytesRead += blockRead;
+         }

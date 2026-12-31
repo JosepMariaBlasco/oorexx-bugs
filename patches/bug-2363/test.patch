@@ -1,0 +1,79 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14550)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -3119,6 +3119,53 @@
+   self~assertSame("READY:", opened)
+   self~assertSame("0 0", data)
+ 
++-- Bug #2363. LINES and CHARS keep the character that they have read for the next
++-- read; without a buffer, the characters after it went one place too far
++::method test_read_fifo_nobuffer_after_chars
++  if .File~separator \== "/" then return
++  fifo = "delMe.test_read_fifo_nobuffer"
++  do options over "read", "read nobuffer"
++    address system 'rm -f' fifo '; mkfifo' fifo
++    if rc \= 0 then return
++    address system 'printf "abcdefghijk" >' fifo '&'
++    stream = .Stream~new(fifo)
++    opened = stream~open(options)
++    read = .array~new
++    if opened == "READY:" then do
++      read~append(stream~chars stream~charin(, 3))
++      read~append(stream~lines stream~charin(, 3))
++      read~append(stream~charin(, 2))               -- nothing kept
++      read~append(stream~chars stream~charin)       -- only the character kept
++      read~append(stream~chars stream~charin(, 5))  -- more than there is
++    end
++    else address system 'cat' fifo '> /dev/null'    -- do not leave the writer waiting
++    stream~close
++    address system 'rm -f' fifo
++    self~assertSame("READY:", opened, options)
++    self~assertSame("1 abc,1 def,gh,1 i,1 jk", read~makeString("L", ","), options)
++  end
++
++-- the same for LINEIN, with records of a fixed length
++::method test_read_fifo_nobuffer_records
++  if .File~separator \== "/" then return
++  fifo = "delMe.test_read_fifo_nobuffer_records"
++  address system 'rm -f' fifo '; mkfifo' fifo
++  if rc \= 0 then return
++  address system 'printf "abcdefghi" >' fifo '&'
++  stream = .Stream~new(fifo)
++  opened = stream~open("read nobuffer binary reclength 3")
++  read = .array~new
++  if opened == "READY:" then do
++    do while stream~lines > 0, read~items < 10
++      read~append(stream~linein)
++    end
++  end
++  else address system 'cat' fifo '> /dev/null'   -- do not leave the writer waiting
++  stream~close
++  address system 'rm -f' fifo
++  self~assertSame("READY:", opened)
++  self~assertSame("abc,def,ghi", read~makeString("L", ","))
++
+ -- every second LINEOUT failed with "Illegal seek", and data was lost.
+ -- Unix only; nothing to test where no FIFO can be made
+ ::method test_write_fifo
+@@ -3216,6 +3263,20 @@
+   self~assertSame("0 0", stream~lines stream~chars)   -- the server has closed the pipe
+   self~assertSame("READY:", stream~close)
+ 
++-- Bug #2363. LINES and CHARS keep the character that they have read for the next
++-- read; without a buffer, the characters after it went one place too far
++::method test_named_pipe_nobuffer_after_chars
++  if \self~hasNamedPipes then return
++  pipe = self~pipeServer("write")
++  if pipe == "" then return
++  stream = .Stream~new(pipe)
++  self~assertSame("READY:", stream~open("read nobuffer"))
++  self~assertSame(1, stream~chars)
++  self~assertSame("line1", stream~charin(, 5))
++  self~assertSame(1, stream~lines)
++  self~assertSame("0d0a"x"line2", stream~charin(, 7))
++  self~assertSame("READY:", stream~close)
++
+ -- LINES waits for the second line, which the server writes a second later
+ ::method test_named_pipe_lines_loop
+   if \self~hasNamedPipes then return
