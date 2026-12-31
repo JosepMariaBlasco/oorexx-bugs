@@ -1,0 +1,98 @@
+Index: rexxapi/client/RegistrationAPI.cpp
+===================================================================
+--- a/rexxapi/client/RegistrationAPI.cpp	(revision 14497)
++++ b/rexxapi/client/RegistrationAPI.cpp	(working copy)
+@@ -83,6 +83,12 @@
+   const char *       userArea,                   // User data
+   size_t             dropAuthority)              // Drop Authority
+ {
++    // both names are required
++    if (moduleName == NULL || procedureName == NULL)
++    {
++        return RXSUBCOM_BADENTRY;
++    }
++
+     ENTER_REXX_API(RegistrationManager)
+     {
+         return lam->registrationManager.registerCallback(SubcomAPI,
+@@ -281,6 +287,12 @@
+     const char *     userArea,                 // User data
+     size_t           dropAuthority)            // Drop Authority
+ {
++    // both names are required
++    if (moduleName == NULL || procedureName == NULL)
++    {
++        return RXEXIT_BADENTRY;
++    }
++
+     ENTER_REXX_API(RegistrationManager)
+     {
+         return lam->registrationManager.registerCallback(ExitAPI, envName, moduleName, procedureName, userArea, dropAuthority == RXSUBCOM_NONDROP);
+@@ -435,6 +447,16 @@
+   const char *      moduleName,           // Name of library
+   const char *      procedureName)        // library routine name
+ {
++    // both names are required
++    if (moduleName == NULL)
++    {
++        return RXFUNC_MODNOTFND;
++    }
++    if (procedureName == NULL)
++    {
++        return RXFUNC_ENTNOTFND;
++    }
++
+     ENTER_REXX_API(RegistrationManager)
+     {
+         return lam->registrationManager.registerCallback(FunctionAPI, name, moduleName, procedureName, NULL, true);
+Index: testbinaries/orxclassic.cpp
+===================================================================
+--- a/testbinaries/orxclassic.cpp	(revision 14497)
++++ b/testbinaries/orxclassic.cpp	(working copy)
+@@ -437,8 +437,8 @@
+ RexxMethod3(int,                        // Return type
+             TestRegisterFunctionDll,    // Method name
+             CSTRING, name,              // function name
+-            CSTRING, module,            // library name
+-            CSTRING, procedure)         // entry point name
++            OPTIONAL_CSTRING, module,   // library name, NULL if omitted
++            OPTIONAL_CSTRING, procedure) // entry point name, NULL if omitted
+ {
+     RexxReturnCode retc = RexxRegisterFunctionDll(name, module, procedure);
+     return retc;
+@@ -461,6 +461,26 @@
+ }
+ 
+ 
++RexxMethod3(int,                        // Return type
++            TestRegisterSubcomDll,    // Method name
++            CSTRING, name,              // subcommand handler name
++            OPTIONAL_CSTRING, module,   // library name, NULL if omitted
++            OPTIONAL_CSTRING, procedure) // entry point name, NULL if omitted
++{
++    RexxReturnCode retc = RexxRegisterSubcomDll(name, module, procedure, NULL, RXSUBCOM_DROPPABLE);
++    return retc;
++}
++
++RexxMethod3(int,                        // Return type
++            TestRegisterExitDll,      // Method name
++            CSTRING, name,              // exit handler name
++            OPTIONAL_CSTRING, module,   // library name, NULL if omitted
++            OPTIONAL_CSTRING, procedure) // entry point name, NULL if omitted
++{
++    RexxReturnCode retc = RexxRegisterExitDll(name, module, procedure, NULL, RXEXIT_DROPPABLE);
++    return retc;
++}
++
+ RexxMethodEntry orxtest_methods[] = {
+     REXX_METHOD(TestCreateQueue,        TestCreateQueue),
+     REXX_METHOD(TestOpenQueue,          TestOpenQueue),
+@@ -483,6 +503,8 @@
+     REXX_METHOD(TestRegisterFunctionDll,TestRegisterFunctionDll),
+     REXX_METHOD(TestDeregisterFunction, TestDeregisterFunction),
+     REXX_METHOD(TestQueryFunction, TestQueryFunction),
++    REXX_METHOD(TestRegisterSubcomDll,  TestRegisterSubcomDll),
++    REXX_METHOD(TestRegisterExitDll,    TestRegisterExitDll),
+     REXX_LAST_METHOD()
+ };
+ 

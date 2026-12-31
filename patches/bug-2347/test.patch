@@ -1,0 +1,46 @@
+Index: ooRexx/API/classic/CLASSIC.testGroup
+===================================================================
+--- a/ooRexx/API/classic/CLASSIC.testGroup	(revision 14497)
++++ b/ooRexx/API/classic/CLASSIC.testGroup	(working copy)
+@@ -1032,7 +1032,29 @@
+   end
+   self~assertEquals(30, t2~TestQueryFunction("NEWSTYLE2188"))
+ 
++-- bug #2347: with a NULL library name or a NULL procedure name, these three
++-- functions crashed (an omitted argument gives a NULL here)
++::method 'test_79_register_subcom_dll_null'
++  t = .TestFunctionRegistration~new
++  self~assertEquals(1001, t~TestRegisterSubcomDll("SUBCOM2347", , "proc"))   -- RXSUBCOM_BADENTRY
++  self~assertEquals(1001, t~TestRegisterSubcomDll("SUBCOM2347", "lib"))
++  self~assertEquals(1001, t~TestRegisterSubcomDll("SUBCOM2347"))
+ 
++::method 'test_80_register_exit_dll_null'
++  t = .TestFunctionRegistration~new
++  self~assertEquals(1001, t~TestRegisterExitDll("EXIT2347", , "proc"))       -- RXEXIT_BADENTRY
++  self~assertEquals(1001, t~TestRegisterExitDll("EXIT2347", "lib"))
++  self~assertEquals(1001, t~TestRegisterExitDll("EXIT2347"))
++
++::method 'test_81_register_function_dll_null'
++  t = .TestFunctionRegistration~new
++  self~assertEquals(40, t~TestRegisterFunctionDll("FUNCTION2347", , "proc")) -- RXFUNC_MODNOTFND
++  self~assertEquals(50, t~TestRegisterFunctionDll("FUNCTION2347", "lib"))    -- RXFUNC_ENTNOTFND
++  self~assertEquals(40, t~TestRegisterFunctionDll("FUNCTION2347"))
++  -- and nothing has been registered
++  self~assertEquals(30, t~TestQueryFunction("FUNCTION2347"))                 -- RXFUNC_NOTREG
++
++
+ ::method locateTestFile
+   use arg file
+   parse source . . me
+Index: ooRexx/API/classic/CLASSICPackage.cls
+===================================================================
+--- a/ooRexx/API/classic/CLASSICPackage.cls	(revision 14497)
++++ b/ooRexx/API/classic/CLASSICPackage.cls	(working copy)
+@@ -124,5 +124,7 @@
+ ::class TestFunctionRegistration public
+ ::method TestRegisterFunctionExe PUBLIC EXTERNAL "LIBRARY orxclassic TestRegisterFunctionExe"
+ ::method TestRegisterFunctionDll PUBLIC EXTERNAL "LIBRARY orxclassic TestRegisterFunctionDll"
++::method TestRegisterSubcomDll PUBLIC EXTERNAL "LIBRARY orxclassic TestRegisterSubcomDll"
++::method TestRegisterExitDll PUBLIC EXTERNAL "LIBRARY orxclassic TestRegisterExitDll"
+ ::method TestDeregisterFunction PUBLIC EXTERNAL "LIBRARY orxclassic TestDeregisterFunction"
+ ::method TestQueryFunction PUBLIC EXTERNAL "LIBRARY orxclassic TestQueryFunction"
