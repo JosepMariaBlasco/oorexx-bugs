@@ -7,6 +7,7 @@
 /* in the window. With seconds, the dialog closes itself after that time and  */
 /* the results are written to the console; without them, it stays until it is */
 /* closed: move it, type in the entry line, press the buttons.                */
+numeric digits 20
 parse arg spinners seconds .
 if spinners = "" then spinners = 4
 
@@ -27,6 +28,7 @@ say dlg~results
 exit 0
 
 ::requires "ooDialog.cls"
+::options digits 20
 
 ::class LoadDialog subclass UserDialog
 
