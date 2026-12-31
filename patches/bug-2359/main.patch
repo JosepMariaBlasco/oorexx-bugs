@@ -1,0 +1,112 @@
+Index: interpreter/behaviour/MethodDictionary.cpp
+===================================================================
+--- a/interpreter/behaviour/MethodDictionary.cpp	(revision 14500)
++++ b/interpreter/behaviour/MethodDictionary.cpp	(working copy)
+@@ -408,9 +408,9 @@
+  * Merge a collection of methods into our object instance
+  * behaviour.
+  *
+- * @param source The source method dictionary.
++ * @param source The source method dictionary, or table of methods.
+  */
+-void MethodDictionary::addInstanceMethods(MethodDictionary *source)
++void MethodDictionary::addInstanceMethods(StringHashCollection *source)
+ {
+     HashContents::TableIterator iterator = source->iterator();
+ 
+Index: interpreter/behaviour/MethodDictionary.hpp
+===================================================================
+--- a/interpreter/behaviour/MethodDictionary.hpp	(revision 14500)
++++ b/interpreter/behaviour/MethodDictionary.hpp	(working copy)
+@@ -77,7 +77,7 @@
+     void hideMethod(RexxString *methodName);
+     void removeInstanceMethod(RexxString *name);
+     void addInstanceMethod(RexxString *name, MethodClass *method);
+-    void addInstanceMethods(MethodDictionary *source);
++    void addInstanceMethods(StringHashCollection *source);
+     MethodClass *findSuperMethod(RexxString *name, RexxClass *startScope);
+     void setMethodScope(RexxClass *scope);
+     SupplierClass *getMethods(RexxClass *scope);
+@@ -90,6 +90,7 @@
+     ArrayClass *allScopes() { return scopeList; }
+ 
+     inline bool hasInstanceMethods() { return instanceMethods != OREF_NULL; }
++    inline StringTable *getInstanceMethods() { return instanceMethods; }
+ 
+  protected:
+ 
+Index: interpreter/behaviour/RexxBehaviour.cpp
+===================================================================
+--- a/interpreter/behaviour/RexxBehaviour.cpp	(revision 14500)
++++ b/interpreter/behaviour/RexxBehaviour.cpp	(working copy)
+@@ -753,6 +753,33 @@
+ 
+ 
+ /**
++ * Get the methods added to the object with SETMETHOD.
++ *
++ * @return The table of methods, or OREF_NULL if there are none.
++ */
++StringTable *RexxBehaviour::getInstanceMethods()
++{
++    return methodDictionary == OREF_NULL ? OREF_NULL : methodDictionary->getInstanceMethods();
++}
++
++
++/**
++ * Add the methods that the object had from SETMETHOD to a
++ * rebuilt method dictionary.
++ *
++ * @param source The table that getInstanceMethods() returned
++ *               before the rebuild (can be OREF_NULL).
++ */
++void RexxBehaviour::restoreInstanceMethods(StringTable *source)
++{
++    if (source != OREF_NULL)
++    {
++        methodDictionary->addInstanceMethods(source);
++    }
++}
++
++
++/**
+  * Add a full table of methods to a class definition.  This is
+  * only used during the initial image build.
+  *
+Index: interpreter/behaviour/RexxBehaviour.hpp
+===================================================================
+--- a/interpreter/behaviour/RexxBehaviour.hpp	(revision 14500)
++++ b/interpreter/behaviour/RexxBehaviour.hpp	(working copy)
+@@ -106,6 +106,8 @@
+            RexxClass  *immediateSuperScope();
+            bool        hasScope(RexxClass *scope);
+            void        addInstanceMethods(MethodDictionary *source);
++           StringTable *getInstanceMethods();
++           void        restoreInstanceMethods(StringTable *source);
+ 
+     inline void  setClassType(ClassTypeCode n) { classType = n; }
+     inline ClassTypeCode getClassType()  { return classType; }
+Index: interpreter/classes/ClassClass.cpp
+===================================================================
+--- a/interpreter/classes/ClassClass.cpp	(revision 14500)
++++ b/interpreter/classes/ClassClass.cpp	(working copy)
+@@ -1035,6 +1035,10 @@
+  */
+ void  RexxClass::updateSubClasses()
+ {
++    // the methods this class object added to itself with SETMETHOD are only in
++    // the dictionary we are about to drop, so keep them for the new one.
++    Protected<StringTable> ownMethods = behaviour->getInstanceMethods();
++
+     // clear the method dictionary from our behaviour
+     behaviour->clearMethodDictionary();
+     // and also from our instance behaviour
+@@ -1047,6 +1051,8 @@
+     // because the added methods may have an
+     // impact on metaclasses.
+     createClassBehaviour(behaviour);
++    // our own methods go in front of the ones just merged, as before.
++    behaviour->restoreInstanceMethods(ownMethods);
+ 
+     // check to see if we have an uninit method.
+     checkUninit();

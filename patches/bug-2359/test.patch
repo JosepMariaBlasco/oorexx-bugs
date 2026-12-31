@@ -1,0 +1,90 @@
+Index: ooRexx/base/class/Class.testGroup
+===================================================================
+--- a/ooRexx/base/class/Class.testGroup	(revision 14500)
++++ b/ooRexx/base/class/Class.testGroup	(working copy)
+@@ -486,6 +486,62 @@
+    self~expectSyntax(93.902)
+    .amphibianVehicle~inherit(.transportation, .waterVehicle, .object)
+ 
++-- [bugs:#2359] inherit and uninherit dropped the methods that a class had
++-- given itself with setMethod
++::method test_inherit_keeps_own_methods
++  c = .bug2359~subclass("C")
++  c~addOwn("WHO", "return 'own method'")
++  c~addOwn("ONLY", "return 'only here'")
++  c~inherit(.bug2359Mixin)
++  self~assertSame("own method", c~who)
++  self~assertSame("only here", c~only)
++  self~assertSame("from the mixin", c~new~mixed)
++  -- they are still methods set with setMethod: unsetMethod takes them away
++  c~removeOwn("WHO")
++  self~assertSame("method of the class", c~who)
++
++::method test_uninherit_keeps_own_methods
++  c = .bug2359~subclass("C")
++  c~inherit(.bug2359Mixin)
++  c~addOwn("WHO", "return 'own method'")
++  c~uninherit(.bug2359Mixin)
++  self~assertSame("own method", c~who)
++  self~assertFalse(c~new~hasMethod("MIXED"))
++
++::method test_inherit_keeps_own_methods_of_subclasses
++  c = .bug2359~subclass("C")
++  s = c~subclass("S")
++  c~addOwn("WHO", "return 'own method of C'")
++  s~addOwn("ONLY", "return 'only in S'")
++  c~inherit(.bug2359Mixin)
++  self~assertSame("own method of C", c~who)
++  self~assertSame("only in S", s~only)
++  -- and neither class gets the other's
++  self~assertSame("method of the class", s~who)
++  self~assertFalse(c~hasMethod("ONLY"))
++
++::method test_inherit_keeps_hidden_method
++  -- setMethod without a method hides the one of the class
++  c = .bug2359~subclass("C")
++  c~addOwn("WHO")
++  self~assertFalse(c~hasMethod("WHO"))
++  c~inherit(.bug2359Mixin)
++  self~assertFalse(c~hasMethod("WHO"))
++  c~removeOwn("WHO")
++  self~assertSame("method of the class", c~who)
++
++::method test_inherit_keeps_object_scope_method
++  -- with "OBJECT", the method shares the variables of the class's metaclass
++  c = .bug2359~subclass("C")
++  c~addOwn("COUNT", "expose n; if \var('n') then n = 0; n += 1; return n", "OBJECT")
++  self~assertSame(1, c~count)
++  c~inherit(.bug2359Mixin)
++  self~assertSame(2, c~count)
++
++::method test_inherit_directive_keeps_methods_set_in_init
++  -- the class's INIT runs before the INHERIT of its ::CLASS directive is done
++  self~assertSame("set in init", .bug2359Init~who)
++
+ ::method test_uninherit_no_arg
+    self~expectSyntax(88.901)
+    .amphibianVehicle~uninherit
+@@ -1548,6 +1604,22 @@
+ ::class ac2 subclass acbase
+ 
+ 
++-- classes for bug #2359
++::class bug2359
++::method who class
++  return "method of the class"
++::method addOwn class
++  forward message "setMethod"
++::method removeOwn class
++  forward message "unsetMethod"
++::class bug2359Mixin mixinclass object
++::method mixed
++  return "from the mixin"
++::class bug2359Init inherit bug2359Mixin
++::method init class
++  self~setMethod("WHO", "return 'set in init'")
++  forward class (super)
++
+ -- a couple of classes for testing define/delete
+ ::class testDefine1
+ ::class testDefine2 subclass testDefine1
