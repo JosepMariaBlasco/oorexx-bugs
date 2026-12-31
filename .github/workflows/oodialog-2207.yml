@@ -1,0 +1,58 @@
+# Bug #2207: how fast an ooDialog dialog answers while other activities
+# compute, without and with the patch, from the sources of a run of windows.yml.
+name: oodialog-2207
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run id of windows.yml
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  dialog:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [clean, patched]
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+      - name: The sources
+        shell: bash
+        run: |
+          gh run download "${{ inputs.run }}" -R "$GITHUB_REPOSITORY" -n sources -D .
+          tar xzf src-${{ matrix.variant }}.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          set /p lvl=<..\src-${{ matrix.variant }}\bldlvl.txt
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% ..\src-${{ matrix.variant }}\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1 || (type ..\ninja.log & exit /b 1)
+      - name: The dialog
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:PATH"
+          Set-Location repo\probes\oodialog-2207
+          Set-Content nul.txt ""
+          foreach ($round in 1..3) {
+            foreach ($n in 0, 1, 4, 16) {
+              $p = Start-Process -FilePath rexx -ArgumentList "dialog2207.rex $n 10" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -RedirectStandardInput nul.txt
+              $null = $p.Handle
+              if (-not $p.WaitForExit(120000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
+              $out = ((Get-Content o.txt, e.txt -Raw) -join ' ') -replace '\s+', ' '
+              Write-Output "round $round, ${{ matrix.variant }}: $out rc=$rc"
+            }
+          }
