@@ -30,9 +30,8 @@ if [ -n "$Z" ]; then
   su ci -c 'cd /home/ci/p/*/ && ls && ls -l lib && ./setupoorexx.sh; ./rxenv.sh rexx -v; ./rxenv.sh rexx /tmp/try.rex; echo "portable try: rc $?"; echo "without rxenv:"; bin/rexx /tmp/try.rex'
   echo "== arguments, another folder, a folder with a blank"
   cat > /tmp/args.rex <<'R'
-use arg a
 n = .syscargs~items; o = n "arguments:"
-do x over .syscargs; o = o "["x"]"; end
+do arg over .syscargs; o = o "[" || arg || "]"; end
 say o
 exit 7
 R
