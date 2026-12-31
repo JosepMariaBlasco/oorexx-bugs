@@ -1,0 +1,98 @@
+name: tsan
+
+# Builds ooRexx from SVN with ThreadSanitizer (Linux, gcc), without and with a
+# patch set, runs test groups one process each, several times, and lists the
+# reports by their SUMMARY line. The jobs do not fail on a report: compare the
+# two summaries.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+      patchset:
+        description: directory under patches/
+        required: true
+      groups:
+        description: test groups, space-separated paths under test/trunk
+        required: true
+      repeat:
+        description: how many times to run them
+        default: "3"
+
+env:
+  REV: ${{ inputs.rev }}
+  PATCHSET: ${{ inputs.patchset }}
+  GROUPS_: ${{ inputs.groups }}
+  REPEAT: ${{ inputs.repeat }}
+
+jobs:
+  tsan:
+    runs-on: ubuntu-latest
+    # privileged: to set vm.mmap_rnd_bits, as in sanitizers.yml
+    container:
+      image: debian:bookworm
+      options: --privileged
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [clean, patched]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 600 apt-get install -y -qq subversion patch cmake g++ make ca-certificates libncurses-dev libssl3 openssl > /dev/null && break
+            sleep 20
+          done
+          gcc --version | head -1
+      - name: Export trunk and apply the patch set
+        run: |
+          base=https://svn.code.sf.net/p/oorexx/code-0
+          echo "LVL=$(svn info -r $REV $base/main/trunk --show-item last-changed-revision)" >> $GITHUB_ENV
+          svn export -q -r $REV $base/main/trunk src/main
+          svn export -q -r $REV $base/test/trunk src/test
+          if [ ${{ matrix.variant }} = patched ]; then (cd src/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
+          if [ -f patches/$PATCHSET/test.patch ]; then (cd src/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
+      - name: Build
+        timeout-minutes: 40
+        run: |
+          sysctl -w vm.mmap_rnd_bits=28
+          F="-fsanitize=thread -fno-omit-frame-pointer -g"
+          mkdir build && cd build
+          cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DORX_BLD_LVL=$LVL \
+                -DCMAKE_C_FLAGS="$F" -DCMAKE_CXX_FLAGS="$F" \
+                -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=thread" -DCMAKE_SHARED_LINKER_FLAGS="-fsanitize=thread" -DCMAKE_MODULE_LINKER_FLAGS="-fsanitize=thread" \
+                ../src/main > ../cmake.log 2>&1 || (cat ../cmake.log; exit 1)
+          # rexx.img is built by running the sanitized interpreter
+          TSAN_OPTIONS="report_bugs=0 exitcode=0" make -j$(nproc) > ../make.log 2>&1 || (tail -50 ../make.log; exit 1)
+          TSAN_OPTIONS="report_bugs=0 exitcode=0" bin/rexx -v
+      - name: Test groups, one process each
+        shell: bash
+        run: |
+          mkdir logs
+          export PATH=$PWD/build/bin:$PWD/src/test/framework:$PATH LD_LIBRARY_PATH=$PWD/build/lib
+          ulimit -s 65536
+          cd src/test
+          for k in $(seq $REPEAT); do
+            for g in $GROUPS_; do
+              n=$k-$(basename "$g" .testGroup)
+              rc=0
+              TSAN_OPTIONS="halt_on_error=0 exitcode=0 history_size=7 second_deadlock_stack=1 log_path=$GITHUB_WORKSPACE/logs/$n.tsan" \
+                timeout -k 60 900 rexx testOORexx.rex -s -f "$g" < /dev/null > $GITHUB_WORKSPACE/logs/$n.log 2>&1 || rc=$?
+              echo "$n rc=$rc $(grep -E '^(Tests ran|Failures|Errors):' $GITHUB_WORKSPACE/logs/$n.log | tr -s ' ' | tr '\n' ' ')" | tee -a $GITHUB_WORKSPACE/logs/summary.txt
+            done
+          done
+          cd $GITHUB_WORKSPACE
+          echo "--- reports" | tee -a logs/summary.txt
+          (cat logs/*.tsan.* 2>/dev/null | grep '^SUMMARY:' | sed 's/+0x[0-9a-f]*//g' | sort | uniq -c | sort -rn || true) | tee -a logs/summary.txt
+          (echo '```'; cat logs/summary.txt; echo '```') >> $GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tsan-logs-${{ matrix.variant }}
+          path: |
+            logs
+            make.log
