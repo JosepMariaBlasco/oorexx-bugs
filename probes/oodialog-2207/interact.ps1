@@ -1,5 +1,5 @@
 # Uses the window of a dialog2207 program as a person does, with the mouse and the keyboard.
-param([string]$program, [int]$activities)
+param([string]$program, [int]$activities, [bool]$withBox)
 Add-Type @'
 using System; using System.Text; using System.Runtime.InteropServices;
 public class W {
@@ -45,12 +45,17 @@ foreach ($i in 1..20) { [void][W]::SetCursorPos($r.L + 90 + 5 * $i, $r.T + 14 + 
 [W]::mouse_event(4, 0, 0, 0, $z); Start-Sleep -m 700
 [void][W]::GetWindowRect($h, [ref]$r2)
 # the message box, and whether the numbers go on behind it
-Center (Item $h 105); $box = @([W]::Windows($p.Id) | Where-Object { $_ -ne $h })
-$t1 = [W]::Text([W]::GetDlgItem($h, 101)); Start-Sleep 2; $t2 = [W]::Text([W]::GetDlgItem($h, 101))
-$goes = $t1 -ne $t2
-if ($box.Count) { [void][W]::SetForegroundWindow($box[0]); Start-Sleep -m 300; [W]::keybd_event(13, 0, 0, $z); [W]::keybd_event(13, 0, 2, $z); Start-Sleep 1 }
+$opened = '-'; $goes = '-'; $gone = '-'; $again = '-'
+if ($withBox) {
+  Center (Item $h 105); $box = @([W]::Windows($p.Id) | Where-Object { $_ -ne $h }); $opened = $box.Count
+  $t1 = [W]::Text([W]::GetDlgItem($h, 101)); Start-Sleep 1; $t2 = [W]::Text([W]::GetDlgItem($h, 101)); $goes = $t1 -ne $t2
+  if ($box.Count) { $rb = New-Object W+RECT; [void][W]::GetWindowRect($box[0], [ref]$rb); [void][W]::SetForegroundWindow($box[0]); Start-Sleep -m 300; [W]::keybd_event(13, 0, 0, $z); [W]::keybd_event(13, 0, 2, $z); Start-Sleep 3 }
+  $gone = @([W]::Windows($p.Id) | Where-Object { $_ -ne $h }).Count -eq 0
+  $t1 = [W]::Text([W]::GetDlgItem($h, 101)); Start-Sleep 2; $t2 = [W]::Text([W]::GetDlgItem($h, 101)); $again = $t1 -ne $t2
+}
 $last = [W]::Text([W]::GetDlgItem($h, 101)); $long = [W]::Text([W]::GetDlgItem($h, 102))
+$sw = [Diagnostics.Stopwatch]::StartNew()
 Center (Item $h 2)
-$ended = $p.WaitForExit(15000)
+$ended = $p.WaitForExit(15000); $sw.Stop()
 if (!$ended) { $p.Kill() }
-Write-Output "$program ${activities}: front=$front typed='$typed' moved=$($r2.L - $r.L),$($r2.T - $r.T) box=$($box.Count) goes_on=$goes closed=$ended | $last | $long"
+Write-Output "$program $activities box ${withBox}: front=$front typed='$typed' moved=$($r2.L - $r.L),$($r2.T - $r.T) box=$opened goes_on=$goes box_closed=$gone goes_on_after=$again ended=$ended in $([int]$sw.Elapsed.TotalSeconds) s | $last | $long | $(((Get-Content o.txt, e.txt -Raw) -join ' ') -replace '\s+', ' ')"

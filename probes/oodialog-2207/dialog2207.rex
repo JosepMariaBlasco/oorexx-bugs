@@ -89,14 +89,14 @@ exit 0
     -- the message that Windows sends when the button is clicked: button~click would
     -- also take the focus and the mouse, and nobody else could use the window
     self~sendMessage("0x0111", 104, button~hwnd)
-    if \ self~clicked~wait(20) then lost += 1
+    if \ self~clicked~wait(2) then lost += 1
     else do
       wait = (time("F") - t) / 1000
       waits~append(wait)
       sum += wait
       max = max(max, wait)
       total~setText("Clicks:" waits~items " average:" format(sum / waits~items, , 1) "ms  last:" format(wait, , 1) "ms")
-      longest~setText("Longest:" format(max, , 1) "ms   not answered in 20 s:" lost)
+      longest~setText("Longest:" format(max, , 1) "ms   not answered in 2 s:" lost)
     end
     if self~seconds \= "" then if time("F") - start >= self~seconds * 1000000 then leave
     call SysSleep 0.05
