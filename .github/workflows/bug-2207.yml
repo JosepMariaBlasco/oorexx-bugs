@@ -78,4 +78,32 @@ jobs:
           Write-Output "cdb: $(Test-Path $cdb)"
           $env:_NT_SYMBOL_PATH = "$env:GITHUB_WORKSPACE\sym"
           Set-Location "src-patched\test"
-          & $cdb -g -lines -c ".echo STOPPED; .lastevent; kn 30; dv /t /v; dq @rsp @rsp+100; .echo FUNC; uf @rip; .echo CATCH; x rexx!*NativeActivation::run*; x rexx!*NativeActivation*catch*; q" "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 2500
+          # which of the functions that NativeActivation::run calls loses r12
+          @(
+            'sxe ld:rexx.dll',
+            'g',
+            'sxd ld',
+            'r $t0 = 0',
+            'bm /a rexx!stream_arrayin_impl "r $t0=1; gc"',
+            'bp rexx!NativeActivation::valueToObject ".if (@$t0==1 & @r12==0) {.echo HIT before valueToObject} .else {gc}"',
+            'bp rexx!ActivityManager::lockKernel ".if (@$t0==1 & @r12==0) {.echo HIT at lockKernel} .else {gc}"',
+            'bl',
+            'g',
+            '.echo STOPPED',
+            '.lastevent',
+            'r',
+            'kn 12',
+            '.echo CODE impl',
+            'uf rexx!stream_arrayin_impl',
+            '.echo CODE lockKernel',
+            'uf rexx!ActivityManager::lockKernel',
+            '.echo CODE valueToObject',
+            'uf rexx!NativeActivation::valueToObject',
+            'g',
+            '.echo SECOND',
+            '.lastevent',
+            'r',
+            'kn 6',
+            'q'
+          ) | Set-Content cdb.txt
+          & $cdb -lines -cf cdb.txt "$env:GITHUB_WORKSPACE\build\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 2500
