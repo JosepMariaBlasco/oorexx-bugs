@@ -1,0 +1,90 @@
+name: bug-2358
+
+# The access to the named pipe of rxapi (Windows): the same user, elevated and
+# not elevated, and another user. "default" is trunk with the default access
+# control of a pipe, the problem of #1641: it shows that the test can see it.
+# "patched" is run only if there is a patches/bug-2358.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: "14522"
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    outputs:
+      variants: ${{ steps.src.outputs.variants }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: src
+        env:
+          REV: ${{ inputs.rev }}
+        run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion patch ca-certificates > /dev/null && break
+            sleep 20
+          done
+          f=rexxapi/common/platform/windows/SysCSNamedPipeStream.cpp
+          svn export -q -r "$REV" https://svn.code.sf.net/p/oorexx/code-0/main/trunk src-clean
+          cp -r src-clean src-default
+          sed -i 's/1024, 1024, 0, &sa)/1024, 1024, 0, NULL)/' src-default/$f
+          ! cmp -s src-clean/$f src-default/$f
+          v='["clean","default"]'
+          if [ -f patches/bug-2358/main.patch ]; then
+            cp -r src-clean src-patched
+            (cd src-patched && patch -p1 < "$GITHUB_WORKSPACE/patches/bug-2358/main.patch")
+            v='["clean","default","patched"]'
+          fi
+          echo "variants=$v" >> "$GITHUB_OUTPUT"
+          tar czf src.tgz src-*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: src
+          path: src.tgz
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+        variant: ${{ fromJSON(needs.source.outputs.variants) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: src
+      - shell: bash
+        run: tar xzf src.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=${{ inputs.rev }} ..\src-${{ matrix.variant }} > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1
+          set rc=%errorlevel%
+          findstr /i /c:"error" /c:"SysCSNamedPipeStream" ..\ninja.log
+          exit /b %rc%
+      - name: Probe
+        shell: pwsh
+        run: |
+          & "$env:GITHUB_WORKSPACE\probes\bug-2358\run.ps1" -build "$env:GITHUB_WORKSPACE\build\bin" -variant "${{ matrix.variant }} ${{ matrix.arch }}" *>&1 | Tee-Object -FilePath "$env:GITHUB_WORKSPACE\probe.log"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.arch }}-${{ matrix.variant }}
+          path: |
+            probe.log
+            ninja.log
