@@ -69,6 +69,14 @@ jobs:
             Write-Output "rc=$rc"
           }
           Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
+      - name: Unwind information
+        shell: cmd
+        continue-on-error: true
+        run: |
+          cl 2>&1 | findstr Version
+          dumpbin /nologo /unwindinfo build\bin\rexx.dll > unwind.txt
+          findstr /n /c:"StreamInfo::arrayin" /c:"?arrayin@StreamInfo" unwind.txt
+          powershell -Command "Select-String -Path unwind.txt -Pattern 'arrayin@StreamInfo' -Context 0,14 | ForEach-Object { $_.Line; $_.Context.PostContext }"
       - name: Under the debugger
         shell: pwsh
         continue-on-error: true
@@ -80,9 +88,6 @@ jobs:
           Set-Location "src-patched\test"
           # which of the functions that NativeActivation::run calls loses r12
           @(
-            'sxe ld:rexx.dll',
-            'g',
-            'sxd ld',
             'bp rexx!NativeActivation::processArguments+0x1860 ".if (@r12==0) {.echo HIT after processArguments} .else {gc}"',
             'bp rexx!NativeActivation::processArguments+0x1868 ".if (@r12==0) {.echo HIT after releaseAccess} .else {gc}"',
             'bp rexx!NativeActivation::processArguments+0x187b ".if (@r12==0) {.echo HIT after the method} .else {gc}"',
@@ -101,6 +106,11 @@ jobs:
             '.echo CODE impl',
             'uf rexx!StreamInfo::arrayin',
             '.fnent rexx!StreamInfo::arrayin',
+            '.fnent rexx!StreamInfo::arrayin+0x90',
+            '.fnent rexx!StreamInfo::arrayin+0xd8',
+            '.fnent rexx!StreamInfo::arrayin+0x10c',
+            '.fnent rexx!StreamInfo::arrayin+0x1f7',
+            '.fnent rexx!StreamInfo::arrayin+0x1ff',
             '.echo CODE release',
             'uf rexx!VariableDictionary::release',
             '.echo CODE eof',
