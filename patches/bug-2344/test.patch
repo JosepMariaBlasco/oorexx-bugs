@@ -1,0 +1,44 @@
+Index: ooRexx/base/class/Array.testGroup
+===================================================================
+--- a/ooRexx/base/class/Array.testGroup	(revision 14493)
++++ b/ooRexx/base/class/Array.testGroup	(working copy)
+@@ -2044,6 +2044,39 @@
+   self~expectSyntax("93.926")
+   .Array~new~delete(.array~of(2,2))
+ 
++-- [bugs:#2344] Array section and previous with several subscripts on an empty array
++::method test_array_section_multi_index_empty
++  -- used to go on with an unset position: 0 or 1 items
++  self~expectSyntax("93.926")
++  .Array~new~section(.array~of("x", 2), 1)
++
++::method test_array_section_multi_index_empty_no_length
++  self~expectSyntax("93.926")
++  .Array~new~section(.array~of(1, 2))
++
++::method test_array_section_sparse_index
++  self~expectSyntax("98.975")
++  .Array~new~section(.array~of(, 1))
++
++::method test_array_section_single_index_empty
++  self~assertSame(0, .Array~new~section(.array~of(1), 1)~items)
++  self~assertSame(0, .Array~new~section(1, 1)~items)
++
++::method test_array_previous_multi_index_empty
++  -- used to go on with an unset position, and could return -4
++  r = .Array~new~previous(1, 1)
++  self~assertNil(r)
++  r = .Array~new~previous(1, 2, 3)
++  self~assertNil(r)
++
++::method test_array_previous_index_array_empty
++  r = .Array~new~previous(.array~of(1, 2))
++  self~assertNil(r)
++
++::method test_array_previous_single_index
++  self~assertNil(.Array~new~previous(5))
++  self~assertSame(3, .array~of("a", "b", "c")~previous(5))
++
+ ::method "test_equivalent"
+   -- empty arrays of two different sizes...still equivalent
+   self~assertTrue(.array~new(10)~equivalent(.array~new(20)))
