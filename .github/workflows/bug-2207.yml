@@ -40,10 +40,10 @@ jobs:
         continue-on-error: true
         run: |
           $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
-          Set-Location "src-patched\test\$env:DIR"
+          Set-Location "src-patched\test"
           Set-Content nul.txt ""
           foreach ($i in 1..2) {
-            $p = Start-Process -FilePath rexx -ArgumentList $env:GROUP -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -RedirectStandardInput nul.txt
+            $p = Start-Process -FilePath rexx -ArgumentList "$env:DIR/$env:GROUP" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -RedirectStandardInput nul.txt
             if (-not $p.WaitForExit(240000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
             Get-Content o.txt, e.txt -Tail 15
             Write-Output "rc=$rc"
@@ -56,5 +56,5 @@ jobs:
           $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
           $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
           Write-Output "cdb: $(Test-Path $cdb)"
-          Set-Location "src-patched\test\$env:DIR"
-          & $cdb -g -G -lines -c ".echo STOPPED; .lastevent; r; kn 60; ~*kn 25; q" "$env:GITHUB_WORKSPACE\oorexx\bin\rexx.exe" $env:GROUP 2>&1 | Select-Object -Last 220
+          Set-Location "src-patched\test"
+          & $cdb -g -lines -c ".echo STOPPED; .lastevent; r; kn 60; ~*kn 25; q" "$env:GITHUB_WORKSPACE\oorexx\bin\rexx.exe" "$env:DIR/$env:GROUP" 2>&1 | Select-Object -Last 220
