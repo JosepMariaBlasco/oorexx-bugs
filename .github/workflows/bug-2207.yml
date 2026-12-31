@@ -1,0 +1,60 @@
+# Bug #2207: runs a test group with the patched build that a run of windows.yml
+# kept, under the debugger, to see where the interpreter ends.  No build.
+name: bug-2207
+
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: run id of windows.yml
+        required: true
+      dir:
+        description: folder of the group, under test/trunk
+        default: ooRexx/base/class
+      group:
+        description: name of the group
+        default: Stream.testGroup
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  debug:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      RUN: ${{ inputs.run }}
+      DIR: ${{ inputs.dir }}
+      GROUP: ${{ inputs.group }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: The build and the tests
+        shell: bash
+        run: |
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx
+          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n sources -D .
+          tar xzf src-patched.tgz
+      - name: Plain
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
+          Set-Location "src-patched\test\$env:DIR"
+          Set-Content nul.txt ""
+          foreach ($i in 1..2) {
+            $p = Start-Process -FilePath rexx -ArgumentList $env:GROUP -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -RedirectStandardInput nul.txt
+            if (-not $p.WaitForExit(240000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
+            Get-Content o.txt, e.txt -Tail 15
+            Write-Output "rc=$rc"
+          }
+          Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='Application Error'} -MaxEvents 3 -ErrorAction SilentlyContinue | ForEach-Object { $_.Message }
+      - name: Under the debugger
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:GITHUB_WORKSPACE\src-patched\test\framework;$env:PATH"
+          $cdb = "C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
+          Write-Output "cdb: $(Test-Path $cdb)"
+          Set-Location "src-patched\test\$env:DIR"
+          & $cdb -g -G -lines -c ".echo STOPPED; .lastevent; r; kn 60; ~*kn 25; q" "$env:GITHUB_WORKSPACE\oorexx\bin\rexx.exe" $env:GROUP 2>&1 | Select-Object -Last 220
