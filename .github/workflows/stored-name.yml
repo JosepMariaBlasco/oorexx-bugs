@@ -23,6 +23,23 @@ jobs:
             ./macos /Volumes/PROBEVOL/Work /volumes/probevol || true
             hdiutil detach -quiet -force /Volumes/PROBEVOL; rm "$RUNNER_TEMP/v.dmg"
           done
+      - name: Mounted under another name, and hard links after mounting again
+        run: |
+          for fs in "APFS" "HFS+"; do
+            echo; echo "######## $fs"
+            hdiutil create -quiet -size 60m -fs "$fs" -volname VOLUMENAME "$RUNNER_TEMP/w.dmg"
+            mkdir -p "$HOME/MountedHere"
+            hdiutil attach -quiet -mountpoint "$HOME/MountedHere" "$RUNNER_TEMP/w.dmg"
+            cd "$HOME/MountedHere"; mkdir Sub; touch Sub/One.rex; ln Sub/One.rex Sub/Two.rex; ln Sub/One.rex Three.rex; cd "$HOME"
+            for k in 1 2; do
+              hdiutil detach -quiet -force "$HOME/MountedHere"
+              hdiutil attach -quiet -mountpoint "$HOME/MountedHere" "$RUNNER_TEMP/w.dmg"
+              echo "---- mounted again, $k"
+              if [ $k = 1 ]; then o="sub/TWO.rex sub/ONE.rex THREE.rex"; else o="THREE.rex sub/ONE.rex sub/TWO.rex"; fi
+              for f in $o; do "$GITHUB_WORKSPACE/macos" show "$HOME/mountedhere/$f"; done
+            done
+            hdiutil detach -quiet -force "$HOME/MountedHere"; rm "$RUNNER_TEMP/w.dmg"
+          done
   windows:
     runs-on: windows-latest
     timeout-minutes: 10

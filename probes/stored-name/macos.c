@@ -99,6 +99,8 @@ int main(int argc, char **argv)
 {
     char p[PATH_MAX];
     const char *d = argv[1];
+    /* macos show PATH...: only these */
+    if (strcmp(d, "show") == 0) { for (int i = 2; i < argc; i++) show("path", argv[i]); return 0; }
     if (chdir(d)) { perror(d); return 1; }
     printf("case sensitive: %ld\n", pathconf(".", _PC_CASE_SENSITIVE));
 #define P(s) (snprintf(p, sizeof p, "%s/%s", d, s), p)
