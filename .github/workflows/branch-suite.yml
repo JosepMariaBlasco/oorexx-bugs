@@ -1,0 +1,123 @@
+name: branch-suite
+
+# The whole test suite on a tree of SVN as it is, no patch set: a release
+# branch (branches/5.3.0/trunk) or trunk. Linux and macOS (Apple silicon) as an
+# ordinary user, Windows 64 and 32 bits.
+on:
+  workflow_dispatch:
+    inputs:
+      tree:
+        description: tree under main/ and test/ (trunk, branches/5.3.0/trunk)
+        default: branches/5.3.0/trunk
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+
+env:
+  REV: ${{ inputs.rev }}
+  TREE: ${{ inputs.tree }}
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    # Debian's packages, not Ubuntu's: ubuntu.com's archives are sometimes down
+    container: debian:bookworm
+    steps:
+      - name: Export the tree
+        run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion ca-certificates > /dev/null && break
+            sleep 20
+          done
+          u=https://svn.code.sf.net/p/oorexx/code-0
+          for part in main test; do
+            for try in 1 2 3; do svn export -q --force -r $REV $u/$part/$TREE src/$part && break; sleep 20; done
+            echo "$part/$TREE: $(svn info -r $REV $u/$part/$TREE --show-item last-changed-revision)"
+          done
+          svn info -r $REV $u/main/$TREE --show-item last-changed-revision > src/bldlvl.txt
+          test -f src/main/CMakeLists.txt && test -f src/test/testOORexx.rex
+          tar czf src.tgz src
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sources
+          path: src.tgz
+
+  unix:
+    needs: source
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+      - name: Build
+        run: |
+          tar xzf src.tgz; mkdir build; cd build
+          cmake -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=$(cat ../src/bldlvl.txt) \
+                -DCMAKE_INSTALL_PREFIX=$GITHUB_WORKSPACE/inst ../src/main > ../cmake.log 2>&1 || { cat ../cmake.log; exit 1; }
+          make -j4 > ../make.log 2>&1 || { tail -50 ../make.log; exit 1; }
+          make install > ../install.log 2>&1 || { tail -50 ../install.log; exit 1; }
+      - name: Full suite
+        timeout-minutes: 70
+        run: |
+          export PATH=$GITHUB_WORKSPACE/inst/bin:$GITHUB_WORKSPACE/build/bin:$PATH
+          export LD_LIBRARY_PATH=$GITHUB_WORKSPACE/inst/lib:$GITHUB_WORKSPACE/build/lib
+          export DYLD_LIBRARY_PATH=$LD_LIBRARY_PATH
+          cd src/test
+          rexx -v | head -1
+          rexx testOORexx.rex -s < /dev/null > $GITHUB_WORKSPACE/suite.log 2>&1 || echo "rc $?"
+          grep -E "Tests ran|Failures:|Errors:|Test: |Framework exception" $GITHUB_WORKSPACE/suite.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-${{ matrix.os }}
+          path: "*.log"
+
+  windows:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, x86]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: sources
+      - name: Unpack
+        shell: bash
+        run: tar xzf src.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          set /p lvl=<..\src\bldlvl.txt
+          cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% ..\src\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          ninja > ..\ninja.log 2>&1
+          set rc=%errorlevel%
+          findstr /i /c:"error" ..\ninja.log
+          exit /b %rc%
+      - name: Full suite
+        shell: cmd
+        timeout-minutes: 70
+        run: |
+          set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
+          cd src\test
+          rexx -v
+          rexx testOORexx.rex -s < NUL > %GITHUB_WORKSPACE%\suite.log 2>&1
+          echo rc %errorlevel%
+          findstr /c:"Tests ran" /c:"Failures" /c:"Errors" /c:"Test:" /c:"Framework exception" %GITHUB_WORKSPACE%\suite.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: logs-windows-${{ matrix.arch }}
+          path: "*.log"
