@@ -88,7 +88,7 @@ exit 0
     t = time("F")
     -- the message that Windows sends when the button is clicked: button~click would
     -- also take the focus and the mouse, and nobody else could use the window
-    self~sendWinIntMsg("0x0111", 104, button~hwnd)
+    self~sendMessage("0x0111", 104, button~hwnd)
     if \ self~clicked~wait(20) then lost += 1
     else do
       wait = (time("F") - t) / 1000

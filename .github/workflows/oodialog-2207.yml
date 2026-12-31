@@ -41,6 +41,16 @@ jobs:
           set /p lvl=<..\src-${{ matrix.variant }}\bldlvl.txt
           cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% ..\src-${{ matrix.variant }}\main > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
           ninja > ..\ninja.log 2>&1 || (type ..\ninja.log & exit /b 1)
+      - name: With the mouse and the keyboard
+        shell: pwsh
+        run: |
+          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:PATH"
+          Set-Location repo\probes\oodialog-2207
+          foreach ($round in 1..2) {
+            foreach ($program in 'dialog2207-click.rex', 'dialog2207.rex') {
+              foreach ($n in 0, 4, 16) { ./interact.ps1 $program $n | ForEach-Object { "use ${{ matrix.variant }}: $_" } }
+            }
+          }
       - name: The dialog
         shell: pwsh
         run: |
@@ -51,18 +61,8 @@ jobs:
             foreach ($n in 0, 1, 4, 16) {
               $p = Start-Process -FilePath rexx -ArgumentList "dialog2207.rex $n 10" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt -RedirectStandardInput nul.txt
               $null = $p.Handle
-              if (-not $p.WaitForExit(120000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
+              if (-not $p.WaitForExit(40000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
               $out = ((Get-Content o.txt, e.txt -Raw) -join ' ') -replace '\s+', ' '
               Write-Output "round $round, ${{ matrix.variant }}: $out rc=$rc"
-            }
-          }
-      - name: With the mouse and the keyboard
-        shell: pwsh
-        run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\build\bin;$env:PATH"
-          Set-Location repo\probes\oodialog-2207
-          foreach ($round in 1..2) {
-            foreach ($program in 'dialog2207-click.rex', 'dialog2207.rex') {
-              foreach ($n in 0, 4, 16) { ./interact.ps1 $program $n | ForEach-Object { "use ${{ matrix.variant }}: $_" } }
             }
           }
