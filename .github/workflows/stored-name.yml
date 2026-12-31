@@ -1,0 +1,36 @@
+# How macOS and Windows can give a file's name as it is on the disk (bugs
+# #2374 and #1683): two C programs of probes/stored-name, no build of ooRexx.
+name: stored-name
+
+on: workflow_dispatch
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers
+          cc -O2 -Wall -o macos probes/stored-name/macos.c
+          mkdir "$HOME/StoredNameProbe"
+          ./macos "$(cd "$HOME/StoredNameProbe" && pwd -P)"
+          for fs in "Case-sensitive APFS" "HFS+" "ExFAT"; do
+            echo; echo "######## $fs"
+            hdiutil create -quiet -size 60m -fs "$fs" -volname PROBEVOL "$RUNNER_TEMP/v.dmg"
+            hdiutil attach -quiet "$RUNNER_TEMP/v.dmg"
+            mkdir /Volumes/PROBEVOL/Work
+            ./macos /Volumes/PROBEVOL/Work /volumes/probevol || true
+            hdiutil detach -quiet -force /Volumes/PROBEVOL; rm "$RUNNER_TEMP/v.dmg"
+          done
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath`) do call "%%i\VC\Auxiliary\Build\vcvars64.bat"
+          cd probes\stored-name
+          cl /nologo /O2 windows.c
+          pwsh -File windows.ps1
