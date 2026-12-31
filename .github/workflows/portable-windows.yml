@@ -1,0 +1,78 @@
+name: portable-windows
+
+# Builds the portable zip on Windows x64 (NMake: createPortable.rex runs "nmake install"), without and with a
+# patch set, and tries it: setup, arguments, return code, from another folder, in a folder with a blank.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+      patchset:
+        description: folder in patches/
+        default: rfe-905
+
+permissions:
+  contents: read
+
+jobs:
+  source:
+    runs-on: ubuntu-latest
+    container: debian:bookworm
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          for try in 1 2 3; do
+            timeout 300 apt-get update -qq > /dev/null && timeout 300 apt-get install -y -qq subversion patch curl ca-certificates > /dev/null && break
+            sleep 20
+          done
+          base=https://svn.code.sf.net/p/oorexx/code-0
+          mkdir -p src pdf
+          svn export -q -r ${{ inputs.rev }} $base/main/trunk src/none
+          cp -R src/none src/patched
+          (cd src/patched && patch -N -p1 < $GITHUB_WORKSPACE/patches/${{ inputs.patchset }}/main.patch) || exit 1
+          svn info -r ${{ inputs.rev }} $base/main/trunk --show-item last-changed-revision > bldlvl.txt
+          for b in readme rexxapi rexxpg rexxref rxmath rxsock rxftp oodialog oodguide rexxextensions rexxparser winextensions unixextensions orxncurses oosqlite; do
+            curl -sfL --retry 3 -o pdf/$b.pdf "https://downloads.sourceforge.net/project/oorexx/oorexx-docs/5.3.0_Release_Candidate/$b.pdf" || echo "no $b"
+          done
+          tar czf src.tgz src pdf bldlvl.txt ci/portable
+      - uses: actions/upload-artifact@v4
+        with: {name: sources-portable, path: src.tgz, retention-days: 1}
+
+  portable:
+    needs: source
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        tree: [none, patched]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: sources-portable}
+      - shell: bash
+        run: tar xzf src.tgz
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Build
+        shell: cmd
+        run: |
+          mkdir build
+          cd build
+          set /p lvl=<..\bldlvl.txt
+          set CL=/MP
+          cmake -G "NMake Makefiles" -DCMAKE_BUILD_TYPE=Release -DORX_BLD_LVL=%lvl% -DDOC_SOURCE_DIR=%CD%\..\pdf ..\src\${{ matrix.tree }} > ..\cmake.log 2>&1 || (type ..\cmake.log & exit /b 1)
+          nmake /nologo > ..\make.log 2>&1 || (powershell "Get-Content ..\make.log -Tail 40" & exit /b 1)
+          nmake /nologo portable > ..\portable.log 2>&1 || (powershell "Get-Content ..\portable.log -Tail 40" & exit /b 1)
+          dir *.zip
+      - name: Try it
+        shell: cmd
+        run: call ci\portable\try.cmd
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: portable-${{ matrix.tree }}
+          retention-days: 7
+          path: |
+            *.log
+            build/*portable*.zip
