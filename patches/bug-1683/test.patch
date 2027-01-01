@@ -1,0 +1,111 @@
+Index: ooRexx/base/class/File.testGroup
+===================================================================
+--- a/ooRexx/base/class/File.testGroup	(revision 14554)
++++ b/ooRexx/base/class/File.testGroup	(working copy)
+@@ -1197,12 +1197,11 @@
+   return .true
+ 
+ 
+--- bug #2374: on a file system that ignores case (macOS), a qualified name has
+--- each of its parts as it is on the disk, and not as it was asked for.  Where
+--- case matters, another case is another name, and stays as asked.
+--- Windows does this only for the last part, bug #1683.
++-- bugs #2374 (macOS) and #1683 (Windows, for the directories): on a file
++-- system that ignores case, a qualified name has each of its parts as it is on
++-- the disk, and not as it was asked for.  Where case matters, another case is
++-- another name, and stays as asked.
+ ::method test_stored_name
+-  if self~isWindows then return
+   s = .File~separator
+   top = .TemporaryTestDirectory~new(self, "Stored Name.Dir")~create
+   inner = .TemporaryTestDirectory~new(top, "Inner")~create
+@@ -1239,7 +1238,14 @@
+ 
+ -- on macOS the root has a name, the one of the volume: it is not a part
+ ::method test_stored_name_root
+-  if self~isWindows then return
++  if self~isWindows then do
++    drive = directory()~left(2)
++    if drive~right(1) == ":" then do
++      self~assertSame(drive~upper"\", qualify(drive~lower"\"))
++      self~assertSame(drive~upper"\No Such Dir\New.TXT", qualify(drive~lower"\No Such Dir\New.TXT"))
++    end
++    return
++  end
+   self~assertSame("/", qualify("/"))
+   self~assertSame("/", .File~new("/")~absolutePath)
+ 
+@@ -1270,6 +1276,48 @@
+   target~delete
+   top~delete
+ 
++-- bug #1683: the length of the name of a directory does not matter
++::method test_stored_name_lengths
++  if \self~isWindows then return
++  top = .TemporaryTestDirectory~new(self, "Stored_Name_Lengths")~create
++  do length over 1, 4, 8, 9, 12, 13, 40
++    directory = .TemporaryTestDirectory~new(top, "Part"~left(length, "X"))~create
++    file = .TemporaryTestFile~new(directory, "Name.txt")~create("x")
++    self~assertSame(file~fullName, .File~new(file~fullName~lower)~absolutePath, "length" length)
++    self~assertSame(file~fullName, qualify(file~fullName~upper), "length" length)
++    file~delete
++    directory~delete
++  end
++  top~delete
++
++-- bug #1683: a junction keeps its own name, and is not resolved
++::method test_stored_name_junction
++  if \self~isWindows then return
++  top = .TemporaryTestDirectory~new(self, "Stored_Name_Junction")~create
++  target = .TemporaryTestDirectory~new(top, "Target Directory")~create
++  file = .TemporaryTestFile~new(target, "One.txt")~create("x")
++  path = top~fullName
++  address system 'mklink /j "'path'\Junction To Directory" "'target~fullName'" >nul'
++  do name over "Junction To Directory", "Junction To Directory\One.txt", "Junction To Directory\No Such.txt"
++    self~assertSame(path"\"name, qualify(path"\"name), name)
++  end
++  do name over "Junction To Directory", "Junction To Directory\One.txt"
++    self~assertSame(path"\"name, qualify((path"\"name)~upper), name~upper)
++  end
++  address system 'rmdir "'path'\Junction To Directory"'
++  file~delete
++  target~delete
++  top~delete
++
++-- bug #1683: the prefix \\?\ is kept, also by a search
++::method test_stored_name_prefix
++  if \self~isWindows then return
++  directory = .TemporaryTestDirectory~new(self, "Stored_Name_Prefix")~create
++  file = .TemporaryTestFile~new(directory, "Some File.cls")~create("x")
++  self~assertSame("\\?\"file~fullName, .context~package~findProgram("\\?\"file~fullName~lower))
++  file~delete
++  directory~delete
++
+ -- letters that are not ASCII: e with an acute accent, in UTF-8
+ ::method test_stored_name_not_ascii
+   if .RexxInfo~platform \== "DARWIN" then return
+Index: ooRexx/base/class/Package.testGroup
+===================================================================
+--- a/ooRexx/base/class/Package.testGroup	(revision 14554)
++++ b/ooRexx/base/class/Package.testGroup	(working copy)
+@@ -865,7 +865,7 @@
+ 
+ -- bug #2374: where the file system ignores case (macOS), a package asked for
+ -- with its name written in two ways was loaded twice, with two copies of its
+--- classes.  On Windows it still is if the difference is in a directory, #1683.
++-- classes.  On Windows too, if the difference was in a directory, bug #1683.
+ ::method test_requires_two_spellings
+   directory = .TemporaryTestDirectory~new(self, "Test_2374.dir")~create
+   if \directory~isCaseSensitive then do
+@@ -872,9 +872,8 @@
+     library = .TemporaryTestFile~new(directory, "Lib2374.cls")
+     library~create("::class shared2374 public")
+     s = .File~separator
+-    names = .array~of(library~fullName, directory~fullName || s"LIB2374.cls")
+-    if .File~separator == "/" then
+-      names~append(directory~parent || s"TEST_2374.DIR"s"lib2374.CLS")
++    names = .array~of(library~fullName, directory~fullName || s"LIB2374.cls", -
++      directory~parent || s"TEST_2374.DIR"s"lib2374.CLS")
+     packages = .array~new
+     do name over names
+       requirer = .Package~new("two_spellings_2374", .array~of('::requires "'name'"'))
