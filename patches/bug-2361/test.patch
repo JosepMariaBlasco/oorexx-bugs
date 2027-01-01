@@ -1,0 +1,82 @@
+Index: ooRexx/API/oo/FUNCTION.testGroup
+===================================================================
+--- a/ooRexx/API/oo/FUNCTION.testGroup	(revision 14550)
++++ b/ooRexx/API/oo/FUNCTION.testGroup	(working copy)
+@@ -1307,6 +1307,60 @@
+     "return rc", -
+     "::options error syntax"))
+ 
++-- bug #2361: a condition that a REDIRECTING handler raises is pending until the
++-- handler returns; it was lost if the handler then read or wrote redirected I/O
++::method test_AddCommandEnvironment_pending_condition
++  call TestAddCommandEnvironment "rc-pending", "pending"
++  do function over ("READINPUT", "READINPUTBUFFER", "WRITEOUTPUT", "WRITEOUTPUTBUFFER", "WRITEERROR", "WRITEERRORBUFFER")
++    do name over ("ERROR", "FAILURE", "NOTREADY", "USER FOO")
++      self~assertSame(name 8, self~pendingAndTrap(function name), function)
++    end
++  end
++
++::method test_AddCommandEnvironment_pending_condition_output
++  -- ... and what the handler writes after raising it is still written
++  call TestAddCommandEnvironment "rc-pending", "pending"
++  address "rc-pending" "WRITEOUTPUT ERROR" with output stem o.
++  self~assertSame(8, rc)
++  self~assertSame(1, o.0)
++  self~assertSame("line", o.1)
++
++::method test_AddCommandEnvironment_pending_syntax
++  -- ... an error stays too, as it did
++  call TestAddCommandEnvironment "rc-pending", "pending"
++  self~expectSyntax(40.1)
++  address "rc-pending" "WRITEOUTPUT SYNTAX" with output stem o.
++
++::method test_AddCommandEnvironment_pending_condition_raising_target
++  -- a condition that the target of the output raises, and the command's issuer
++  -- does not trap, does not replace the one the handler raised
++  call TestAddCommandEnvironment "rc-pending", "pending"
++  self~assertSame("no condition 0", self~pendingAndTrap("WRITEOUTPUT NONE", .Bug2361Target~new))
++  self~assertSame("ERROR 8", self~pendingAndTrap("WRITEOUTPUT ERROR", .Bug2361Target~new))
++
++::method test_AddCommandEnvironment_pending_syntax_raising_target
++  -- ... nor an error the handler raised
++  call TestAddCommandEnvironment "rc-pending", "pending"
++  self~expectSyntax(40.1)
++  address "rc-pending" "WRITEOUTPUT SYNTAX" with output using (.Bug2361Target~new)
++
++::method test_AddCommandEnvironment_pending_condition_failing_target
++  -- an error in the target of the output goes on, whatever is pending
++  call TestAddCommandEnvironment "rc-pending", "pending"
++  self~expectSyntax(93.900)
++  address "rc-pending" "WRITEOUTPUT ERROR" with output using (.Bug2361Target~new("SYNTAX"))
++
++::method pendingAndTrap private
++  use arg command, target = (.array~new)
++  signal on error name trapped
++  signal on failure name trapped
++  signal on notready name trapped
++  signal on user foo name trapped
++  address "rc-pending" command with input using ("some input") output using (target) error using (.array~new)
++  return "no condition" rc
++trapped:
++  return condition("C") rc
++
+ ::method test_NativeCommandHandler_forward_noResult
+   -- RFE #882: a native handler that answers no result gives RC 0, both when
+   -- the command is addressed to it and when a handler forwards to it
+@@ -2322,6 +2376,16 @@
+   use arg command, caller
+   return target~command(command, caller)
+ 
++-- output target for the bug #2361 tests: raises a condition, or an error
++::class Bug2361Target subclass OutputStream
++::method init
++  expose name
++  use strict arg name = "USER TARGET"
++::method lineout
++  expose name
++  if name == "SYNTAX" then raise syntax 93.900 array("target")
++  raise user target return 0
++
+ -- for test_AddCommandEnvironment_nested_context
+ ::class Bug2104Probe
+ ::method run

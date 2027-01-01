@@ -1,0 +1,351 @@
+Index: interpreter/api/CallContextStubs.cpp
+===================================================================
+--- a/interpreter/api/CallContextStubs.cpp	(revision 14550)
++++ b/interpreter/api/CallContextStubs.cpp	(working copy)
+@@ -444,7 +444,7 @@
+ 
+ void RexxEntry ReadInput(RexxIORedirectorContext *c, CSTRING *data, size_t *length)
+ {
+-    ApiContext context(c);
++    RedirectorApiContext context(c);
+ 
+     // set the default
+     *data = NULL;
+@@ -479,7 +479,7 @@
+ 
+ void RexxEntry ReadInputBuffer(RexxIORedirectorContext *c, CSTRING *data, size_t *length)
+ {
+-    ApiContext context(c);
++    RedirectorApiContext context(c);
+ 
+     // set the default
+     *data = NULL;
+@@ -507,7 +507,7 @@
+ 
+ void RexxEntry WriteOutput(RexxIORedirectorContext *c, const char *data, size_t length)
+ {
+-    ApiContext context(c);
++    RedirectorApiContext context(c);
+     try
+     {
+         CommandIOContext *ioContext = ((RedirectorContext *)c)->ioContext;
+@@ -528,7 +528,7 @@
+ 
+ void RexxEntry WriteError(RexxIORedirectorContext *c, const char *data, size_t length)
+ {
+-    ApiContext context(c);
++    RedirectorApiContext context(c);
+     try
+     {
+         CommandIOContext *ioContext = ((RedirectorContext *)c)->ioContext;
+@@ -550,7 +550,7 @@
+ 
+ void RexxEntry WriteOutputBuffer(RexxIORedirectorContext *c, const char *data, size_t length)
+ {
+-    ApiContext context(c);
++    RedirectorApiContext context(c);
+     try
+     {
+         CommandIOContext *ioContext = ((RedirectorContext *)c)->ioContext;
+@@ -571,7 +571,7 @@
+ 
+ void RexxEntry WriteErrorBuffer(RexxIORedirectorContext *c, const char *data, size_t length)
+ {
+-    ApiContext context(c);
++    RedirectorApiContext context(c);
+     try
+     {
+         CommandIOContext *ioContext = ((RedirectorContext *)c)->ioContext;
+Index: interpreter/api/ContextApi.hpp
+===================================================================
+--- a/interpreter/api/ContextApi.hpp	(revision 14550)
++++ b/interpreter/api/ContextApi.hpp	(working copy)
+@@ -49,6 +49,9 @@
+ #include "NativeActivation.hpp"
+ #include "ActivationApiContexts.hpp"
+ #include "Activity.hpp"
++#include "ProtectedObject.hpp"
++#include "StringClass.hpp"
++#include "DirectoryClass.hpp"
+ 
+ /**
+  * A stack-based API context object used for API stubs.
+@@ -65,7 +68,6 @@
+      {
+          // we need to cleanup on exit
+          releaseLock = true;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = activity->getApiContext();
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -95,7 +97,6 @@
+ 
+          // we need to cleanup on exit
+          releaseLock = blocking;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = activity->getApiContext();
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -111,7 +112,6 @@
+      {
+          // we need to cleanup on exit
+          releaseLock = true;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = contextToActivation(c);
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -140,7 +140,6 @@
+ 
+          // we need to cleanup on exit
+          releaseLock = blocking;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = activity->getApiContext();
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -158,7 +157,6 @@
+      {
+          // we need to cleanup on exit
+          releaseLock = true;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = contextToActivation(c);
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -184,7 +182,6 @@
+          context = contextToActivation(c);
+          trapsWereEnabled = context->conditionTrapsEnabled();
+          context->enableConditionTraps();
+-         clearConditions = true;
+          activity->enterCurrentThread();
+          // we need to validate the thread call context to ensure this
+          // is the correct thread
+@@ -201,7 +198,6 @@
+      {
+          // we need to cleanup on exit
+          releaseLock = blocking;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = contextToActivation(c);
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -219,7 +215,6 @@
+      {
+          // we need to cleanup on exit
+          releaseLock = true;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = contextToActivation(c);
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -249,7 +244,6 @@
+ 
+          // we need to cleanup on exit
+          releaseLock = blocking;
+-         clearConditions = false;
+          activity = contextToActivity(c);
+          context = activity->getApiContext();
+          trapsWereEnabled = context->conditionTrapsEnabled();
+@@ -263,12 +257,6 @@
+      */
+     inline ~ApiContext()
+     {
+-        // clear the condition if we've been requested not to propagate
+-        if (clearConditions)
+-        {
+-            context->clearCondition();
+-        }
+-
+         // we only do this sort of cleanup if we really entered on the
+         // activity
+         if (releaseLock)
+@@ -305,11 +293,6 @@
+     bool releaseLock;
+ 
+     /**
+-     * Indicates whether conditions should be cleared on return.
+-     */
+-    bool clearConditions;
+-
+-    /**
+      * Whether the context was already trapping conditions when we started.
+      */
+     bool trapsWereEnabled;
+@@ -317,6 +300,40 @@
+ 
+ 
+ /**
++ * The API context of a command handler's reads and writes of redirected I/O.
++ * A condition that the read or write raises is not propagated, unless it is an
++ * error, but one that the handler had already raised is still pending after it.
++ */
++class RedirectorApiContext : public ApiContext
++{
++ public:
++     /**
++      * Initialize the context, and hold the condition that is pending, if any.
++      *
++      * @param c      The source context.
++      */
++     inline RedirectorApiContext(RexxIORedirectorContext *c) : ApiContext(c),
++         pendingName(context->getConditionName(), activity),
++         pendingCondition(context->getConditionInfo(), activity),
++         pendingFromCallee(context->getCalleeConditionInfo() != OREF_NULL) { }
++
++     /**
++      * Put back what was pending.  This runs before the ApiContext destructor,
++      * so we still have the interpreter access lock.
++      */
++     inline ~RedirectorApiContext()
++     {
++         context->restoreCondition(pendingName, pendingCondition, pendingFromCallee);
++     }
++
++ protected:
++     Protected<RexxString> pendingName;          // the name of the pending condition
++     Protected<DirectoryClass> pendingCondition; // the pending condition object
++     bool pendingFromCallee;                     // it was RAISEd by Rexx code that the handler called
++};
++
++
++/**
+  * A stack-based API context object used for instance stubs.
+  */
+ class InstanceApiContext
+Index: interpreter/execution/NativeActivation.cpp
+===================================================================
+--- a/interpreter/execution/NativeActivation.cpp	(revision 14550)
++++ b/interpreter/execution/NativeActivation.cpp	(working copy)
+@@ -1904,20 +1904,23 @@
+ 
+ 
+ /**
+- * Clear any non-syntax conditions that have been trapped
+- * so that they are not propagated to a caller.
++ * Put back the condition that was pending before some other
++ * processing, so that a condition raised by that processing is not
++ * propagated to a caller.  A syntax error still needs to be, so it
++ * replaces what was pending.
++ *
++ * @param name       The name of the condition, or OREF_NULL if none
++ *                   was pending.
++ * @param info       The condition object, or OREF_NULL.
++ * @param fromCallee true if Rexx code we called RAISEd it.
+  */
+-void NativeActivation::clearCondition()
++void NativeActivation::restoreCondition(RexxString *name, DirectoryClass *info, bool fromCallee)
+ {
+-    // if we have a stashed condition object, we need to see if this is a
+-    // non-syntax condition
+-    if (conditionObj != OREF_NULL)
++    // syntax errors need to be propagated, only replace other types
++    if (conditionObj == OREF_NULL || !Activity::isThrown(conditionName, conditionObj))
+     {
+-        // syntax errors need to be propagated, only clear other types
+-        if (!Activity::isThrown(conditionName, conditionObj))
+-        {
+-            clearException();
+-        }
++        setConditionInfo(name, info);
++        calleeCondition = fromCallee;
+     }
+ }
+ 
+Index: interpreter/execution/NativeActivation.hpp
+===================================================================
+--- a/interpreter/execution/NativeActivation.hpp	(revision 14550)
++++ b/interpreter/execution/NativeActivation.hpp	(working copy)
+@@ -160,9 +160,10 @@
+     void setConditionInfo(DirectoryClass *info);
+     void setCalleeConditionInfo(DirectoryClass *info);
+     inline DirectoryClass *getConditionInfo() { return conditionObj; }
++    inline RexxString *getConditionName() { return conditionName; }
+     inline DirectoryClass *getCalleeConditionInfo() { return calleeCondition ? conditionObj : OREF_NULL; }
+     inline void clearException() { conditionName = OREF_NULL; conditionObj = OREF_NULL; calleeCondition = false; }
+-    void clearCondition();
++    void restoreCondition(RexxString *name, DirectoryClass *info, bool fromCallee);
+     void checkConditions();
+     bool checkCondition(RexxString *name);
+     inline RexxObject *getSelf() { return receiver; }
+Index: testbinaries/orxfunction.cpp
+===================================================================
+--- a/testbinaries/orxfunction.cpp	(revision 14550)
++++ b/testbinaries/orxfunction.cpp	(working copy)
+@@ -649,6 +649,70 @@
+ }
+ 
+ 
++// is the text of this length the name of the function? (for pHandler)
++static bool isFunction(CSTRING text, size_t length, CSTRING name)
++{
++    return length == strlen(name) && memcmp(text, name, length) == 0;
++}
++
++
++// test REDIRECTING command handler for TestAddCommandEnvironment "pending" (bug
++// #2361): raises a condition and then uses the redirected I/O.  The command is
++// the name of an I/O function, a blank, and the condition to raise, with RC 8;
++// "SYNTAX" raises error 40.1 and "NONE" raises nothing.  Answers no result
++RexxObjectPtr RexxEntry pHandler(RexxExitContext *context,
++                                 RexxStringObject address,
++                                 RexxStringObject command,
++                                 RexxIORedirectorContext *ioContext)
++{
++    CSTRING function = context->CString(command);
++    CSTRING name = strchr(function, ' ');
++    if (name == NULL)
++    {
++        return NULLOBJECT;
++    }
++    size_t functionLength = name - function;
++    name++;
++
++    if (strcmp(name, "SYNTAX") == 0)
++    {
++        context->RaiseException0(Rexx_Error_Incorrect_call_external);
++    }
++    else if (strcmp(name, "NONE") != 0)
++    {
++        context->RaiseCondition(name, command, NULLOBJECT, context->WholeNumberToObject(8));
++    }
++
++    CSTRING data;
++    size_t length;
++    if (isFunction(function, functionLength, "READINPUT"))
++    {
++        ioContext->ReadInput(&data, &length);
++    }
++    else if (isFunction(function, functionLength, "READINPUTBUFFER"))
++    {
++        ioContext->ReadInputBuffer(&data, &length);
++    }
++    else if (isFunction(function, functionLength, "WRITEOUTPUT"))
++    {
++        ioContext->WriteOutput("line", 4);
++    }
++    else if (isFunction(function, functionLength, "WRITEOUTPUTBUFFER"))
++    {
++        ioContext->WriteOutputBuffer("line\n", 5);
++    }
++    else if (isFunction(function, functionLength, "WRITEERROR"))
++    {
++        ioContext->WriteError("line", 4);
++    }
++    else if (isFunction(function, functionLength, "WRITEERRORBUFFER"))
++    {
++        ioContext->WriteErrorBuffer("line\n", 5);
++    }
++    return NULLOBJECT;
++}
++
++
+ // the exit context of the "nested" command handler while it runs (bug #2104)
+ static RexxExitContext *nestedExitContext = NULL;
+ 
+@@ -879,6 +943,10 @@
+             context->AddCommandEnvironment(name, (REXXPFN)rHandler, REDIRECTING_COMMAND_ENVIRONMENT);
+         }
+     }
++    else if (type[0] == 'p' || type[0] == 'P')
++    {   // redirecting command handler that raises a condition, then does I/O
++        context->AddCommandEnvironment(name, (REXXPFN)pHandler, REDIRECTING_COMMAND_ENVIRONMENT);
++    }
+     else if (type[0] == 'c' || type[0] == 'C')
+     {   // direct command handler that raises the condition named by the command
+         context->AddCommandEnvironment(name, (REXXPFN)cHandler, DIRECT_COMMAND_ENVIRONMENT);
