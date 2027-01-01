@@ -15,6 +15,10 @@ on:
         description: arguments, space separated; the program runs once with each
         default: ''
 
+      run2:
+        description: another run id of windows.yml, to compare; each case then runs 3 times with each build, in turns
+        default: ''
+
 permissions:
   actions: read
   contents: read
@@ -27,21 +31,27 @@ jobs:
       RUN: ${{ inputs.run }}
       PROBE: ${{ inputs.probe }}
       CASES: ${{ inputs.cases }}
+      RUN2: ${{ inputs.run2 }}
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
       - name: The build
         shell: bash
-        run: gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx
+        run: gh run download "$RUN" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx; if [ -n "$RUN2" ]; then gh run download "$RUN2" -R "$GITHUB_REPOSITORY" -n oorexx-patched -D oorexx2; fi
       - name: Run
         shell: pwsh
         run: |
-          $env:PATH = "$env:GITHUB_WORKSPACE\oorexx\bin;$env:PATH"
+          $path = $env:PATH
+          $builds = if ($env:RUN2) { 'oorexx', 'oorexx2', 'oorexx', 'oorexx2', 'oorexx', 'oorexx2' } else { , 'oorexx' }
           Set-Location "probes\$env:PROBE"
           foreach ($c in $env:CASES.Split(' ')) {
             Write-Output "=== $c"
-            $p = Start-Process -FilePath rexx -ArgumentList "probe.rex $c" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
-            if (-not $p.WaitForExit(30000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
-            Get-Content o.txt, e.txt
-            Write-Output "rc=$rc"
+            foreach ($b in $builds) {
+              $env:PATH = "$env:GITHUB_WORKSPACE\$b\bin;$path"
+              if ($env:RUN2) { Write-Output "- $b" }
+              $p = Start-Process -FilePath "$env:GITHUB_WORKSPACE\$b\bin\rexx.exe" -ArgumentList "probe.rex $c" -NoNewWindow -PassThru -RedirectStandardOutput o.txt -RedirectStandardError e.txt
+              if (-not $p.WaitForExit(30000)) { $p.Kill(); $rc = 'TIMEOUT' } else { $rc = '0x{0:X8}' -f $p.ExitCode }
+              Get-Content o.txt, e.txt
+              Write-Output "rc=$rc"
+            }
           }

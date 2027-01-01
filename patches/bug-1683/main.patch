@@ -32,10 +32,46 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
              return true;
          }
      }
-@@ -705,6 +707,139 @@
+@@ -705,6 +707,156 @@
  
  
  /**
++ * The length of the root of a qualified name: a drive, or \\server\share,
++ * perhaps after \\?\ or \\.\ (then also \\?\UNC\server\share).
++ *
++ * @param name   The qualified name.
++ *
++ * @return The length, without the delimiter that follows.
++ */
++static size_t rootLength(const char *name)
++{
++    const char *p = name;
++    bool unc = false;
++    if (strncmp(p, "\\\\?\\", 4) == 0 || strncmp(p, "\\\\.\\", 4) == 0)
++    {
++        p += 4;
++        if (_strnicmp(p, "UNC\\", 4) == 0)
++        {
++            p += 4;
++            unc = true;
++        }
++    }
++    else if (strncmp(p, "\\\\", 2) == 0)
++    {
++        p += 2;
++        unc = true;
++    }
++    p += strcspn(p, "\\");
++    if (unc && *p == '\\')
++    {
++        p++;
++        p += strcspn(p, "\\");
++    }
++    return p - name;
++}
++
++
++/**
 + * Get the name of an existing file from Windows, in one step.  Windows gives
 + * the final path, after following the links to directories, junctions, and
 + * subst and network drives of the name: then it is another name, and not the
@@ -93,7 +129,10 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
 +    {
 +        return false;
 +    }
-+    name = (const char *)path;
++
++    // the root stays as it is: the server can come in any case
++    name.truncate(rootLength(name));
++    name += (const char *)path + rootLength(path);
 +    return true;
 +}
 +
@@ -103,7 +142,8 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
 + * the disk (bug #1683).  GetLongPathName() only does this for the parts that
 + * could be a short (8.3) name.
 + *
-+ * Links, junctions, and subst and network drives keep their own names.
++ * Links, junctions, and subst and network drives keep their own names, and so
++ * does \\server\share.
 + *
 + * @param name   The qualified name, updated in place.
 + */
@@ -114,31 +154,8 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
 +        return;
 +    }
 +
-+    // ask for the parts one by one.  The root stays as it is: a drive, or
-+    // \\server\share, perhaps after \\?\ or \\.\ (then also \\?\UNC\server\share)
-+    const char *part = name;
-+    bool unc = false;
-+    if (strncmp(part, "\\\\?\\", 4) == 0 || strncmp(part, "\\\\.\\", 4) == 0)
-+    {
-+        part += 4;
-+        if (_strnicmp(part, "UNC\\", 4) == 0)
-+        {
-+            part += 4;
-+            unc = true;
-+        }
-+    }
-+    else if (strncmp(part, "\\\\", 2) == 0)
-+    {
-+        part += 2;
-+        unc = true;
-+    }
-+    part += strcspn(part, "\\");
-+    if (unc && *part == '\\')
-+    {
-+        part++;
-+        part += strcspn(part, "\\");
-+    }
-+
++    // ask for the parts one by one, after the root
++    const char *part = (const char *)name + rootLength(name);
 +    AutoFileNameBuffer stored(name);     // the parts already done
 +    stored = (const char *)name;
 +    stored.truncate(part - (const char *)name);
@@ -172,7 +189,20 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
   * Get the actual name value of a located file, in the exact case
   * used on the harddrive.
   *
-@@ -734,22 +869,11 @@
+@@ -715,9 +867,10 @@
+ {
+     // GetLongPathName() and friends do not give a consistent case for the
+     // drive letter, so uppercase it if this path does have one.
+-    if (fullName.length() >= 2 && fullName.at(1) == ':')
++    size_t drive = strncmp(fullName, "\\\\?\\", 4) == 0 ? 4 : 0;
++    if (fullName.length() >= drive + 2 && fullName.at(drive + 1) == ':')
+     {
+-        fullName.at(0) = toupper(fullName.at(0));
++        fullName.at(drive) = toupper(fullName.at(drive));
+     }
+ 
+     // a pipe has no other name, and GetLongPathName() would connect to it
+@@ -734,22 +887,11 @@
  
      }
  
@@ -198,7 +228,7 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
      }
      // we're processing a path that does not exist. Try to resolve as much of this as we can
      else
-@@ -793,8 +917,7 @@
+@@ -793,8 +935,7 @@
          buffer.truncate(prefixLength);
  
          // now try to see if we can resolve the full name for this section. If
@@ -208,7 +238,7 @@ Index: interpreter/platform/windows/SysFileSystem.cpp
          DWORD length = GetLongPathName(buffer, buffer, (DWORD)buffer.capacity());
          if (length > (DWORD)buffer.capacity())
          {
-@@ -802,27 +925,14 @@
+@@ -802,27 +943,14 @@
              length = GetLongPathName(buffer, buffer, length);
          }
  

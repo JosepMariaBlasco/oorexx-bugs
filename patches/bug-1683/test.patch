@@ -67,7 +67,7 @@ Index: ooRexx/base/class/File.testGroup
 +  do name over "Junction To Directory", "Junction To Directory\One.txt"
 +    self~assertSame(path"\"name, qualify((path"\"name)~upper), name~upper)
 +  end
-+  address system 'rmdir "'path'\Junction To Directory"'
++  self~assertTrue(.File~new(path"\Junction To Directory")~delete, "delete")
 +  file~delete
 +  target~delete
 +  top~delete
