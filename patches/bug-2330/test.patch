@@ -1,0 +1,65 @@
+Index: ooRexx/base/keyword/ADDRESS.testGroup
+===================================================================
+--- a/ooRexx/base/keyword/ADDRESS.testGroup	(revision 14582)
++++ b/ooRexx/base/keyword/ADDRESS.testGroup	(working copy)
+@@ -1157,6 +1157,60 @@
+ 
+ 
+ 
++-- bug #2330: a carriage return at the very end of the output, with no line
++-- feed, is data, as it is for LINEIN and arrayIn
++::method test_final_carriage_return
++  file = .File~new("address-with-cr.tmp")
++  do case over -
++    ("620D",         "620D"), -               -- output, and the lines expected
++    ("610D0A620D",   "61 620D"), -
++    ("610A620D",     "61 620D"), -
++    ("610D0D",       "610D0D"), -
++    ("0D",           "0D"), -
++    ("610D0A0D",     "61 0D"), -
++    ("610D62",       "610D62"), -             -- these ones have not changed
++    ("610D0A",       "61"), -
++    ("610D0D0A",     "610D"), -
++    ("610A",         "61")
++    bytes = case[1]
++    lines = case[2]~makeArray(" ")
++    command = 'rexx -e "call charout ,' "'"bytes"'x" || '"'
++
++    address "" command with output stem o. error stem e.
++    self~assertSame(lines~items, o.0, "stem," bytes)
++    do i = 1 to lines~items
++      self~assertSame(lines[i], o.i~c2x, "stem," bytes "line" i)
++    end
++    self~assertSame(0, e.0, bytes)
++
++    out = .Array~new
++    address "" command with output using (out)
++    self~assertSame(case[2], hex(out), "array," bytes)
++
++    -- the same lines that are read from a file with these bytes
++    call SysFileDelete file~absolutePath
++    stream = .Stream~new(file)
++    stream~charOut(bytes~x2c)
++    stream~close
++    self~assertSame(case[2], hex(stream~arrayIn), "arrayIn," bytes)
++    stream~close
++
++    -- and through ERROR
++    err = .Array~new
++    address "" command "1>&2" with error using (err)
++    self~assertSame(case[2], hex(err), "error," bytes)
++  end
++  file~delete
++  return
++
++hex: procedure
++  use strict arg array
++  lines = ""
++  do line over array
++    lines = lines line~c2x
++  end
++  return lines~strip
++
+ ::method test_stem_input
+ 
+ -- now using a stem, but with the USING keyword
