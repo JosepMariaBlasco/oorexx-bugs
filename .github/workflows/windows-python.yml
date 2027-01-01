@@ -1,0 +1,22 @@
+# Runs probes/<name>/probe.py on Windows, without ooRexx: for questions about
+# the Windows API. By hand only.
+name: windows-python
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: directory under probes/
+        required: true
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    env:
+      NAME: ${{ inputs.name }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: python "probes/$NAME/probe.py"
