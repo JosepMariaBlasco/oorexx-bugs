@@ -1,0 +1,61 @@
+Index: ooRexx/API/oo/METHOD.testGroup
+===================================================================
+--- a/ooRexx/API/oo/METHOD.testGroup	(revision 14571)
++++ b/ooRexx/API/oo/METHOD.testGroup	(working copy)
+@@ -1759,6 +1759,56 @@
+   self~assertSame(r, frame~executable)
+   self~assertSame(.nil, frame~context)
+ 
++-- #2365: ... but its condition names the Rexx clause that is running, as it
++-- does when the native code sends the routine the CALL message
++::method TestCallRoutineNativeLocation
++  tester = .METHODTester~new
++  r = .context~package~findRoutine("ONEINTARG")
++  c = tester~TestCallRoutineConditionObject(r, .array~of("abc")); line = .line
++  self~assertSame("SYNTAX", c~condition)
++  self~assertSame(line, c~position)
++  self~assertSame(.context~package~name, c~program)
++  self~assertSame(.context~package, c~package)
++
++  report = tester~TestSendMessageConditionObject(r, "CALL", .array~of("abc")); line = .line
++  c = report[2]
++  self~assertSame(line, c~position)
++  self~assertSame(.context~package~name, c~program)
++  self~assertSame(.context~package, c~package)
++
++-- #2365: ... the clause closest to it, if there are several calls
++::method TestCallRoutineNativeLocationNested
++  tester = .METHODTester~new
++  native = .context~package~findRoutine("ONEINTARG")
++  source = .array~of("use arg tester, native", "", -
++    "return tester~TestCallRoutineConditionObject(native, .array~of('abc'))")
++  r = .routine~new("nestedLocation", source)
++  c = tester~TestCallRoutine(r, .array~of(tester, native))
++  self~assertSame("SYNTAX", c~condition)
++  self~assertSame(3, c~position)
++  self~assertSame("nestedLocation", c~program)
++  self~assertSame(r~package, c~package)
++
++-- #2365: an error that a Rexx routine propagates is raised in its caller too
++::method TestCallRoutinePropagateLocation
++  tester = .METHODTester~new
++  r = .routine~new("propagates", "signal on syntax; x = 1 + 'a'; syntax: raise propagate")
++  c = tester~TestCallRoutineConditionObject(r, .array~new); line = .line
++  self~assertSame("SYNTAX", c~condition)
++  self~assertSame(41.1, c~code)
++  self~assertSame(line, c~position)
++  self~assertSame(.context~package~name, c~program)
++  self~assertSame(.context~package, c~package)
++
++-- unchanged: an error of a Rexx routine names its own clause
++::method TestCallRoutineRexxLocation
++  tester = .METHODTester~new
++  r = .routine~new("ownLocation", .array~of("nop", "x = 1 + 'a'"))
++  c = tester~TestCallRoutineConditionObject(r, .array~new)
++  self~assertSame(2, c~position)
++  self~assertSame("ownLocation", c~program)
++  self~assertSame(r~package, c~package)
++
+ -- unchanged: called from Rexx, the stack frame's context is the caller's
+ ::method TestRexxCallNativeStackFrame
+   signal on syntax name caught
