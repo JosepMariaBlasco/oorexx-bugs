@@ -1,0 +1,93 @@
+Index: ooRexx/base/class/Stream.testGroup
+===================================================================
+--- a/ooRexx/base/class/Stream.testGroup	(revision 14556)
++++ b/ooRexx/base/class/Stream.testGroup	(working copy)
+@@ -3277,6 +3277,60 @@
+   self~assertSame("0d0a"x"line2", stream~charin(, 7))
+   self~assertSame("READY:", stream~close)
+ 
++-- Bug #2360. When a pipe is opened by the name of a machine, a read that takes
++-- only a part of a message ends with ERROR_MORE_DATA, and its data was lost
++::method test_named_pipe_by_machine_linein
++  if \self~hasNamedPipes then return
++  do length over 10, 4096, 4097, 9005
++    line = "abc"copies("x", length - 8)"end"
++    stream = self~openByMachine("sendMessage", length, "read")
++    if stream == .nil then return
++    self~assertSame(line, stream~linein, length)
++    self~assertSame("READY:", stream~description, length)
++    self~assertSame("", stream~linein, length)
++    self~assertSame("NOTREADY:EOF", stream~description, length)
++    stream~close
++  end
++
++::method test_named_pipe_by_machine_chars
++  if \self~hasNamedPipes then return
++  do options over "read", "read nobuffer"
++    do length over 10, 5000
++      message = options length
++      stream = self~openByMachine("sendMessage", length, options)
++      if stream == .nil then return
++      self~assertSame(1, stream~chars, message)
++      self~assertSame("abc", stream~charin(, 3), message)
++      self~assertSame(1, stream~lines, message)
++      self~assertSame(copies("x", length - 8)"end", stream~linein, message)
++      self~assertSame(0, stream~chars, message)
++      stream~close
++    end
++  end
++
++-- a read of more than 64K lost data too, and could wait for ever
++::method test_named_pipe_by_machine_long
++  if \self~hasNamedPipes then return
++  data = "abc"copies("x", 149992)"end"
++  do action over "sendMessage", "sendBytes"
++    do options over "read", "read nobuffer"
++      stream = self~openByMachine(action, 150000, options)
++      if stream == .nil then return
++      self~assertSame(data, stream~charin(, 149998), action options)
++      self~assertSame("0d0a"x, stream~charin(, 2), action options)
++      stream~close
++    end
++  end
++
++-- .nil if there is no server, or this machine does not serve its pipes by name
++::method openByMachine private
++  use strict arg action, length, options
++  pipe = self~pipeServer(action, length)
++  if pipe == "" then return .nil
++  stream = .Stream~new("\\localhost"pipe~substr(4))
++  if stream~open(options) == "READY:" then return stream
++  return .nil
++
+ -- LINES waits for the second line, which the server writes a second later
+ ::method test_named_pipe_lines_loop
+   if \self~hasNamedPipes then return
+@@ -3343,6 +3397,7 @@
+ -- start a server that writes two lines to its client (with a pause between them,
+ -- if action is "writeSlowly"), or reads one and puts it in a file; return the name of the pipe, or "" if PowerShell did not start one.
+ -- It gives up if nobody connects
++-- sendMessage and sendBytes write a line of "file" characters, its end included
+ ::method pipeServer private
+   use strict arg action, file = ""
+   name = "ooRexx-test-"SysQueryProcess("PID")"-"random(1, 99999)
+@@ -3352,13 +3407,17 @@
+     "param($name, $action, $ready, $file)", -
+     "$p = New-Object System.IO.Pipes.NamedPipeServerStream($name,", -
+     "  [System.IO.Pipes.PipeDirection]::InOut, 1,", -
+-    "  [System.IO.Pipes.PipeTransmissionMode]::Byte,", -
++    "  $(if ($action -eq 'sendMessage') {'Message'} else {'Byte'}),", -
+     "  [System.IO.Pipes.PipeOptions]::Asynchronous)", -
+     "$w = $p.BeginWaitForConnection($null, $null)", -
+     "[System.IO.File]::WriteAllText($ready, 'ready')", -
+     "if (-not $w.AsyncWaitHandle.WaitOne(20000)) { exit }", -
+     "$p.EndWaitForConnection($w)", -
+-    "if ($action -like 'write*') {", -
++    "if ($action -like 'send*') {", -
++    "  $b = [System.Text.Encoding]::ASCII.GetBytes('abc' + 'x' * ($file - 8) + ""end`r`n"")", -
++    "  $p.Write($b, 0, $b.Length)", -
++    "  $p.WaitForPipeDrain()", -
++    "} elseif ($action -like 'write*') {", -
+     "  $b = [System.Text.Encoding]::ASCII.GetBytes(""line1`r`nline2`r`n"")", -
+     "  $p.Write($b, 0, 7)", -
+     "  if ($action -eq 'writeSlowly') { Start-Sleep -Seconds 1 }", -
