@@ -1,0 +1,124 @@
+Index: ooRexx/base/rexxutil/SysGetErrorText.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysGetErrorText.testGroup	(revision 14594)
++++ b/ooRexx/base/rexxutil/SysGetErrorText.testGroup	(working copy)
+@@ -66,7 +66,9 @@
+   if self~isWindows then return
+   self~assertSame("No such file or directory", SysGetErrorText(SysRmDir("does-not-exist")))
+ 
+--- "net helpmsg" shows the texts too, in the language of the system
++-- "net helpmsg" shows the texts too, in the language of the system.  It writes
++-- in the code page of the console, and SysGetErrorText answers in the one of
++-- Windows: only the ASCII characters can be compared
+ ::method test_windows
+   if \self~isWindows then return
+   do code over 2, 3, 5, 32, 87, 123, 145, 183, 267
+@@ -76,7 +78,7 @@
+     do i = 1 to out.0
+       text = text out.i
+     end
+-    self~assertSame(text~space, SysGetErrorText(code)~space, "error" code)
++    self~assertSame(ascii(text)~space, ascii(SysGetErrorText(code))~space, "error" code)
+   end
+ 
+ ::method test_windows_returned_code
+@@ -102,5 +104,10 @@
+   if \self~isWindows then return
+   self~assertSame("", SysGetErrorText(2147483647))
+ 
++-- a text without its characters that are not ASCII
++::routine ascii
++  use strict arg text
++  return text~translate("", xrange("80"x, "FF"x), "00"x)~changeStr("00"x, "")
+ 
++
+ ::options novalue syntax
+Index: ooRexx/base/rexxutil/SysQueryProcess.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysQueryProcess.testGroup	(revision 14594)
++++ b/ooRexx/base/rexxutil/SysQueryProcess.testGroup	(working copy)
+@@ -160,7 +160,8 @@
+   used = self~processorTime - before
+   self~assertTrue(used < 1.5, "PTIME grew by" used "in two idle seconds")
+ 
+--- native ooRexx for Windows does not have PMEM
++-- native ooRexx for Windows does not have PMEM.  Solaris and OpenIndiana do
++-- not keep this number: their getrusage() always answers 0
+ ::method test_pmem
+   if self~isWindows, \.ooRexxUnit.isHosted then return
+   answer = self~query("PMEM")
+@@ -167,6 +168,7 @@
+   if answer == .nil then return
+   parse var answer name size
+   self~assertSame("Max_Memory_RSS:", name)
++  if .ooRexxUnit.OSName == "SUNOS", size = 0 then return
+   self~assertTrue(size > 1000, "PMEM is" answer)
+ 
+ ::method test_pprio
+@@ -195,6 +197,8 @@
+     "if rc = 0, out.0 > 0 then say out.1~strip", -
+     "else say 'no ps'"))
+   if output == "no ps" then return
++  -- the ps of Solaris counts from 20
++  if .ooRexxUnit.OSName == "SUNOS", output == "39" then return
+   self~assertSame("19", output)
+ 
+ ::method test_set_priority_windows
+Index: ooRexx/base/rexxutil/platform/windows/SysGetXxxPathName.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/platform/windows/SysGetXxxPathName.testGroup	(revision 14594)
++++ b/ooRexx/base/rexxutil/platform/windows/SysGetXxxPathName.testGroup	(working copy)
+@@ -114,13 +114,18 @@
+   path = longFile~absolutePath
+   long = SysGetLongPathName(path)
+   short = SysGetShortPathName(path)
++  longAgain = SysGetLongPathName(SysGetShortPathName(long))
++
++  -- remove the temporary file before any assertion can fail: other tests go
++  -- through the files of this directory
++  longFile~delete
++
+   self~assertEquals(path, long)
+   self~assertEquals(259, long~length)
+-  self~assertEquals(SysGetShortPathName(directory())~length + 1 + 8, short~length)
+-  self~assertEquals(long, SysGetLongPathName(SysGetShortPathName(long)))
++  -- a volume without short names gives the long one
++  if short \== path then
++    self~assertEquals(SysGetShortPathName(directory())~length + 1 + 8, short~length)
++  self~assertEquals(long, longAgain)
+ 
+-  -- remove temporary file
+-  longFile~delete
+ 
+-
+ ::options novalue error
+Index: ooRexx/utilities/rxapi.testGroup
+===================================================================
+--- a/ooRexx/utilities/rxapi.testGroup	(revision 14594)
++++ b/ooRexx/utilities/rxapi.testGroup	(working copy)
+@@ -108,17 +108,20 @@
+     .stream~new(dir"/"name)~~open("write replace")~~arrayOut(.resources[name~upper])~~close
+   end
+   output = .array~new
+-  -- the helper starts when the socket of that rxapi is there
++  -- the helper starts when the socket of that rxapi is there (the sleep of
++  -- Solaris does not take fractions)
+   address system 'export XDG_RUNTIME_DIR="'dir'";' -
+     '(exec' self~q(rxapi) '>/dev/null 2>&1) & echo $! >' self~q(dir"/rxapi.pid")';' -
+-    'n=0; while [ $n -lt 50 ] && ! ls "'dir'"/.ooRexx-*.service >/dev/null 2>&1; do sleep 0.1; n=$((n+1)); done;' -
++    'n=0; while [ $n -lt 50 ] && ! ls "'dir'"/.ooRexx-*.service >/dev/null 2>&1; do sleep 0.1 2>/dev/null || sleep 1; n=$((n+1)); done;' -
+     self~q(rexx) self~q(dir"/helper.rex") self~q(dir) -
+     with output using (output) error using (output)
+   -- the helper has ended its rxapi; remove the socket, lock file and helper
+   address system "rm -rf" self~q(dir)
+-  self~assertSame(1, output~items, "unexpected output from the helper:" output~toString(, " | "))
+-  parse value output[1] with external requires
+-  self~assertTrue(external~dataType("W") & requires~dataType("W"), "unexpected output from the helper:" output[1])
++  self~assertTrue(output~items > 0, "no output from the helper")
++  -- the last line is the helper's: some shells say before it that a job was
++  -- stopped (OpenIndiana)
++  parse value output~lastItem with external requires
++  self~assertTrue(external~dataType("W") & requires~dataType("W"), "unexpected output from the helper:" output~toString(, " | "))
+   self~assertTrue(external > 50, "an external call stopped the other threads while rxapi did not answer:" external"%")
+   self~assertTrue(requires > 50, "a ::REQUIRES stopped the other threads while rxapi did not answer:" requires"%")
+ 
