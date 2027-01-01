@@ -1,0 +1,37 @@
+Index: ooRexx/base/class/File.testGroup
+===================================================================
+--- a/ooRexx/base/class/File.testGroup	(revision 14572)
++++ b/ooRexx/base/class/File.testGroup	(working copy)
+@@ -893,7 +893,32 @@
+   self~assertNil(.File~new("\\.\")~parent)
+   self~assertNil(.File~new("con")~parent)
+ 
++-- the absolute path of a device is its name alone, so it has no parent: that of
++-- COM1 was COM (bug #2356).  Windows-only
++::method test_parent_windows_device
++  if \self~isWindows then
++    return
+ 
++  do name over "NUL", "CON", "PRN", "AUX", "COM1", "COM9", "LPT1", "LPT9"
++    file = .File~new(name)
++    self~assertSame(name, file~absolutePath)
++    self~assertNil(file~parent, "parent of" name)
++    self~assertNil(file~parentFile, "parentFile of" name)
++  end
++
++  -- not every Windows version takes these two as devices here
++  do name over "CONIN$", "CONOUT$"
++    file = .File~new(name)
++    if file~absolutePath \== name then
++      iterate
++    self~assertNil(file~parent, "parent of" name)
++    self~assertNil(file~parentFile, "parentFile of" name)
++  end
++
++  -- this is not a device
++  self~assertSame(directory(), .File~new("COM10")~parent)
++
++
+ -- extension tests
+ 
+ ::method test_extension_one_arg_too_many
