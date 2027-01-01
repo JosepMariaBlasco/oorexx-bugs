@@ -1,0 +1,10 @@
+param($name, $length, $ready)
+$p = New-Object System.IO.Pipes.NamedPipeServerStream($name, 'InOut', 1, 'Message', 'Asynchronous', 65536, 65536)
+$w = $p.BeginWaitForConnection($null, $null)
+[IO.File]::WriteAllText($ready, 'ready')
+if (-not $w.AsyncWaitHandle.WaitOne(15000)) { exit }
+$p.EndWaitForConnection($w)
+$b = [Text.Encoding]::ASCII.GetBytes('abc' + ('x' * ($length - 6)) + "end`r`n")
+$p.Write($b, 0, $b.Length)
+$p.WaitForPipeDrain()
+$p.Dispose()
