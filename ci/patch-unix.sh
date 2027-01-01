@@ -18,6 +18,10 @@ OUT=$PWD/patch-unix
 mkdir -p $OUT
 NCPU=$(sysctl -n hw.ncpuonline 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 2)
 uname -a | tee $OUT/uname.txt
+# FreeBSD's default stack limit is 512 MB: the tests that recurse until the stack
+# is full take more than 5 GB, and the system kills the suite
+[ "$(uname)" = FreeBSD ] && ulimit -S -s 8192
+echo "stack limit: $(ulimit -S -s) KB" | tee -a $OUT/uname.txt
 
 set -x
 svn checkout -q -r $REV https://svn.code.sf.net/p/oorexx/code-0/main/trunk src/main || exit 1
