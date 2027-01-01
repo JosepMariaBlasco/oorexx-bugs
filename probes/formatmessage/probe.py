@@ -2,10 +2,11 @@
 import ctypes
 k = ctypes.WinDLL('kernel32', use_last_error=True)
 def text(code, flags):
-    b = ctypes.create_string_buffer(65536)
-    n = k.FormatMessageA(0x1000 | flags, None, ctypes.c_uint32(code), 0, b, 65536, None)
+    b = ctypes.create_string_buffer(32000)
+    n = k.FormatMessageA(0x1000 | flags, None, ctypes.c_uint32(code), 0, b, 32000, None)
     return b.raw[:n].decode('mbcs') if n else None
 empty, other = [], []
+assert text(2, 0)            # the call itself works
 for c in range(0, 20000):
     a, b = text(c, 0), text(c, 0x200)
     if a == b: continue
