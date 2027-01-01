@@ -1,0 +1,37 @@
+name: suite-freebsd
+
+# The whole suite of plain trunk in a FreeBSD VM, with the default stack limit
+# (512 MB) and with 8 MB: where and why it is killed. See ci/suite-freebsd.sh.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: ooRexx SVN revision
+        default: HEAD
+      mem:
+        description: memory of the VM, in MB
+        default: "6144"
+
+jobs:
+  freebsd:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [default, "8192"]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and test in a FreeBSD VM
+        uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          mem: ${{ inputs.mem }}
+          prepare: pkg install -y cmake subversion
+          run: sh ci/suite-freebsd.sh ${{ inputs.rev }} ${{ matrix.stack }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-freebsd-${{ matrix.stack }}
+          path: suite-freebsd
