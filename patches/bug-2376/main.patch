@@ -1,0 +1,373 @@
+Index: interpreter/classes/ObjectClass.hpp
+===================================================================
+--- a/interpreter/classes/ObjectClass.hpp	(revision 14578)
++++ b/interpreter/classes/ObjectClass.hpp	(working copy)
+@@ -143,6 +143,13 @@
+      inline bool isDeadObject() { return (flags & DeadObject) != 0; }
+      inline void setDeadObject() { flags = DeadObject; }     // nothing else, above all not the mark of an old object
+      inline void clearDeadObject() { flags &= ~DeadObject; }
++     // an expression term's depth (see ExpressionDepth.hpp).  It is here because a new
++     // field would move the others, and programs compiled by RexxC contain them as they are
++     // (bug #2376).  An older release may have left anything in termDepth(), not in the flag.
++     inline uint16_t termDepth() { return halfWords[1]; }
++     inline void setTermDepth(uint16_t d, bool check) { halfWords[1] = d;
++         if (check) { flags |= CheckStackBit; } else { flags &= ~CheckStackBit; } }
++     inline bool isTermStackChecked() { return (flags & CheckStackBit) != 0; }
+      inline void initHeader(size_t l, size_t mark)
+      {
+          objectSize = l;
+@@ -168,6 +175,7 @@
+          UninitPending    =  0x0080,    // we have an uninit operation pending
+          HasUninit        =  0x0100,    // this object has an uninit method
+          DeadObject       =  0x0200,    // this is a dead object
++         CheckStackBit    =  0x0400,    // an expression term that checks the stack
+      };
+ 
+      size_t    objectSize;              // allocated size of the object
+@@ -174,6 +182,7 @@
+      union
+      {
+           uint16_t      flags;           // the object flag/type information
++          uint16_t      halfWords[2];    // the flags, and the depth of an expression term
+           uintptr_t     sizePadding;     // padding to make sure this is a full pointer size
+      };
+ 
+@@ -302,6 +311,9 @@
+     inline bool   isObjectMarked(size_t markword) { return header.isObjectMarked(markword); }
+     inline void   setObjectMark(size_t markword) { header.setObjectMark(markword); }
+     inline void   clearObjectMark() { header.clearObjectMark(); }
++    inline uint16_t termDepth() { return header.termDepth(); }
++    inline void   setTermDepth(uint16_t d, bool check) { header.setTermDepth(d, check); }
++    inline bool   isTermStackChecked() { return header.isTermStackChecked(); }
+     inline bool   isObjectLive(size_t mark) { return header.isObjectLive(mark); }
+     inline bool   isObjectDead(size_t mark) { return header.isObjectDead(mark); }
+     inline bool   isOldSpace() { return header.isOldSpace(); }
+Index: interpreter/classes/support/ProgramMetaData.hpp
+===================================================================
+--- a/interpreter/classes/support/ProgramMetaData.hpp	(revision 14578)
++++ b/interpreter/classes/support/ProgramMetaData.hpp	(working copy)
+@@ -72,6 +72,10 @@
+     {
+         MAGICNUMBER = 11111,           // remains constant from release-to-release
+         METAVERSION = 43               // gets updated when internal form changes
++                                       // (any field added to, moved in or removed from a class that
++                                       // is saved with a program: expression terms, instructions,
++                                       // PackageClass...).  Better not to change it: the programs
++                                       // compiled by other releases would not run (bug #2376)
+     };
+ 
+ 
+Index: interpreter/expression/ExpressionDepth.cpp
+===================================================================
+--- a/interpreter/expression/ExpressionDepth.cpp	(revision 14578)
++++ b/interpreter/expression/ExpressionDepth.cpp	(working copy)
+@@ -66,26 +66,12 @@
+     {
+         return 0;
+     }
+-    if (term->isObjectType(T_UnaryOperatorTerm) || term->isObjectType(T_BinaryOperatorTerm))
++    if (term->isObjectType(T_UnaryOperatorTerm) || term->isObjectType(T_BinaryOperatorTerm) ||
++        term->isObjectType(T_MessageSendTerm) || term->isObjectType(T_FunctionCallTerm) ||
++        term->isObjectType(T_QualifiedFunction) || term->isObjectType(T_ListTerm))
+     {
+-        return ((RexxExpressionOperator *)term)->expressionDepth();
++        return term->termDepth();
+     }
+-    if (term->isObjectType(T_MessageSendTerm))
+-    {
+-        return ((RexxExpressionMessage *)term)->expressionDepth();
+-    }
+-    if (term->isObjectType(T_FunctionCallTerm))
+-    {
+-        return ((RexxExpressionFunction *)term)->expressionDepth();
+-    }
+-    if (term->isObjectType(T_QualifiedFunction))
+-    {
+-        return ((QualifiedFunction *)term)->expressionDepth();
+-    }
+-    if (term->isObjectType(T_ListTerm))
+-    {
+-        return ((RexxExpressionList *)term)->expressionDepth();
+-    }
+     return 0;
+ }
+ 
+Index: interpreter/expression/ExpressionDepth.hpp
+===================================================================
+--- a/interpreter/expression/ExpressionDepth.hpp	(revision 14578)
++++ b/interpreter/expression/ExpressionDepth.hpp	(working copy)
+@@ -57,21 +57,28 @@
+  * are never more than CheckInterval terms between two checks, and the
+  * expressions most programs use (less than CheckInterval deep) never check.
+  *
+- * No constructor: the terms are restored from images and compiled programs
+- * without running their constructors (RESTORETYPE), so they set this
+- * themselves, with an ExpressionDepthBuilder.
++ * The depth and the result are kept in the object header of the term, not
++ * in a field of its class: a new field would change the form of the programs
++ * compiled by RexxC, which older and newer releases can run (bug #2376).
++ * The terms of a program compiled by a release without them never check.
+  */
+-struct ExpressionDepth
++class ExpressionDepth
+ {
++ public:
+     // how many levels of terms may be evaluated without a check: a few
+     // dozen evaluate() frames fit easily in the error recovery margin
+     static const uint32_t CheckInterval = 32;
++    // the deepest that the header can tell: deeper terms always check
++    static const uint32_t MaxDepth = 65535;
+ 
+-    uint32_t depth;                     // 1 + the depth of the deepest subterm
+-    bool     checkStack;                // check the stack before the subterms
++    static inline void check(RexxInternalObject *term, RexxActivation *context)
++    {
++        if (term->isTermStackChecked())
++        {
++            checkStackSpace(context);
++        }
++    }
+ 
+-    inline void check(RexxActivation *context) { if (checkStack) checkStackSpace(context); }
+-
+     static void checkStackSpace(RexxActivation *context);
+     static uint32_t of(RexxInternalObject *term);
+ };
+@@ -105,13 +112,18 @@
+         }
+     }
+ 
+-    inline ExpressionDepth result()
++    // remember the result in the term
++    inline void setDepth(RexxInternalObject *term)
+     {
+-        ExpressionDepth r;
+-        r.depth = deepest + 1;
+-        r.checkStack = shallowest != 0 &&
+-            r.depth / ExpressionDepth::CheckInterval > shallowest / ExpressionDepth::CheckInterval;
+-        return r;
++        uint32_t depth = deepest + 1;
++        bool checkStack = shallowest != 0 &&
++            depth / ExpressionDepth::CheckInterval > shallowest / ExpressionDepth::CheckInterval;
++        if (depth >= ExpressionDepth::MaxDepth)
++        {
++            depth = ExpressionDepth::MaxDepth;
++            checkStack = true;
++        }
++        term->setTermDepth((uint16_t)depth, checkStack);
+     }
+ 
+  private:
+Index: interpreter/expression/ExpressionFunction.cpp
+===================================================================
+--- a/interpreter/expression/ExpressionFunction.cpp	(revision 14578)
++++ b/interpreter/expression/ExpressionFunction.cpp	(working copy)
+@@ -100,7 +100,7 @@
+     // check the stack space every so often (bug #1247)
+     ExpressionDepthBuilder builder;
+     builder.add(arguments, argumentCount);
+-    depth = builder.result();
++    builder.setDepth(this);
+ }
+ 
+ 
+@@ -189,7 +189,7 @@
+ 
+     // a deep expression would run out of stack here, as the arguments are
+     // evaluated recursively (bug #1247): check every so often
+-    depth.check(context);
++    ExpressionDepth::check(this, context);
+ 
+     // evaluate the arguments first
+     RexxInstruction::evaluateArguments(context, stack, arguments, argumentCount);
+Index: interpreter/expression/ExpressionFunction.hpp
+===================================================================
+--- a/interpreter/expression/ExpressionFunction.hpp	(revision 14578)
++++ b/interpreter/expression/ExpressionFunction.hpp	(working copy)
+@@ -67,7 +67,6 @@
+     // the builtin function this will call, if any, once resolved
+     inline size_t resolvedBuiltin() { return target == OREF_NULL ? builtinIndex : NO_BUILTIN; }
+     inline size_t getArgumentCount() { return argumentCount; }
+-    inline uint32_t expressionDepth() { return depth.depth; }
+ 
+ protected:
+ 
+@@ -75,7 +74,6 @@
+     RexxInstruction *target;             // internal routine to call
+     RoutineClass    *externalTarget;     // a resolved external routine call
+     size_t  builtinIndex;                // resolved builtin function index
+-    ExpressionDepth depth;               // how deep this term is, for stack checks
+     size_t  argumentCount;               // count of arguments
+     RexxInternalObject *arguments[1];    // argument list
+ };
+Index: interpreter/expression/ExpressionList.cpp
+===================================================================
+--- a/interpreter/expression/ExpressionList.cpp	(revision 14578)
++++ b/interpreter/expression/ExpressionList.cpp	(working copy)
+@@ -79,7 +79,7 @@
+     // so that evaluate() can check the stack space every so often (bug #1247)
+     ExpressionDepthBuilder builder;
+     builder.add(expressions, expressionCount);
+-    depth = builder.result();
++    builder.setDepth(this);
+ }
+ 
+ 
+@@ -132,7 +132,7 @@
+ 
+     // a deep expression would run out of stack here, as the expressions are
+     // evaluated recursively (bug #1247): check every so often
+-    depth.check(context);
++    ExpressionDepth::check(this, context);
+ 
+     // save the top of the stack for popping values off later.
+     size_t stacktop = stack->location();
+Index: interpreter/expression/ExpressionList.hpp
+===================================================================
+--- a/interpreter/expression/ExpressionList.hpp	(revision 14578)
++++ b/interpreter/expression/ExpressionList.hpp	(working copy)
+@@ -67,11 +67,8 @@
+ 
+     RexxObject *evaluate(RexxActivation*, ExpressionStack *) override;
+ 
+-    inline uint32_t expressionDepth() { return depth.depth; }
+-
+ protected:
+ 
+-    ExpressionDepth depth;        // how deep this term is, for stack checks
+     size_t  expressionCount;      // the number of expressions in our list
+     RexxInternalObject *expressions[1];   // the list of epxressions to validate
+ };
+Index: interpreter/expression/ExpressionMessage.cpp
+===================================================================
+--- a/interpreter/expression/ExpressionMessage.cpp	(revision 14578)
++++ b/interpreter/expression/ExpressionMessage.cpp	(working copy)
+@@ -100,7 +100,7 @@
+     builder.add(target);
+     builder.add(super);
+     builder.add(arguments, argumentCount);
+-    depth = builder.result();
++    builder.setDepth(this);
+ }
+ 
+ 
+@@ -164,7 +164,7 @@
+ {
+     // a deep expression would run out of stack here, as the terms are
+     // evaluated recursively (bug #1247): check every so often
+-    depth.check(context);
++    ExpressionDepth::check(this, context);
+     // evaluate the target object
+     RexxObject *_target = target->evaluate(context, stack);
+     RexxClass *_super = OREF_NULL;
+Index: interpreter/expression/ExpressionMessage.hpp
+===================================================================
+--- a/interpreter/expression/ExpressionMessage.hpp	(revision 14578)
++++ b/interpreter/expression/ExpressionMessage.hpp	(working copy)
+@@ -68,7 +68,6 @@
+ 
+     void makeAssignment(LanguageParser *parser);
+     bool isDoubleTilde() { return doubleTilde; }
+-    inline uint32_t expressionDepth() { return depth.depth; }
+ 
+  protected:
+ 
+@@ -76,7 +75,6 @@
+     RexxString *messageName;             // the message name
+     RexxInternalObject *super;           // super class target
+     bool   doubleTilde;                  // this is the double tilde form
+-    ExpressionDepth depth;               // how deep this term is, for stack checks
+     size_t argumentCount;                // number of message arguments
+     RexxInternalObject *arguments[1];    // list of argument subexpressions
+ };
+Index: interpreter/expression/ExpressionOperator.cpp
+===================================================================
+--- a/interpreter/expression/ExpressionOperator.cpp	(revision 14578)
++++ b/interpreter/expression/ExpressionOperator.cpp	(working copy)
+@@ -130,7 +130,7 @@
+     ExpressionDepthBuilder builder;
+     builder.add(left);
+     builder.add(right);
+-    depth = builder.result();
++    builder.setDepth(this);
+ }
+ 
+ /**
+@@ -186,7 +186,7 @@
+ {
+     // a deep expression would run out of stack here, as the terms are
+     // evaluated recursively (bug #1247): check every so often
+-    depth.check(context);
++    ExpressionDepth::check(this, context);
+     // evaluate both expression terms
+     RexxObject *left = left_term->evaluate(context, stack);
+     RexxObject *right = right_term->evaluate(context, stack);
+@@ -212,7 +212,7 @@
+ RexxObject *RexxUnaryOperator::evaluate(RexxActivation *context, ExpressionStack *stack )
+ {
+     // a long chain of prefix operators is deep too (bug #1247)
+-    depth.check(context);
++    ExpressionDepth::check(this, context);
+     // we only have a single term to evaluate
+     RexxObject *term = left_term->evaluate(context, stack);
+     // and forward to the operator type
+Index: interpreter/expression/ExpressionOperator.hpp
+===================================================================
+--- a/interpreter/expression/ExpressionOperator.hpp	(revision 14578)
++++ b/interpreter/expression/ExpressionOperator.hpp	(working copy)
+@@ -60,7 +60,6 @@
+     void   flatten(Envelope *) override;
+ 
+     inline const char *operatorName() { return operatorNames[oper]; }
+-    inline uint32_t expressionDepth() { return depth.depth; }
+ 
+ protected:
+     // table of operator names
+@@ -67,7 +66,6 @@
+     static const char *operatorNames[];
+ 
+     TokenSubclass  oper;                 // operation to perform
+-    ExpressionDepth depth;               // how deep this term is, for stack checks
+     RexxInternalObject *right_term;      // right term of the operator
+     RexxInternalObject *left_term;       // left term of the operator
+ };
+Index: interpreter/expression/ExpressionQualifiedFunction.cpp
+===================================================================
+--- a/interpreter/expression/ExpressionQualifiedFunction.cpp	(revision 14578)
++++ b/interpreter/expression/ExpressionQualifiedFunction.cpp	(working copy)
+@@ -96,7 +96,7 @@
+     // check the stack space every so often (bug #1247)
+     ExpressionDepthBuilder builder;
+     builder.add(arguments, argumentCount);
+-    depth = builder.result();
++    builder.setDepth(this);
+ }
+ 
+ 
+@@ -160,7 +160,7 @@
+ 
+     // a deep expression would run out of stack here, as the arguments are
+     // evaluated recursively (bug #1247): check every so often
+-    depth.check(context);
++    ExpressionDepth::check(this, context);
+ 
+     // evaluate the arguments first
+     RexxInstruction::evaluateArguments(context, stack, arguments, argumentCount);
+Index: interpreter/expression/ExpressionQualifiedFunction.hpp
+===================================================================
+--- a/interpreter/expression/ExpressionQualifiedFunction.hpp	(revision 14578)
++++ b/interpreter/expression/ExpressionQualifiedFunction.hpp	(working copy)
+@@ -66,13 +66,10 @@
+ 
+     RexxObject *evaluate(RexxActivation*, ExpressionStack *) override;
+ 
+-    inline uint32_t expressionDepth() { return depth.depth; }
+-
+ protected:
+ 
+     RexxString *namespaceName;           // the namespace qualifier for the call
+     RexxString *functionName;            // the name of the function
+-    ExpressionDepth depth;               // how deep this term is, for stack checks
+     size_t  argumentCount;               // count of arguments
+     RexxInternalObject *arguments[1];    // argument list
+ };
