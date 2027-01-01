@@ -1,0 +1,25 @@
+Index: ooRexx/base/rexxutil/SysGetErrorText.testGroup
+===================================================================
+--- a/ooRexx/base/rexxutil/SysGetErrorText.testGroup	(revision 14558)
++++ b/ooRexx/base/rexxutil/SysGetErrorText.testGroup	(working copy)
+@@ -87,4 +87,20 @@
+   self~assertNotSame(SysGetErrorText(5), SysGetErrorText(code))
+ 
+ 
++-- a text with a placeholder was returned as the null string (bug #2357).  Below
++-- a host the text is the one of "net helpmsg", which writes *** for the
++-- placeholder
++::method test_windows_placeholder
++  if \self~isWindows then return
++  do code over 106, 129, 193
++    text = SysGetErrorText(code)
++    self~assertTrue(text~pos("%1") > 0 | text~pos("***") > 0, "error" code "["text"]")
++  end
++
++-- a number without a text still gives the null string
++::method test_windows_no_text
++  if \self~isWindows then return
++  self~assertSame("", SysGetErrorText(2147483647))
++
++
+ ::options novalue syntax
