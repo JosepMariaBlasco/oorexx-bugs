@@ -1,0 +1,21 @@
+Index: interpreter/RexxClasses/StreamClasses.orx
+===================================================================
+--- a/interpreter/RexxClasses/StreamClasses.orx	(revision 14563)
++++ b/interpreter/RexxClasses/StreamClasses.orx	(working copy)
+@@ -754,11 +754,16 @@
+ --   \\server\share\dir\file -> \\server\share\dir -> \\server\share -> .nil
+ --   \\?\d:\dir\file -> \\?\d:\dir -> \\?\d:\ -> .nil
+ --   \\.\nul -> \\.\ -> .nil
++--   com1 -> .nil
+ ::METHOD parent
+   use strict arg
+   path = self~qualifiedPath
+   separator = self~separator
+ 
++  -- on Windows the path of a device (NUL, COM1, CONIN$) is its name alone
++  if path~pos(separator) == 0 then
++    return .nil
++
+   -- all roots have a trailing separator, except \\server\share
+   rootSeparator = .true -- assume our root has a trailing separator
+ 
