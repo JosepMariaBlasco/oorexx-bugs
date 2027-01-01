@@ -1,7 +1,7 @@
 -- bug #2360: one case per run: api, or machine-length-how-options
 parse arg case
-if case == "api" then do
-  "powershell -NoProfile -ExecutionPolicy Bypass -File api.ps1 2>&1"
+if case~startsWith("api_") then do
+  "powershell -NoProfile -ExecutionPolicy Bypass -File api.ps1" case~substr(5) "2>&1"
   exit
 end
 parse var case machine "-" length "-" how "-" options

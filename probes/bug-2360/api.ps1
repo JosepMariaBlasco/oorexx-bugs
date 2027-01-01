@@ -1,3 +1,4 @@
+param($only)
 # What ReadFile answers for a message longer than the read, by both names (bug #2360)
 Add-Type -TypeDefinition @'
 using System; using System.Runtime.InteropServices;
@@ -25,12 +26,6 @@ function Case($machine, $mode, [int[]]$messages, [int]$length) {
   $p.Dispose(); $end = [K]::Read($h, 10, $got, [ref]$pos); $null = [K]::CloseHandle($h)
   Write-Output ("{0,-9} {1} [{2}] by {3}: {4} ; reads {5} same={6} end: {7}" -f $machine, $mode, ($messages -join ','), $length, ($out -join ' | '), $n, $same, $end)
 }
-foreach ($machine in '.', 'localhost') {
-  Case $machine Message @(5003) 1000
-  Case $machine Message @(5003) 4096
-  foreach ($l in 4096, 65535, 65536, 65537, 100000, 199999, 200000, 300000) { Case $machine Message @(200000) $l }
-  Case $machine Message @(5, 0, 7) 4096
-  Case $machine Message @(5, 7) 4096
-  Case $machine Byte @(5, 0, 7) 4096
-  Case $machine Byte @(200000) 150000
-}
+# machine_mode_messages_length, messages joined with +
+$a = $only.Split('_')
+Case $a[0] $a[1] ([int[]]$a[2].Split('+')) ([int]$a[3])
