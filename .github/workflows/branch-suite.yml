@@ -3,6 +3,9 @@ name: branch-suite
 # The whole test suite on a tree of SVN as it is, no patch set: a release
 # branch (branches/5.3.0/trunk) or trunk. Linux and macOS (Apple silicon) as an
 # ordinary user, Windows 64 and 32 bits.
+# The suite writes to a pipe, not to a file: with a file as standard output,
+# CHAROUT's TEST_STDOUT_START and LINEOUT's TEST_LINE_TRANSIENT fail, and they
+# write over the beginning of the log.
 on:
   workflow_dispatch:
     inputs:
@@ -69,7 +72,7 @@ jobs:
           export DYLD_LIBRARY_PATH=$LD_LIBRARY_PATH
           cd src/test
           rexx -v | head -1
-          rexx testOORexx.rex -s < /dev/null > $GITHUB_WORKSPACE/suite.log 2>&1 || echo "rc $?"
+          rexx testOORexx.rex -s < /dev/null 2>&1 | cat > $GITHUB_WORKSPACE/suite.log; echo "rc ${PIPESTATUS[0]}"
           grep -E "Tests ran|Failures:|Errors:|Test: |Framework exception" $GITHUB_WORKSPACE/suite.log
       - uses: actions/upload-artifact@v4
         if: always()
@@ -113,8 +116,7 @@ jobs:
           set PATH=%GITHUB_WORKSPACE%\build\bin;%PATH%
           cd src\test
           rexx -v
-          rexx testOORexx.rex -s < NUL > %GITHUB_WORKSPACE%\suite.log 2>&1
-          echo rc %errorlevel%
+          rexx testOORexx.rex -s < NUL 2>&1 | "C:\Program Files\Git\usr\bin\cat.exe" > %GITHUB_WORKSPACE%\suite.log
           findstr /c:"Tests ran" /c:"Failures" /c:"Errors" /c:"Test:" /c:"Framework exception" %GITHUB_WORKSPACE%\suite.log
       - uses: actions/upload-artifact@v4
         if: always()
