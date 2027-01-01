@@ -2,7 +2,19 @@ Index: ooRexx/base/keyword/ADDRESS.testGroup
 ===================================================================
 --- a/ooRexx/base/keyword/ADDRESS.testGroup	(revision 14582)
 +++ b/ooRexx/base/keyword/ADDRESS.testGroup	(working copy)
-@@ -1157,6 +1157,60 @@
+@@ -596,8 +596,10 @@
+   -- around 4K
+   -- The raw data (including the line-end character) flowing through the
+   -- redirection pipe should be exactly 4K - 1, 4K, and 4K + 1 characters.
++  -- (Not with inputToOutput: the FIND command of Windows loses the line feed of
++  -- a line of 4094 characters, and leaves its carriage return; bug #2330)
+   do length = 4095 - .endofline~length for 3
+-    address "" self~inputToOutput with input using ("-"~copies(length)) output replace using (out)
++    address "" self~inputToOutputNoBlanks with input using ("-"~copies(length)) output replace using (out)
+     self~assertSame(length, out~toString(, "")~length)
+   end
+ 
+@@ -1157,6 +1159,60 @@
  
  
  
