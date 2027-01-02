@@ -1,0 +1,261 @@
+Index: ooRexx/base/runtime.objects/UNINIT.testGroup
+===================================================================
+--- a/ooRexx/base/runtime.objects/UNINIT.testGroup	(nonexistent)
++++ b/ooRexx/base/runtime.objects/UNINIT.testGroup	(working copy)
+@@ -0,0 +1,245 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2027      Rexx Language Association. All rights reserved.    */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++  parse source . . fileSpec
++
++  group = .TestGroup~new(fileSpec)
++  group~add(.UNINIT.testGroup)
++
++  if group~isAutomatedTest then return group
++
++  testResult = group~suite~execute~~print
++
++return testResult
++-- End of entry point.
++
++::requires 'ooTest.frm' -- load the ooRexxUnit classes
++
++-- When the UNINIT methods of dead objects are run (bug #2371)
++::class "UNINIT.testGroup" subclass ooTestCase public
++
++-- An activity that comes by runs UNINIT methods only for a time, not all the
++-- ones that are waiting: here they would take 2 seconds
++::method test_time_limit
++  tally = .UninitTally~new(0.01)
++  self~makeObjects(200)
++  self~untilFirstRuns(tally)
++  -- at most a few in each call; without a limit, all of them in the first one
++  self~assertTrue(tally~ran < 100, tally~ran "of 200 UNINIT methods were run in one go")
++  -- GC() still runs all of them
++  self~collectAll
++  self~assertSame(200, tally~ran)
++
++-- The rest is run little by little by whoever comes by, without another
++-- garbage collection
++::method test_the_rest_follows
++  tally = .UninitTally~new(0.01)
++  self~makeObjects(50)
++  self~untilFirstRuns(tally)
++  call time "R"
++  do while tally~ran < 49, time("E") < 30
++    self~comeBy
++  end
++  self~assertTrue(tally~ran >= 49, "only" tally~ran "of 50 UNINIT methods were run")
++
++-- Objects must not pile up when several activities make them faster than their
++-- UNINIT methods run.  The methods give up the kernel lock each time.
++::method test_no_backlog
++  tally = .UninitTally~new("YIELD")
++  makers = .array~new
++  do 4
++    makers~append(.Message~new(.UninitMaker~new, "make", "I", 2))
++  end
++  do maker over makers; maker~start; end
++  made = 0
++  do maker over makers; made += maker~result; end
++  most = tally~most
++  self~collectAll
++  self~assertSame(made, tally~ran)
++  self~assertSame(0, tally~overlaps)        -- still one at a time
++  self~assertTrue(most < 100000, "up to" most "objects were waiting for their UNINIT method")
++
++-- No activity waits for an UNINIT method that is waiting for that activity
++::method test_no_wait_without_progress
++  owner = .UninitOwner~new
++  tally = .UninitTally~new(0, owner)
++  passer = .Message~new(.UninitMaker~new, "comeBy", "I", tally)
++  passer~start
++  elapsed = owner~hold(tally)
++  tally~stop = .true
++  passer~result
++  self~assertTrue(elapsed >= 0, "no UNINIT method came to wait for the object")
++  -- 20 ms for each of the 500 calls would be 10 seconds
++  self~assertTrue(elapsed < 5, "the calls took" elapsed "seconds")
++  self~collectAll
++  self~assertSame(5000, tally~ran)
++
++-- An error in an UNINIT method does not keep the others from running
++::method test_error_in_uninit
++  tally = .UninitTally~new("ERROR")
++  self~makeObjects(50)
++  self~collectAll
++  self~assertSame(50, tally~ran)
++
++-- makes objects and drops them
++::method makeObjects private
++  use strict arg count
++  do count
++    object = .UninitObject~new
++  end
++  drop object
++
++-- uses up memory until a garbage collection has found the objects
++::method untilFirstRuns private
++  use strict arg tally
++  call time "R"
++  do until tally~ran > 0 | time("E") > 60
++    garbage = copies("x", 100000)
++    self~comeBy
++  end
++  self~assertTrue(tally~ran > 0, "no UNINIT method ran")
++
++-- GC() runs the UNINIT methods of all the objects that it finds.  The last object
++-- made may still be protected for a while: some work first
++::method collectAll private
++  do i = 1 to 2000
++    garbage = .array~of(i, i~x2c~c2x)
++  end
++  call gc "Force"
++
++-- when a method ends, ooRexx looks for waiting UNINIT methods
++::method comeBy private
++  return
++
++-- what the UNINIT methods have done
++::class UninitTally
++::attribute ran      unguarded
++::attribute inside   unguarded
++::attribute overlaps unguarded
++::attribute stop     unguarded
++::attribute waiting  unguarded
++::attribute kind     unguarded get
++::attribute owner    unguarded get
++::method init
++  expose ran made most inside overlaps stop waiting kind owner
++  use strict arg kind, owner = .nil
++  ran = 0; made = 0; most = 0; inside = 0; overlaps = 0
++  .UninitObject~tally = self
++  stop = .false; waiting = .false
++::method add unguarded
++  expose ran
++  ran += 1
++-- notes the most objects that have been waiting
++::attribute most unguarded get
++::method made unguarded
++  expose ran made most
++  use strict arg count
++  made += count
++  most = max(most, made - ran)
++
++::class UninitObject
++::attribute tally class unguarded          -- set by each test; no INIT method here:
++::method uninit                            -- when it ends, UNINIT methods may run
++  tally = self~class~tally
++  if tally~inside then tally~overlaps += 1
++  tally~inside = 1
++  tally~add
++  select
++    when tally~kind == "ERROR" then do
++      tally~inside = 0
++      raise syntax 40.1 array("UNINIT")
++    end
++    when tally~kind == "YIELD" then call sysFileExists "some.file"
++    when tally~owner \== .nil then do
++      if tally~ran = 100 then do
++        tally~waiting = .true
++        tally~owner~touch                   -- held by the test
++      end
++    end
++    otherwise call sysSleep tally~kind
++  end
++  tally~inside = 0
++
++::class UninitMaker
++::method make unguarded
++  use strict arg seconds
++  made = 0
++  call time "R"
++  -- the limit is for an interpreter that lets them pile up: it would use up the memory
++  do until time("E") > seconds | made >= 100000
++    made += self~some
++    .UninitObject~tally~made(100)
++    garbage = copies("x", 200000)           -- or there may be no garbage collection
++  end
++  return made
++::method some unguarded
++  do 100
++    object = .UninitObject~new
++  end
++  return 100
++::method comeBy unguarded
++  use strict arg tally
++  do until tally~stop
++    call sysSleep 0.001
++    self~nothing
++  end
++::method nothing unguarded
++  return
++
++::class UninitOwner
++-- how long 500 calls take while an UNINIT method waits for this object
++::method hold
++  use strict arg tally
++  do 5000
++    object = .UninitObject~new
++  end
++  drop object
++  call time "R"
++  do until tally~waiting
++    if time("E") > 60 then return -1
++    garbage = copies("x", 100000)
++    call sysSleep 0.001                     -- let the other activity run them
++  end
++  call time "R"
++  do 500
++    self~nothing
++  end
++  return time("E")
++::method nothing
++  return
++::method touch
++  return
+
+Property changes on: ooRexx/base/runtime.objects/UNINIT.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
