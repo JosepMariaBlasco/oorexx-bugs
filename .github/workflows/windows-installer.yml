@@ -1,6 +1,7 @@
 name: windows-installer
 
-# Builds a Windows (x86_64) NSIS installer of ooRexx trunk with a patch set
+# Builds a Windows (x86_64) NSIS installer of ooRexx trunk, or of a branch
+# (tree=branches/5.3.0/trunk), with a patch set
 # applied, the same way the ooRexx release installer is built (target
 # nsis_template_installer), and runs one test group with the build.
 
@@ -10,8 +11,11 @@ on:
       rev:
         description: ooRexx SVN revision
         default: "13472"
+      tree:
+        description: trunk, or branches/X.Y.Z/trunk
+        default: trunk
       patchset:
-        description: directory under patches/
+        description: directory under patches/ ("none", a folder that does not exist, for no patch)
         default: rfe-31-catch
       suffix:
         description: added to the installer's file name
@@ -25,6 +29,7 @@ on:
 
 env:
   REV: ${{ inputs.rev }}
+  TREE: ${{ inputs.tree }}
   PATCHSET: ${{ inputs.patchset }}
   SUFFIX: ${{ inputs.suffix }}
   GROUP: ${{ inputs.group }}
@@ -44,13 +49,13 @@ jobs:
             sleep 20
           done
           base=https://svn.code.sf.net/p/oorexx/code-0
-          svn export -q -r $REV $base/main/trunk src/main
-          svn export -q -r $REV $base/test/trunk src/test
+          svn export -q -r $REV $base/main/$TREE src/main
+          svn export -q -r $REV $base/test/$TREE src/test
           if [ -f patches/$PATCHSET/main.patch ]; then (cd src/main && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/main.patch); fi
           if [ -f patches/$PATCHSET/test.patch ]; then (cd src/test && patch -p1 < $GITHUB_WORKSPACE/patches/$PATCHSET/test.patch); fi
           # an export has no working copy, so CMake would set the build level
           # to 0: give it the revision a checkout would report
-          lvl=$(svn info -r $REV $base/main/trunk --show-item last-changed-revision)
+          lvl=$(svn info -r $REV $base/main/$TREE --show-item last-changed-revision)
           echo "build level $lvl"
           # passed with -DORX_BLD_LVL (bldlvl.txt), honoured since r13703 (bug
           # #2194); older revisions ignore -D, so it is written in for them
@@ -84,7 +89,7 @@ jobs:
           # ooRexx installer needs, as the ooRexx build documentation says
           get oorexx-buildutils/Windows/1.2.0/Nsis_longStrings.zip nsis.zip
           get oorexx-buildutils/Windows/1.2.0/ooRexx-build-utils-1.2.0-windows.zip buildutils.zip
-          get oorexx-docs/$DOCS/ooRexx-$DOCS-pdf.zip docs.zip
+          get oorexx-docs/$DOCS/ooRexx-$DOCS-pdf.zip docs.zip || get oorexx-docs/$DOCS/$(curl -sSL "https://sourceforge.net/projects/oorexx/files/oorexx-docs/$DOCS/" | grep -oE 'Click to download [^"]*pdf.zip' | head -1 | sed 's/Click to download //') docs.zip
           mkdir nsis buildutils docs
           (cd nsis && 7z x -y ../nsis.zip > /dev/null)
           (cd buildutils && 7z x -y ../buildutils.zip > /dev/null)
