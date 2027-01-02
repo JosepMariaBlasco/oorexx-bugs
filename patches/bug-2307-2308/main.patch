@@ -1,0 +1,31 @@
+Index: extensions/csvStream/csvStream.cls
+===================================================================
+--- a/extensions/csvStream/csvStream.cls	(revision 14609)
++++ b/extensions/csvStream/csvStream.cls	(working copy)
+@@ -341,7 +341,7 @@
+                 self~delimiter                                              ||,
+                 self~qualifier                                              ||,
+                 data[i]~substr(2,data[i]~length-2)~changeStr(blip,blipBlip) ||,
+-                self~delimiter
++                self~qualifier
+          if   self~fileHasHeaders
+          then self~Headers~field(i)~literal = .true
+       end /* Do */
+@@ -370,6 +370,8 @@
+ 
+ if self~fileHasHeaders
+ then do                                               /* maintain headers    */
++   blip       = self~qualifier
++   blipBlip   = self~qualifier~copies(2)
+    headerText = ''                                    /* prepare header line */
+    do i = 1 to self~headers~last
+       if   self~headers~field(i) = .nil
+@@ -378,7 +380,7 @@
+       else headertext = headerText                                          ||,
+                         self~delimiter                                      ||,
+                         self~qualifier                                      ||,
+-                        self~headers~field(i)~name                          ||,
++                        changeStr(blip,self~headers~field(i)~name,blipBlip) ||,
+                         self~qualifier
+    end /* DO */
+    parse var headerText . 2 headerText

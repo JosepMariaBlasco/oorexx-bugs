@@ -1,0 +1,165 @@
+Index: ooRexx/extensions/csvstream/csvStream.testGroup
+===================================================================
+--- a/ooRexx/extensions/csvstream/csvStream.testGroup	(nonexistent)
++++ b/ooRexx/extensions/csvstream/csvStream.testGroup	(working copy)
+@@ -0,0 +1,149 @@
++#!/usr/bin/env rexx
++/*----------------------------------------------------------------------------*/
++/*                                                                            */
++/* Copyright (c) 2026 Rexx Language Association. All rights reserved.         */
++/*                                                                            */
++/* This program and the accompanying materials are made available under       */
++/* the terms of the Common Public License v1.0 which accompanies this         */
++/* distribution. A copy is also available at the following address:           */
++/* https://www.oorexx.org/license.html                                        */
++/*                                                                            */
++/* Redistribution and use in source and binary forms, with or                 */
++/* without modification, are permitted provided that the following            */
++/* conditions are met:                                                        */
++/*                                                                            */
++/* Redistributions of source code must retain the above copyright             */
++/* notice, this list of conditions and the following disclaimer.              */
++/* Redistributions in binary form must reproduce the above copyright          */
++/* notice, this list of conditions and the following disclaimer in            */
++/* the documentation and/or other materials provided with the distribution.   */
++/*                                                                            */
++/* Neither the name of Rexx Language Association nor the names                */
++/* of its contributors may be used to endorse or promote products             */
++/* derived from this software without specific prior written permission.      */
++/*                                                                            */
++/* THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS        */
++/* "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT          */
++/* LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS          */
++/* FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT   */
++/* OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,      */
++/* SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED   */
++/* TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA,        */
++/* OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY     */
++/* OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING    */
++/* NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS         */
++/* SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.               */
++/*                                                                            */
++/*----------------------------------------------------------------------------*/
++parse source . . fileSpec
++group = .TestGroup~new(fileSpec)
++group~add(.csvStream.testGroup)
++if group~isAutomatedTest then
++  return group
++else
++  return group~suite~execute~~print
++
++::requires 'ooTest.frm' -- load the ooRexxUnit classes
++::requires 'csvStream.cls'
++::class "csvStream.testGroup" public subclass ooTestCase
++
++::method setUp
++  expose file
++  file = SysTempFileName("csv?????.tmp")
++
++::method tearDown
++  expose file
++  call SysFileDelete file
++
++
++-- bug #2307: a value that starts and ends with a quote lost its closing quote
++
++::method test_quoted_value_keeps_closing_quote
++  expose file
++  csv = .csvStream~new(file)
++  csv~open("write")
++  csv~csvLineOut(.array~of('"q"', 2))
++  csv~csvLineOut(.array~of('""', 2))
++  csv~csvLineOut(.array~of(1, '"last"'))
++  csv~csvLineOut(.array~of('a "q"', 2))
++  csv~close
++
++  lines = .stream~new(file)~~open("read")
++  self~assertSame('"q",2', lines~lineIn)
++  self~assertSame('"",2', lines~lineIn)
++  self~assertSame('1,"last"', lines~lineIn)
++  self~assertSame('"a ""q""",2', lines~lineIn)
++  lines~close
++
++::method test_quoted_value_read_back
++  expose file
++  csv = .csvStream~new(file)
++  csv~open("write")
++  csv~csvLineOut(.array~of('"q"', 2))
++  csv~csvLineOut(.array~of("next", 3))
++  csv~close
++
++  csv~open("read")
++  row = csv~csvLineIn
++  next = csv~csvLineIn
++  csv~close
++  self~assertSame(2, row~items)
++  self~assertSame("q", row[1])
++  self~assertSame("2", row[2])
++  self~assertSame(2, next~items)
++  self~assertSame("next", next[1])
++  self~assertSame("3", next[2])
++
++
++-- bug #2308: a quote in a header name was not escaped
++
++::method test_quote_in_header_is_escaped
++  expose file
++  csv = .csvStream~new(file, .true)
++  csv~open("write")
++  csv~csvLineOut(.table~of(('size 3"', "bolt")))
++  csv~close
++
++  lines = .stream~new(file)~~open("read")
++  self~assertSame('"size 3"""', lines~lineIn)
++  self~assertSame('"bolt"', lines~lineIn)
++  lines~close
++
++::method test_quote_in_header_read_back
++  expose file
++  names = .array~of('size 3"', '"q"', '"', "plain")
++  csv = .csvStream~new(file, .true)
++  csv~open("write")
++  row = .table~new
++  do name over names
++    row[name] = "value of" name
++  end
++  csv~csvLineOut(row)
++  csv~close
++
++  csv = .csvStream~new(file, .true)
++  csv~open("read")
++  csv~csvLineIn
++  values = csv~values
++  csv~close
++  self~assertSame(names~items, values~items)
++  do name over names
++    self~assertSame("value of" name, values[name])
++  end
++
++-- adding a row must not change or duplicate the header line
++::method test_quote_in_header_append
++  expose file
++  do value over .array~of("bolt", "nut")
++    csv = .csvStream~new(file, .true)
++    csv~open("write append")
++    csv~csvLineOut(.table~of(('size 3"', value)))
++    csv~close
++  end
++
++  lines = .stream~new(file)~~open("read")
++  self~assertSame('"size 3"""', lines~lineIn)
++  self~assertSame('"bolt"', lines~lineIn)
++  self~assertSame('"nut"', lines~lineIn)
++  self~assertSame(0, lines~lines)
++  lines~close
+
+Property changes on: ooRexx/extensions/csvstream/csvStream.testGroup
+___________________________________________________________________
+Added: svn:eol-style
+## -0,0 +1 ##
++native
+\ No newline at end of property
+Added: svn:executable
+## -0,0 +1 ##
++*
+\ No newline at end of property
