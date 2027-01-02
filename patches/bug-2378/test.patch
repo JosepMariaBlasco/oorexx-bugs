@@ -1,0 +1,82 @@
+Index: ooRexx/base/class/CircularQueue.testGroup
+===================================================================
+--- a/ooRexx/base/class/CircularQueue.testGroup	(revision 14619)
++++ b/ooRexx/base/class/CircularQueue.testGroup	(working copy)
+@@ -785,6 +785,77 @@
+   self~assertSame(3, c~items)
+   self~assertTrue(sameContent(c, .circularqueue~of(1,'a',2)))
+ 
++-- section of a queue that is not full: the selection wraps at the last item
++::method test_section_not_full
++
++  c = .circularqueue~new(5)~~queue(1)~~queue(2)~~queue(3)
++
++  s = c~section(1)
++  self~assertSame(3, s~items)
++  self~assertSame(5, s~size)
++  self~assertSame("1,2,3", s~string)
++
++  s = c~section(2)
++  self~assertSame(3, s~items)
++  self~assertSame(5, s~size)
++  self~assertSame("2,3,1", s~string)
++
++  s = c~section(3, 2)
++  self~assertSame(2, s~items)
++  self~assertSame(2, s~size)
++  self~assertSame("3,1", s~string)
++
++  s = c~section(1, 4)
++  self~assertSame(3, s~items)
++  self~assertSame(4, s~size)
++  self~assertSame("1,2,3", s~string)
++
++  -- the receiver does not change
++  self~assertSame(5, c~size)
++  self~assertSame("1,2,3", c~string)
++
++::method test_section_full
++
++  c = .circularqueue~of(1,2,3)
++
++  self~assertSame("1,2,3", c~section(1)~string)
++  self~assertSame("2,3,1", c~section(2)~string)
++  self~assertSame("3,1", c~section(3, 2)~string)
++  self~assertSame("2,3,1", c~section(2, 9)~string)
++  self~assertSame(3, c~section(2, 9)~size)
++  self~assertSame(1, c~section(2, 1)~size)
++  self~assertTrue(c~section(2, 0)~isEmpty)
++
++-- no item at the start index: the result is empty, as with a Queue
++::method test_section_start_beyond_last
++
++  c = .circularqueue~new(5)~~queue(1)~~queue(2)~~queue(3)
++
++  do start over .array~of(4, 5, 6, 9)
++     self~assertTrue(c~section(start)~isEmpty, "section("start")")
++     self~assertTrue(c~section(start, 2)~isEmpty, "section("start", 2)")
++  end
++
++  self~assertTrue(.circularqueue~new(5)~section(1)~isEmpty)
++  self~assertTrue(.circularqueue~of(1,2,3)~section(4)~isEmpty)
++
++-- an item that is .nil is an item
++::method test_section_nil_item
++
++  s = .circularqueue~new(4)~~queue(.nil)~~queue("b")~section(2)
++
++  self~assertSame(2, s~items)
++  self~assertSame("b", s[1])
++  self~assertSame(.nil, s[2])
++
++::method test_section_start_invalid
++  self~expectSyntax("93.907")
++  .circularqueue~of(1,2,3)~section(0)
++
++::method test_section_count_invalid
++  self~expectSyntax("93.906")
++  .circularqueue~of(1,2,3)~section(1, -1)
++
+ /* Test whether both collections contain the same entries.
+    returns .true, if the same, .false else
+ */
